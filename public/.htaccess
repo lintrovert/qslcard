@@ -1,0 +1,23 @@
+Options -Indexes -MultiViews
+LimitRequestBody 10485760
+RewriteEngine On
+# public/ is the document root. Clean addresses: "/" -> index.php, "/<page>" -> <page>.html, "/api/<name>.php".
+RewriteRule (^|/)\. - [F,END]
+# Old addresses: /frontend/... and /<page>.html redirect, /backend/api/<name>.php keeps answering.
+RewriteRule ^frontend/index\.html$ / [R=301,END]
+RewriteRule ^frontend/([A-Za-z0-9][A-Za-z0-9_-]*)\.html$ /$1 [R=301,END]
+RewriteRule ^frontend/((?:[A-Za-z0-9_-]+/)*[A-Za-z0-9][A-Za-z0-9_.-]*\.(?:js|css|svg|png|jpg|jpeg|webp|gif|ico|woff|woff2|ttf))$ /$1 [R=301,END]
+RewriteRule ^index\.html$ / [R=301,END]
+RewriteRule ^([A-Za-z0-9][A-Za-z0-9_-]*)\.html$ /$1 [R=301,END]
+RewriteRule ^backend/api/([a-z][a-z0-9-]*\.php)$ api/$1 [END]
+RewriteRule ^$ index.php [END]
+RewriteRule ^(?:index|install)\.php$ - [END]
+RewriteRule ^api/[a-z][a-z0-9-]*\.php$ - [END]
+RewriteCond %{REQUEST_FILENAME}.html -f
+RewriteRule ^([A-Za-z0-9][A-Za-z0-9_-]*)$ $1.html [END]
+RewriteRule ^(?:[A-Za-z0-9_-]+/)*[A-Za-z0-9][A-Za-z0-9_.-]*\.(?:js|css|svg|png|jpg|jpeg|webp|gif|ico|woff|woff2|ttf)$ - [END]
+RewriteRule ^ - [F,END]
+Header always set X-Content-Type-Options "nosniff"
+Header always set X-Frame-Options "DENY"
+Header always set Referrer-Policy "no-referrer"
+Header always set Content-Security-Policy "frame-ancestors 'none'; base-uri 'self'; object-src 'none'; script-src 'self'"

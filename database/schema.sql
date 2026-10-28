@@ -1,0 +1,21 @@
+CREATE TABLE IF NOT EXISTS qsl_cards (
+    id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+    record_no VARCHAR(32) NOT NULL,
+    call_sign VARCHAR(32) NOT NULL,
+    sent_date DATE NOT NULL,
+    address TEXT NOT NULL,
+    received_date DATE NULL,
+    return_address TEXT NULL,
+    incoming_card_received TINYINT(1) NOT NULL DEFAULT 0,
+    visitor_message TEXT NULL,
+    status ENUM('sent', 'received') NOT NULL DEFAULT 'sent',
+    public_token CHAR(32) NOT NULL,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    PRIMARY KEY (id),
+    UNIQUE KEY uq_qsl_cards_record_no (record_no),
+    UNIQUE KEY uq_qsl_cards_public_token (public_token),
+    KEY idx_qsl_cards_call_sign (call_sign),
+    KEY idx_qsl_cards_status (status),
+    KEY idx_qsl_cards_sent_date (sent_date)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
