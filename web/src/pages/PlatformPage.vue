@@ -1,0 +1,157 @@
+<script setup lang="ts">
+// Account platform: registration and invite policy, default image quota and new accounts (system administrator),
+// member stations, invite codes (anyone allowed to invite), and the platform log. Every action reloads the page
+// data afterwards. Rules as the old public/platform.js.
+import { computed, onMounted, reactive, ref } from 'vue'
+import { Check, Copy, ExternalLink, HardDrive, KeyRound, Ticket, UserPlus, Users } from 'lucide-vue-next'
+import { api } from '@/lib/api'
+import { t } from '@/lib/i18n'
+import { passwordMessage, passwordValid } from '@/lib/password'
+import Button from '@/components/ui/Button.vue'
+import Field from '@/components/ui/Field.vue'
+import Input from '@/components/ui/Input.vue'
+import MemberCard, { type Member } from '@/components/platform/MemberCard.vue'
+import PlatformAudit from '@/components/platform/PlatformAudit.vue'
+import DateTimeParts from '@/components/DateTimeParts.vue'
+
+interface Invite { token_hash: string; code?: string; issuer?: string; issuer_name?: string; issuer_callsign?: string; recipient_callsign?: string; used_by?: string | null; expires_at: string; revoked: number | string; banned: number | string; deleted: number | string }
+interface Platform { is_admin: boolean; can_invite: boolean; registration_open: number | string; invites_enabled: number | string; invite_days: number; default_quota_mb?: number; features?: Record<string, string>; users: Member[]; invites: Invite[] }
+
+const data = ref<Platform | null>(null), busy = ref(false), status = ref(''), version = ref(0)
+const policy = reactive({ enabled: false, days: '7' }), defaultQuota = ref('200')
+const newUser = reactive({ callsign: '', username: '', password: '', email: '' })
+const inviteCode = ref('')
+const expiry = reactive<Record<string, string>>({})
+
+async function load() {
+  const result = await api<Platform>('/platform.php', { cache: 'no-store' })
+  data.value = result; version.value++ // redraw cards and switches from the server's answer
+  policy.enabled = !!Number(result.invites_enabled); policy.days = String(result.invite_days)
+  defaultQuota.value = String(result.default_quota_mb ?? 200)
+  for (const invite of result.invites) expiry[invite.token_hash] = invite.expires_at.replace(' ', 'T').slice(0, 16)
+  status.value = ''
+}
+async function act(input: Record<string, unknown>) {
+  if (busy.value) return
+  busy.value = true; status.value = t('正在处理')
+  try { const result = await api('/platform.php', { method: 'POST', body: JSON.stringify(input) }); await load(); return result }
+  catch (error) { const message = (error as Error).message; try { await load() } catch { /* keep the last data */ } status.value = message }
+  finally { busy.value = false }
+}
+const note = (text: string) => { status.value = text }
+
+const toggleRegistration = (event: Event) => act({ action: 'registration', enabled: (event.target as HTMLInputElement).checked })
+async function createUser(event: Event) {
+  if (!passwordValid(newUser.password)) { status.value = t(passwordMessage); return }
+  const result = await act({ action: 'create', ...newUser })
+  if (result) { Object.assign(newUser, { callsign: '', username: '', password: '', email: '' }); (event.target as HTMLFormElement).reset() }
+}
+async function createInvite() { const result = await act({ action: 'invite' }) as { code?: string } | undefined; if (result?.code) inviteCode.value = result.code }
+function inviteAction(label: string, input: Record<string, unknown>) { if (confirm(t('确认{0}？', [t(label)]))) void act(input) }
+
+const inviteState = (invite: Invite) => (Number(invite.deleted) ? '已删除' : Number(invite.banned) ? '已封禁' : Number(invite.revoked) ? '已废弃' : invite.used_by ? '已使用'
+  : Date.parse(invite.expires_at.replace(' ', 'T') + 'Z') < Date.now() ? '已过期' : !Number(data.value?.invites_enabled) ? '全局暂停' : '可用')
+const stateTone = (state: string) => (state === '可用' ? 'bg-success/15 text-success' : state === '已使用' ? 'bg-primary/12 text-primary' : 'bg-muted text-muted-foreground')
+// sign-up address to hand to new members
+const registerUrl = new URL('/register', location.origin).href
+const copied = ref(false)
+async function copyRegister() {
+  try { await navigator.clipboard.writeText(registerUrl); copied.value = true; setTimeout(() => { copied.value = false }, 2000) }
+  catch { status.value = t('无法复制，请手动选择地址。') }
+}
+const showInvites = computed(() => !!data.value && (data.value.can_invite || data.value.invites.length > 0))
+onMounted(() => { load().catch(error => { status.value = (error as Error).message }) })
+const card = 'grid gap-4 rounded-xl border bg-card p-4 shadow-xs sm:p-5'
+const heading = 'flex items-center gap-2 text-sm font-semibold'
+</script>
+
+<template>
+  <div class="mx-auto grid max-w-4xl gap-5">
+    <p id="platformStatus" role="status" class="text-sm text-muted-foreground empty:hidden">{{ status }}</p>
+
+    <fieldset :disabled="busy" class="grid min-w-0 gap-5">
+      <section id="platformAdmin" :hidden="!data?.is_admin" class="grid gap-5">
+        <div class="grid gap-5 md:grid-cols-2">
+          <form :class="card" @submit.prevent="act({ action: 'invite_policy', enabled: policy.enabled, days: Number(policy.days) })">
+            <h2 :class="heading"><KeyRound class="size-4 text-muted-foreground" />{{ t('注册与邀请码') }}</h2>
+            <label class="flex items-center gap-2.5 text-sm"><input id="registrationOpen" :key="version" type="checkbox" class="size-4 accent-primary" :checked="!!Number(data?.registration_open)" @change="toggleRegistration">{{ t('开放注册（需审核）') }}</label>
+            <label class="flex items-center gap-2.5 text-sm"><input id="invitesEnabled" v-model="policy.enabled" type="checkbox" class="size-4 accent-primary">{{ t('允许使用邀请码注册') }}</label>
+            <Field :label="t('新邀请码有效天数')" for="inviteDays"><Input id="inviteDays" v-model="policy.days" type="number" min="1" max="3650" required /></Field>
+            <div><Button type="submit">{{ t('保存策略') }}</Button></div>
+          </form>
+          <form :class="card" @submit.prevent="act({ action: 'quota_default', mb: Number(defaultQuota) })">
+            <h2 :class="heading"><HardDrive class="size-4 text-muted-foreground" />{{ t('图片存储配额') }}</h2>
+            <Field :label="t('成员默认配额（MB，0 表示不限）')" for="defaultQuota"><Input id="defaultQuota" v-model="defaultQuota" type="number" min="0" max="1048576" step="1" required /></Field>
+            <p class="text-xs leading-relaxed text-muted-foreground">{{ t('统计 QSL 卡图片、QSO 收卡图片和 eQSL 凭证；系统管理员自己的站点不限。达到上限后成员无法再上传图片，访客也无法提交 eQSL 凭证。') }}</p>
+            <div><Button type="submit">{{ t('保存默认配额') }}</Button></div>
+          </form>
+        </div>
+
+        <form id="createUser" :class="card" @submit.prevent="createUser">
+          <h2 :class="heading"><UserPlus class="size-4 text-muted-foreground" />{{ t('创建账号') }}</h2>
+          <div class="grid gap-4 sm:grid-cols-2">
+            <Field :label="t('呼号')" for="newCallsign"><Input id="newCallsign" v-model="newUser.callsign" name="callsign" required maxlength="32" autocapitalize="characters" class="uppercase" /></Field>
+            <Field :label="t('账号')" for="newUsername"><Input id="newUsername" v-model="newUser.username" name="username" required minlength="3" maxlength="64" autocomplete="off" /></Field>
+            <Field :label="t('初始密码（至少 8 位，含任意两类字符）')" for="newPassword"><Input id="newPassword" v-model="newUser.password" name="password" type="password" required minlength="8" maxlength="72" autocomplete="new-password" /></Field>
+            <Field :label="t('邮箱（选填）')" for="newEmail"><Input id="newEmail" v-model="newUser.email" name="email" type="email" maxlength="254" /></Field>
+          </div>
+          <div><Button type="submit"><UserPlus />{{ t('创建并开通账号') }}</Button></div>
+        </form>
+
+        <div class="grid gap-3">
+          <h2 :class="[heading, 'px-1']"><Users class="size-4 text-muted-foreground" />{{ t('平台账号') }}<span v-if="data" class="font-normal text-muted-foreground">{{ data.users.length }}</span></h2>
+          <div id="platformUsers" class="grid gap-3">
+            <MemberCard v-for="user in data?.users || []" :key="`${user.id}:${version}`" :user="user" :features="data?.features || {}" :default-quota="data?.default_quota_mb ?? 200" :act="act" :note="note" />
+          </div>
+        </div>
+      </section>
+
+      <section id="platformInvites" :hidden="!showInvites" :class="card">
+        <div class="flex flex-wrap items-center gap-3">
+          <h2 :class="[heading, 'flex-1']"><Ticket class="size-4 text-muted-foreground" />{{ t('邀请码') }}</h2>
+          <Button id="createInvite" :disabled="!data?.can_invite || !Number(data?.invites_enabled)" @click="createInvite"><Ticket />{{ t('生成邀请码') }}</Button>
+        </div>
+        <p class="text-xs text-muted-foreground">{{ t('邀请码仅可注册一次。废弃或删除后不可再使用；已注册账号不受影响。') }}</p>
+        <output id="inviteCode" class="rounded-lg bg-primary/8 px-3.5 py-2.5 font-mono text-sm break-all text-primary empty:hidden">{{ inviteCode }}</output>
+        <div id="inviteList" class="grid gap-2">
+          <div v-for="invite in data?.invites || []" :key="invite.token_hash" class="grid gap-2 rounded-lg border px-3.5 py-3 text-sm">
+            <div class="flex flex-wrap items-start gap-2">
+              <code class="min-w-0 flex-1 font-mono text-xs break-all">{{ invite.code || t('历史码：仅存哈希 {0}', [invite.token_hash]) }}</code>
+              <span :class="['rounded-full px-2 py-0.5 text-xs font-medium', stateTone(inviteState(invite))]">{{ t(inviteState(invite)) }}</span>
+            </div>
+            <p class="text-xs text-muted-foreground [overflow-wrap:anywhere]">{{ t('{0} · 生成者：{1} {2} · 注册者呼号：{3} · 到期：{4} UTC', [t(inviteState(invite)), invite.issuer_name || invite.issuer, invite.issuer_callsign || '', invite.recipient_callsign || t('未使用'), invite.expires_at]) }}</p>
+            <div v-if="!Number(invite.deleted)" class="flex flex-wrap items-end gap-2">
+              <Button variant="outline" size="sm" @click="inviteAction('废弃', { action: 'revoke_invite', token_hash: invite.token_hash })">{{ t('废弃') }}</Button>
+              <Button variant="ghost" size="sm" class="text-destructive hover:bg-destructive/10 hover:text-destructive" @click="inviteAction('删除邀请码', { action: 'delete_invite', token_hash: invite.token_hash })">{{ t('删除邀请码') }}</Button>
+              <template v-if="data?.is_admin">
+                <Button v-if="Number(invite.banned)" variant="outline" size="sm" @click="act({ action: 'unban_invite', token_hash: invite.token_hash })">{{ t('解除封禁') }}</Button>
+                <Button v-else variant="outline" size="sm" @click="inviteAction('封禁邀请码', { action: 'ban_invite', token_hash: invite.token_hash })">{{ t('封禁邀请码') }}</Button>
+                <form v-if="!invite.used_by" class="flex flex-wrap items-end gap-2" @submit.prevent="act({ action: 'invite_expiry', token_hash: invite.token_hash, expires_at: (expiry[invite.token_hash] || '').replace(' ', 'T') })">
+                  <div class="grid gap-1 text-xs text-muted-foreground">{{ t('有效期截止（UTC）') }}<DateTimeParts :id-prefix="`inviteExpiry_${invite.token_hash.slice(0, 8)}`" v-model="expiry[invite.token_hash]" required /></div>
+                  <Button type="submit" variant="outline" size="sm">{{ t('修改有效期') }}</Button>
+                </form>
+              </template>
+            </div>
+          </div>
+        </div>
+      </section>
+    </fieldset>
+    <p id="inviteUnavailable" :hidden="!data || data.can_invite" class="text-sm text-muted-foreground">{{ t('尚未获得邀请权限。') }}</p>
+
+    <PlatformAudit :hidden="!data?.is_admin" :users="data?.users || []" />
+    <section id="registerEntry" :class="card">
+      <div class="flex flex-wrap items-start gap-3">
+        <span class="grid size-10 shrink-0 place-items-center rounded-xl bg-primary/10 text-primary"><UserPlus class="size-5" /></span>
+        <div class="min-w-0 flex-1">
+          <h2 class="text-sm font-semibold">{{ t('注册入口') }}</h2>
+          <p class="mt-0.5 text-xs leading-relaxed text-muted-foreground">{{ t('把注册地址发给新成员：开放注册时需管理员审核，使用邀请码注册免审核。') }}</p>
+        </div>
+      </div>
+      <div class="flex flex-wrap items-center gap-2">
+        <code class="min-w-0 flex-1 basis-56 truncate rounded-lg border bg-muted/50 px-3.5 py-2.5 font-mono text-xs">{{ registerUrl }}</code>
+        <Button variant="outline" @click="copyRegister"><component :is="copied ? Check : Copy" />{{ t(copied ? '已复制' : '复制链接') }}</Button>
+        <Button as="a" href="/register" target="_blank" rel="noopener"><ExternalLink />{{ t('打开注册页') }}</Button>
+      </div>
+    </section>
+  </div>
+</template>
