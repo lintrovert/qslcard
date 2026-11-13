@@ -1,0 +1,8 @@
+ALTER TABLE qsl_cards MODIFY sent_date DATE NULL;
+ALTER TABLE qsl_cards MODIFY status ENUM('pending','sent','received') NOT NULL DEFAULT 'sent';
+CREATE TABLE IF NOT EXISTS qsl_reply_cards (
+ plan_id BIGINT UNSIGNED NOT NULL PRIMARY KEY,
+ card_id BIGINT UNSIGNED NOT NULL UNIQUE,
+ FOREIGN KEY (plan_id) REFERENCES qsl_reply_plans(id) ON DELETE CASCADE,
+ FOREIGN KEY (card_id) REFERENCES qsl_cards(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
