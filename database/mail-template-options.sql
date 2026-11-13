@@ -1,0 +1,4 @@
+CREATE TABLE IF NOT EXISTS qsl_mail_template_options (
+    kind VARCHAR(16) NOT NULL PRIMARY KEY,
+    bilingual TINYINT NOT NULL DEFAULT 0
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

@@ -1,0 +1,9 @@
+<?php
+return [
+    'subject_ja'=>'{station} QSLカード受領と返信予定 - {callsign}',
+    'body_ja'=>"{callsign} 様\n\nQSLカードを無事に受領しました。カードと交信をありがとうございます。\n\n当局のQSLカードをお送りする予定に登録しました。{schedule}\n郵送先が未登録の場合や変更がある場合は、宛名、郵便番号、住所、郵送に関するご希望を{owner_email} への返信でお知らせください。\n\nこのメールはカードの受領と返信予定のご案内であり、返信カードの発送完了を意味するものではありません。発送予定が確定しましたら、当局の通知設定に従い別途お知らせします。\n\n73\n{station}\n{site_name}",
+    'subject_fr'=>'{station} QSL reçue et réponse prévue - {callsign}',
+    'body_fr'=>"Bonjour {callsign},\n\nVotre carte QSL est bien arrivée. Merci pour votre carte et pour notre contact radio.\n\nNous avons prévu de vous envoyer notre carte QSL en retour. {schedule}\nSi votre adresse postale manque ou doit être mise à jour, veuillez répondre à {owner_email} en indiquant votre adresse complète, le nom du destinataire et toute instruction utile pour l'envoi.\n\nCe message confirme la réception de votre carte et notre intention de vous répondre ; il ne signifie pas que notre carte a déjà été expédiée. Une notification distincte pourra suivre, selon nos paramètres, lorsque les modalités d'envoi seront confirmées.\n\n73,\n{station}\n{site_name}",
+    'subject_ru'=>'{station} QSL получена, ответная карточка запланирована - {callsign}',
+    'body_ru'=>"Здравствуйте, {callsign}!\n\nВаша QSL-карточка благополучно получена. Спасибо за карточку и за нашу радиосвязь.\n\nМы запланировали отправку нашей QSL-карточки в ответ. {schedule}\nЕсли вы ещё не указали почтовый адрес или хотите его изменить, напишите на {owner_email} и сообщите полный адрес, имя получателя и пожелания по отправке.\n\nЭто письмо подтверждает получение вашей карточки и план ответной отправки, но не означает, что ответная карточка уже отправлена. После уточнения плана отправки может быть выслано отдельное уведомление в соответствии с нашими настройками.\n\n73,\n{station}\n{site_name}",
+];
