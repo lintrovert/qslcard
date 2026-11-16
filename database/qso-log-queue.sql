@@ -1,0 +1,20 @@
+CREATE TABLE IF NOT EXISTS qsl_log_receipt_queue (
+    id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    source CHAR(64) NOT NULL,
+    qso_id BIGINT UNSIGNED NOT NULL,
+    station_id INT UNSIGNED NOT NULL,
+    call_sign VARCHAR(32) NOT NULL,
+    qso_time DATETIME NOT NULL,
+    kind ENUM('paper','eqsl') NOT NULL,
+    received TINYINT(1) NOT NULL,
+    received_date DATE NULL,
+    base_status VARCHAR(2) NOT NULL DEFAULT '',
+    base_date DATETIME NULL,
+    state ENUM('pending','applied','discarded') NOT NULL DEFAULT 'pending',
+    reason VARCHAR(500) NOT NULL DEFAULT '',
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    resolved_at DATETIME NULL,
+    KEY idx_receipt_queue_state (source, state, id),
+    KEY idx_receipt_queue_qso (source, qso_id, kind, state)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
