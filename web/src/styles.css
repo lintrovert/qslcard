@@ -1,0 +1,184 @@
+@import "tailwindcss";
+
+/* Dark mode follows data-theme on <html> (set by /theme-boot.js and the theme toggle). */
+@custom-variant dark (&:where([data-theme=dark], [data-theme=dark] *));
+
+/* shadcn-style design tokens: neutral surfaces, one blue accent. */
+:root {
+  --background: oklch(1 0 0);
+  --foreground: oklch(0.21 0.02 265);
+  --card: oklch(1 0 0);
+  --card-foreground: oklch(0.21 0.02 265);
+  --popover: oklch(1 0 0);
+  --popover-foreground: oklch(0.21 0.02 265);
+  --primary: oklch(0.546 0.215 262.9);
+  --primary-foreground: oklch(0.985 0 0);
+  --secondary: oklch(0.967 0.003 265);
+  --secondary-foreground: oklch(0.21 0.02 265);
+  --muted: oklch(0.967 0.003 265);
+  --muted-foreground: oklch(0.551 0.023 264);
+  --accent: oklch(0.93 0.04 262);
+  --accent-foreground: oklch(0.42 0.18 263);
+  --destructive: oklch(0.577 0.245 27.3);
+  --success: oklch(0.55 0.15 150);
+  --warning: oklch(0.66 0.15 70);
+  --border: oklch(0.922 0.004 265);
+  --input: oklch(0.905 0.006 265);
+  --ring: oklch(0.546 0.215 262.9 / 45%);
+  --sidebar: oklch(0.985 0.003 260);
+  --radius: 0.65rem;
+}
+[data-theme=dark] {
+  --background: oklch(0.16 0.01 265);
+  --foreground: oklch(0.94 0.005 265);
+  --card: oklch(0.2 0.01 265);
+  --card-foreground: oklch(0.94 0.005 265);
+  --popover: oklch(0.21 0.01 265);
+  --popover-foreground: oklch(0.94 0.005 265);
+  --primary: oklch(0.7 0.15 255);
+  --primary-foreground: oklch(0.18 0.03 265);
+  --secondary: oklch(0.26 0.012 265);
+  --secondary-foreground: oklch(0.94 0.005 265);
+  --muted: oklch(0.25 0.01 265);
+  --muted-foreground: oklch(0.7 0.015 265);
+  --accent: oklch(0.28 0.04 262);
+  --accent-foreground: oklch(0.86 0.08 255);
+  --destructive: oklch(0.7 0.19 22);
+  --success: oklch(0.75 0.15 150);
+  --warning: oklch(0.8 0.14 80);
+  --border: oklch(0.3 0.01 265);
+  --input: oklch(0.33 0.012 265);
+  --ring: oklch(0.7 0.15 255 / 45%);
+  --sidebar: oklch(0.18 0.01 265);
+  color-scheme: dark;
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-success: var(--success);
+  --color-warning: var(--warning);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-sidebar: var(--sidebar);
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+  --font-sans: system-ui, -apple-system, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif;
+}
+
+/* ---- printed labels and envelopes (millimetre geometry, always black on white) ---- */
+#labelMeasure { position: fixed; left: -10000px; top: 0; visibility: hidden; pointer-events: none; }
+#labelPrintRoot { display: none; }
+.qsl-print-label { position: relative; box-sizing: border-box; overflow: hidden; background: #fff; color: #000; font-family: "Microsoft YaHei", "PingFang SC", Arial, sans-serif; letter-spacing: 0; text-align: left; line-height: normal; }
+.label-qr, .label-info { position: absolute; }
+.label-qr svg { display: block; width: 100%; height: 100%; }
+.label-info { display: flex; flex-direction: column; justify-content: center; gap: .3mm; line-height: 1.15; overflow-wrap: anywhere; }
+.label-info > * { flex-shrink: 0; }
+.label-call { font-weight: 700; }
+.label-id { font-family: Arial, sans-serif; font-weight: 700; overflow-wrap: anywhere; }
+.label-caption { font-size: 1em; }
+.label-reminder { white-space: pre-line; font-weight: 700; }
+.label-date, .label-time { white-space: nowrap; font-family: Arial, sans-serif; }
+.address-label-content { position: absolute; display: flex; flex-direction: column; justify-content: flex-start; gap: 1mm; line-height: 1.5; overflow-wrap: anywhere; }
+.address-label-content > * { flex-shrink: 0; }
+.address-label-heading { font-weight: 700; }
+.address-label-body { white-space: pre-wrap; }
+.address-label-reference { font-family: Arial, sans-serif; }
+.envelope-block { position: absolute; white-space: pre-wrap; overflow-wrap: anywhere; font-weight: normal; }
+.envelope-qr-caption { margin-top: 1mm; text-align: center; white-space: pre-wrap; overflow-wrap: anywhere; }
+/* preview stage in the print window */
+.label-preview { display: flex; justify-content: center; align-items: start; min-height: 180px; padding: 16px; overflow: hidden; border-radius: var(--radius-xl);
+  background: repeating-conic-gradient(oklch(0.93 0.01 260) 0 25%, oklch(0.96 0.005 260) 0 50%) 0 0 / 16px 16px; }
+[data-theme=dark] .label-preview { background: repeating-conic-gradient(oklch(0.26 0.01 265) 0 25%, oklch(0.23 0.01 265) 0 50%) 0 0 / 16px 16px; }
+.label-preview-box { position: relative; flex-shrink: 0; }
+.label-preview .qsl-print-label { transform-origin: top left; box-shadow: 0 2px 10px #0003; }
+.label-preview .envelope-block { cursor: move; touch-action: none; outline: 1px dashed #7b9db6; }
+.label-preview .envelope-block.envelope-selected { outline: 2px solid #168bd2; }
+.label-preview .envelope-block [data-char] { touch-action: none; }
+@media print {
+  html, body { margin: 0 !important; padding: 0 !important; min-height: 0 !important; background: #fff !important; }
+  body > * { display: none !important; }
+  body > #labelPrintRoot { display: block !important; margin: 0; padding: 0; }
+  .qsl-print-label { break-inside: avoid; break-after: page; page-break-after: always; box-shadow: none; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+  .qsl-print-label:last-child { break-after: auto; page-break-after: auto; }
+}
+
+/* ---- DXCC map: entity cards in hover tooltips and popups ---- */
+.dxcc-tooltip, .dxcc-popup .leaflet-popup-content-wrapper { padding: 0; border-radius: 10px; font-family: var(--font-sans); color: #1a1f2b; }
+.dxcc-tooltip { white-space: normal; box-shadow: 0 4px 14px #0003; }
+.dxcc-popup .leaflet-popup-content { margin: 0; }
+.dxcc-card { width: 260px; max-width: 72vw; padding: 10px 12px; font-size: 12px; line-height: 1.45; }
+.dxcc-card-head { display: flex; align-items: baseline; gap: 8px; }
+.dxcc-card-head strong { font-size: 15px; }
+.dxcc-prefix { font-family: var(--font-mono, monospace); color: #5d6573; }
+.dxcc-card p { margin: 3px 0; }
+.dxcc-region, .dxcc-bands, .dxcc-more { color: #5d6573; }
+.dxcc-state { font-weight: 600; }
+.dxcc-state-green { color: #15803d; } .dxcc-state-red { color: #b91c1c; }
+.dxcc-qsos { margin: 6px 0 0; padding: 0; list-style: none; max-height: 220px; overflow: auto; border-top: 1px solid #e5e7eb; }
+.dxcc-qsos li { display: grid; grid-template-columns: auto 1fr auto; gap: 2px 8px; padding: 4px 0; border-bottom: 1px solid #f0f1f4; }
+.dxcc-qsos li > :nth-child(3) { grid-column: 2; color: #5d6573; }
+.dxcc-qsos li > :nth-child(4) { grid-column: 3; grid-row: 1 / span 2; align-self: center; font-size: 11px; }
+.dxcc-time { grid-row: 1 / span 2; color: #5d6573; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.dxcc-ok { color: #15803d; } .dxcc-no { color: #9aa0aa; }
+[data-theme="dark"] .dxcc-tooltip, [data-theme="dark"] .dxcc-popup .leaflet-popup-content-wrapper, [data-theme="dark"] .dxcc-popup .leaflet-popup-tip { background: #1c1f26; color: #e9ebef; }
+[data-theme="dark"] .dxcc-region, [data-theme="dark"] .dxcc-bands, [data-theme="dark"] .dxcc-more, [data-theme="dark"] .dxcc-prefix, [data-theme="dark"] .dxcc-time, [data-theme="dark"] .dxcc-qsos li > :nth-child(3) { color: #9aa0aa; }
+[data-theme="dark"] .dxcc-qsos, [data-theme="dark"] .dxcc-qsos li { border-color: #2c3038; }
+[data-theme="dark"] .dxcc-state-green, [data-theme="dark"] .dxcc-ok { color: #4ade80; } [data-theme="dark"] .dxcc-state-red { color: #f87171; }
+
+/* ---- received-cards map (Leaflet markers, station, routes, popups) ---- */
+.maidenhead-grid { position: absolute; pointer-events: none; }
+.leaflet-marker-icon.station-marker { display: grid; place-items: center; background: #b42318; border: 2px solid white; border-radius: 6px; box-shadow: 0 1px 3px #3338; }
+.station-marker img { display: block; width: 16px; height: 16px; filter: invert(1); }
+.qsl-connection { display: none; }
+.map-overview .qsl-connection { display: block; animation: qsl-route-flow 1.4s linear infinite; }
+@keyframes qsl-route-flow { from { stroke-dashoffset: 20; } to { stroke-dashoffset: 0; } }
+@media (prefers-reduced-motion: reduce) { .map-overview .qsl-connection { animation: none; } }
+.qsl-marker-content { position: absolute; width: 30px; height: 30px; border-radius: 50%; border: 3px solid white; background: var(--primary); box-shadow: 0 1px 6px #555; }
+.qsl-marker-content img, .qsl-marker-content span { display: none; }
+.show-card-thumbnails .has-photo .qsl-marker-content { width: 100px; height: 76px; left: -35px; top: -46px; border-radius: 6px; background: white; }
+.show-card-thumbnails .has-photo img { display: block; width: 94px; height: 54px; object-fit: contain; }
+.show-card-thumbnails .has-photo span { display: block; font-size: 11px; line-height: 16px; text-align: center; color: #1f2937; overflow: hidden; white-space: nowrap; }
+.qsl-map-popup { width: 230px; font-family: var(--font-sans); }
+.qsl-map-popup strong { font-size: 15px; }
+.qsl-map-popup p { margin: 6px 0; }
+.qsl-map-popup .gallery-photo { display: block; width: 100%; aspect-ratio: 3 / 2; overflow: hidden; border-radius: 6px; background: #eef2f6; cursor: zoom-in; }
+.qsl-map-popup .gallery-photo img { width: 100%; height: 100%; object-fit: cover; }
+
+/* ---- Wavelog log: receipt marks and their explanation ---- */
+.receipt-mark { display: inline-grid; place-items: center; width: 1.6rem; height: 1.6rem; border-radius: 9999px; font-weight: 700; font-size: 13px; cursor: help; outline: none; }
+.receipt-mark:focus-visible { box-shadow: 0 0 0 3px var(--ring); }
+.receipt-yes { background: color-mix(in oklch, var(--success) 16%, transparent); color: var(--success); }
+.receipt-no { background: var(--muted); color: var(--muted-foreground); }
+.receipt-unknown { background: color-mix(in oklch, var(--warning) 18%, transparent); color: var(--warning); }
+/* visitor request form: field labels and what is typed a step larger; hints (p) keep their size. 16px inputs also
+   stop phones zooming in on focus. */
+.oqrs-big label.leading-none { font-size: 15px; }
+.oqrs-big input:not([type=checkbox]):not([type=radio]):not([type=file]), .oqrs-big select, .oqrs-big textarea { font-size: 16px; }
+.receipt-note { background: color-mix(in oklch, var(--primary) 14%, transparent); color: var(--primary); }
+.receipt-tooltip { position: fixed; z-index: 60; max-width: min(22rem, calc(100vw - 16px)); padding: .6rem .75rem; border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--popover); color: var(--popover-foreground); font-size: 12.5px; line-height: 1.6; white-space: pre-line; overflow-wrap: anywhere; box-shadow: 0 8px 24px #0002; }
+.wl-offline { border-radius: var(--radius-md); padding: .25rem .5rem; background: color-mix(in oklch, var(--warning) 10%, transparent); }
+
+@layer base {
+  * { @apply border-border; }
+  html { -webkit-text-size-adjust: 100%; }
+  body { @apply bg-background text-foreground antialiased; font-family: var(--font-sans); }
+  [hidden] { display: none !important; }
+  .theme-switching, .theme-switching * { transition: none !important; }
+}

@@ -1,0 +1,32 @@
+{
+  "name": "qsl-web",
+  "private": true,
+  "type": "module",
+  "description": "Vue 3 frontend for the QSL card system. Source only; `npm run build` writes the compiled app into ../public.",
+  "scripts": {
+    "dev": "vite",
+    "typecheck": "vue-tsc --noEmit -p tsconfig.json",
+    "build": "vue-tsc --noEmit -p tsconfig.json && vite build && node scripts/publish.mjs"
+  },
+  "dependencies": {
+    "class-variance-authority": "0.7.1",
+    "clsx": "2.1.1",
+    "lucide-vue-next": "1.0.0",
+    "pinia": "3.0.4",
+    "qrcode-generator": "2.0.4",
+    "reka-ui": "2.9.0",
+    "tailwind-merge": "3.7.0",
+    "vue": "3.5.45",
+    "vue-router": "4.6.5",
+    "vue-sonner": "2.0.9"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "4.3.5",
+    "@types/node": "26.6.6",
+    "@vitejs/plugin-vue": "6.0.11",
+    "tailwindcss": "4.3.5",
+    "typescript": "6.0.3",
+    "vite": "8.3.8",
+    "vue-tsc": "3.3.14"
+  }
+}

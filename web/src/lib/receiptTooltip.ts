@@ -1,0 +1,55 @@
+// One floating explanation for the receipt marks in the log table (✓ × —): shown on hover, focus or tap, kept
+// open while the pointer is over it, closed by Escape, outside taps, resizing or scrolling. Positioned to stay
+// inside the viewport. Same behaviour as the old public/wavelog.js tooltip.
+import { t } from './i18n'
+
+export interface ReceiptProblem { code: string; message: string; debug: string }
+let tip: HTMLDivElement | null = null, target: HTMLElement | null = null, timer: ReturnType<typeof setTimeout> | undefined
+
+export function hide() {
+  clearTimeout(timer)
+  target?.removeAttribute('aria-describedby'); target = null
+  if (tip) tip.hidden = true
+}
+export function delayHide() { clearTimeout(timer); timer = setTimeout(hide, 160) }
+export function show(mark: HTMLElement, text: string) {
+  if (!tip) return
+  hide()
+  target = mark; tip.textContent = text; tip.hidden = false
+  mark.setAttribute('aria-describedby', tip.id)
+  const rect = mark.getBoundingClientRect(), box = tip.getBoundingClientRect()
+  const left = Math.max(8, Math.min(rect.left + rect.width / 2 - box.width / 2, innerWidth - box.width - 8))
+  const top = rect.bottom + box.height + 16 <= innerHeight ? rect.bottom + 8 : Math.max(8, rect.top - box.height - 8)
+  tip.style.left = `${left}px`; tip.style.top = `${top}px`
+}
+
+const onScroll = () => { if (target && document.activeElement === target) target.dispatchEvent(new Event('focus')); else hide() }
+const onKey = (event: KeyboardEvent) => { if (event.key === 'Escape') hide() }
+const onPointer = (event: PointerEvent) => { if (!(event.target as HTMLElement).closest?.('.receipt-mark, .receipt-tooltip')) hide() }
+export function mount() {
+  tip = document.createElement('div')
+  tip.id = 'receiptTooltip'; tip.className = 'receipt-tooltip'; tip.setAttribute('role', 'tooltip'); tip.hidden = true
+  tip.addEventListener('mouseenter', () => clearTimeout(timer)); tip.addEventListener('mouseleave', delayHide)
+  document.body.append(tip)
+  window.addEventListener('resize', hide); window.addEventListener('scroll', onScroll, true)
+  document.addEventListener('keydown', onKey); document.addEventListener('pointerdown', onPointer)
+}
+export function unmount() {
+  hide(); tip?.remove(); tip = null
+  window.removeEventListener('resize', hide); window.removeEventListener('scroll', onScroll, true)
+  document.removeEventListener('keydown', onKey); document.removeEventListener('pointerdown', onPointer)
+}
+
+// What a mark means; unknown values carry the server's code and debugging hint.
+export function describe(key: string, label: string, value: unknown, problem?: ReceiptProblem) {
+  if (typeof value !== 'boolean') return problem
+    ? t(label) + t('：') + t(problem.message) + ` [${problem.code}]\n${problem.debug}`
+    : t('{0}：服务端未返回此栏的状态及诊断原因。 [STATUS_NOT_RETURNED]\nDebug：刷新页面；检查前后端版本是否一致，以及浏览器 Network 中 wavelog.php 的 receipt_indicators 返回值。', [t(label)])
+  const paper = key.startsWith('paper'), kind = paper ? 'QSL卡' : 'eQSL卡'
+  if (key.endsWith('_image')) return value
+    ? t('{0}：Wavelog 已有关联图片记录。可在 Wavelog 对应 QSO 中查看；此标记不验证图片文件是否仍可访问，也不代表已收妥。', [t(label)])
+    : t('{0}：Wavelog 尚无关联图片记录。请自行将{1}图片上传至 Wavelog 对应 QSO，完成后刷新本页。本站凭证不会自动同步至 Wavelog。', [t(label), t(kind)])
+  return value
+    ? t(paper ? '{0}：Wavelog 已标记{1}收妥。图片上传状态独立显示；不代表eQSL卡也已收妥。' : '{0}：Wavelog 已标记{1}收妥。图片上传状态独立显示；不代表QSL卡也已收妥。', [t(label), t(kind)])
+    : t('{0}：Wavelog 尚未标记{1}收妥。如已收到并核验，可通过本行“收卡状态”或 Wavelog 对应 QSO 更新；上传图片不会自动标记收妥。', [t(label), t(kind)])
+}

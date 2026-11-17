@@ -1,0 +1,44 @@
+// API client for the PHP backend. Same rules as the old pages: admin token from sessionStorage, account sign-in on
+// 401 (or a token prompt for token-mode installs), server errors translated for display.
+import { t } from './i18n'
+import { clearSession, storedToken } from './session'
+
+export const apiBase = (window.QSL_CONFIG?.apiBase || '/api').replace(/\/$/, '')
+// this tab's sign-in, or a saved one (cookie, see lib/session.ts)
+export const token = () => window.QSL_CONFIG?.adminToken || storedToken()
+
+export class ApiError extends Error {
+  constructor(message: string, public status: number) { super(message) }
+}
+
+async function signInRedirect(): Promise<boolean> {
+  const site = await fetch(`${apiBase}/site.php`).then(r => r.json()).catch(() => ({}))
+  if (site?.data?.account_login) {
+    clearSession()   // an expired or revoked sign-in, saved or not
+    sessionStorage.setItem('qsl_login_return', location.pathname.replace(/^\//, '') + location.search)
+    location.assign('/login')
+    return false
+  }
+  const entered = window.prompt(t('请输入管理员 Token'))
+  if (!entered) return false
+  sessionStorage.setItem('qsl_admin_token', entered.trim())
+  return true
+}
+
+export async function api<T = unknown>(path: string, options: RequestInit = {}, retried = false): Promise<T> {
+  const isForm = options.body instanceof FormData
+  const response = await fetch(`${apiBase}${path}`, {
+    ...options,
+    headers: { ...(isForm ? {} : { 'Content-Type': 'application/json' }), 'X-Admin-Token': token(), ...(options.headers || {}) },
+  })
+  const payload = await response.json().catch(() => ({} as { error?: string; data?: T }))
+  if (response.status === 401 && !retried && (await signInRedirect())) return api<T>(path, options, true)
+  if (!response.ok) throw new ApiError(t(payload.error || '请求失败'), response.status)
+  return payload.data as T
+}
+
+export async function blob(path: string): Promise<Blob> {
+  const response = await fetch(`${apiBase}${path}`, { headers: { 'X-Admin-Token': token() } })
+  if (!response.ok) throw new ApiError(t('图片读取失败，请重新登录或刷新。'), response.status)
+  return response.blob()
+}
