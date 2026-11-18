@@ -1,0 +1,36 @@
+const assert=require('node:assert/strict'),path=require('node:path'),os=require('node:os');
+const {chromium}=require(path.join(process.env.QSL_NODE_MODULES,'playwright'));
+// Request box for QRZ.com biographies (/widgets/qcr/<CALL> or /widget, in a 240 px iframe). QRZ's biography sandbox runs no scripts, so the
+// box is rendered by the server and tested with JavaScript switched off: station from ?station= (or the site's own
+// call sign), the form opens the dark (or light) request page in a new tab with station and call sign; only qrz.com
+// may frame it (every other page keeps DENY); QSO card or EYEBALL (no QSO); fits 240 px at desktop and phone widths.
+(async()=>{const browser=await chromium.launch({headless:true,channel:'chrome'});try{
+ const context=await browser.newContext({locale:'zh-CN',javaScriptEnabled:false});
+ const widget=await context.request.get('http://127.0.0.1:8090/widget?station=BA1TEST');
+ assert.equal(widget.status(),200);assert.equal(widget.headers()['x-frame-options'],undefined,'No X-Frame-Options on the widget');
+ assert.match(widget.headers()['content-security-policy'],/frame-ancestors https:\/\/www\.qrz\.com https:\/\/qrz\.com;/);
+ assert.ok(!/<script/i.test(await widget.text()),'No script in the widget');
+ for(const page of ['/request','/login','/']){const r=await context.request.get('http://127.0.0.1:8090'+page);assert.equal(r.headers()['x-frame-options'],'DENY',page+' must stay unframable');}
+ assert.equal((await context.request.get('http://127.0.0.1:8090/widget?station='+encodeURIComponent('<b>x'))).status(),404,'Malformed station refused');
+ // Wavelog-style address /widgets/qcr/<CALL> (nothing to encode in QRZ's editor): same box, same headers
+ const byPath=await context.request.get('http://127.0.0.1:8090/widgets/qcr/BA1TEST');
+ assert.equal(byPath.status(),200);assert.equal(byPath.headers()['x-frame-options'],undefined);assert.match(byPath.headers()['content-security-policy'],/frame-ancestors https:\/\/www\.qrz\.com/);
+ assert.equal((await context.request.get('http://127.0.0.1:8090/widgets/qcr/%3Cb%3Ex')).status(),404,'Malformed path station refused');
+ // [width, theme, station, shown, path address, visitor call sign ('' = left empty, asked on the request page), EYEBALL]
+ for(const [width,theme,station,shown,byPathForm,call,eyeball] of [[1000,'dark','ba1test','BA1TEST',false,'vr2zzz',false],[360,'dark','BA1TEST','BA1TEST',false,'vr2zzz',false],[700,'light','VR2ABC','VR2ABC',false,'vr2zzz',false],[600,'dark','','BA1TEST',false,'vr2zzz',true],[700,'dark','BA1TEST','BA1TEST',true,'',false],[360,'light','VR2ABC','VR2ABC',true,'vr2zzz',true]]){
+  const page=await context.newPage();await page.setViewportSize({width,height:240});
+  await page.goto(byPathForm?`http://127.0.0.1:8090/widgets/qcr/${station}${theme==='light'?'?theme=light':''}`:`http://127.0.0.1:8090/widget?${station?'station='+station+'&':''}${theme==='light'?'theme=light':''}`);
+  assert.equal(await page.getAttribute('html','data-theme'),theme);
+  assert.equal(await page.textContent('#widgetStation'),shown);assert.equal(await page.textContent('#widgetStationZh'),shown);
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollHeight<=240&&document.documentElement.scrollWidth<=innerWidth),'Fits a 240 px frame at '+width);
+  assert.equal((await page.textContent('button[type=submit]')).trim(),'Submit / 提交');assert.equal(await page.isChecked('#widgetKindQso'),true,'QSO card by default');
+  if(eyeball)await page.check('#widgetKindEyeball');
+  await page.screenshot({path:path.join(os.tmpdir(),`qsl-widget-${width}-${theme}-${shown}.png`)});
+  if(call)await page.fill('#widgetCall',call);
+  const [opened]=await Promise.all([context.waitForEvent('page'),page.click('button[type=submit]')]);
+  await opened.waitForLoadState('domcontentloaded');const u=new URL(opened.url());
+  assert.equal(u.pathname,'/request');assert.equal(u.searchParams.get('station'),shown);assert.equal(u.searchParams.get('theme'),theme);assert.equal(u.searchParams.get('callsign'),call);assert.equal(u.searchParams.get('type'),eyeball?'eyeball':'qso');
+  await opened.close();await page.close();
+ }
+ console.log('PASS: QRZ request box — rendered without scripts (works in QRZ\'s no-script sandbox), framable by qrz.com only (other pages stay DENY), station from /widgets/qcr/<CALL>, ?station= or the site\'s own call sign, QSO card or Eyeball (type=), may be sent with the call sign empty, opens the dark / light request page with station and call sign in a new tab, Submit / 提交, fits 240 px at 1000 / 700 / 600 / 360 px.');
+}finally{await browser.close();}})().catch(e=>{console.error(e);process.exit(1);});
