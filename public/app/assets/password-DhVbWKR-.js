@@ -1,0 +1,1 @@
+var e=`密码至少 8 位，且包含大写字母、小写字母、数字、符号中的任意两类，最多 72 字节。`;function t(e){return typeof e!=`string`||[...e].length<8||new TextEncoder().encode(e).length>72||/\p{C}/u.test(e)?!1:[/\p{Lu}/u,/\p{Ll}/u,/\p{Nd}/u,/[\p{P}\p{S}]/u].filter(t=>t.test(e)).length>=2}export{t as n,e as t};
