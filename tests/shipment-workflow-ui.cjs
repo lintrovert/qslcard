@@ -23,6 +23,7 @@ const cards = Array.from({length: 28}, (_, index) => ({id: index + 1, record_no:
   const browser = await chromium.launch({headless: true, channel: 'chrome'});
   try {
     const page = await browser.newPage({locale:'zh-CN',viewport: {width: 1280, height: 900}, bypassCSP: true}); // jsQR is injected as an inline script
+    await page.addInitScript((()=>{if(location.pathname!=='/login'&&!sessionStorage.getItem('qsl_admin_token'))sessionStorage.setItem('qsl_admin_token','fixture')})); // a signed-in administrator (admin pages need one)
     const errors = [], writes = []; let data = cards;
     page.on('pageerror', e => errors.push(e.message));
     await page.route('**/api/**', route => {

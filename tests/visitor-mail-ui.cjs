@@ -5,6 +5,7 @@ const {chromium}=require(path.join(process.env.QSL_NODE_MODULES,'playwright'));
 (async()=>{const browser=await chromium.launch({headless:true,channel:'chrome'});
 try{
  const page=await browser.newPage({locale:'zh-CN',viewport:{width:1280,height:900}}),errors=[],posts=[],dialogs=[];let answer=true;
+ await page.addInitScript((()=>{if(location.pathname!=='/login'&&!sessionStorage.getItem('qsl_admin_token'))sessionStorage.setItem('qsl_admin_token','fixture')})); // a signed-in administrator (admin pages need one)
  page.on('pageerror',e=>errors.push(e.message));page.on('dialog',d=>{dialogs.push(d.message());answer?d.accept():d.dismiss();});
  const card={id:3,record_no:'QSL-1',call_sign:'JA1AAA',created_at:'2026-11-20 09:00:00',sent_date:'2026-11-20',status:'sent',incoming_card_received:0,notification_email:'ja1@example.test',notification_status:'sent',public_token:'3'.padStart(32,'0'),address:'Tokyo'};
  const mails=[{kind:'shipping',name:'寄卡通知（预计寄出）',node:'打印二维码标签时',enabled:false,sent_at:'2026-11-19 10:00:00',last_status:null,queued_at:null},

@@ -5,6 +5,7 @@ const {chromium}=require(path.join(process.env.QSL_NODE_MODULES,'playwright'));
  try{
   for(const width of [1280,390,320]){
    const page=await browser.newPage({locale:'zh-CN',viewport:{width,height:950},locale:'en-GB'}),errors=[];
+   await page.addInitScript((()=>{if(location.pathname!=='/login'&&!sessionStorage.getItem('qsl_admin_token'))sessionStorage.setItem('qsl_admin_token','fixture')})); // a signed-in administrator (admin pages need one)
    let features=true,failSite=false,posts=0;
    page.on('pageerror',e=>errors.push(e.message));
    await page.route('**/*.js*',route=>{

@@ -13,6 +13,7 @@ const cards = Array.from({length: 63}, (_, i) => ({
   try {
     for (const width of [1440, 1100, 768, 390, 320]) {
       const page = await browser.newPage({locale:'zh-CN',viewport: {width, height: 900}, locale: 'zh-CN'});
+      await page.addInitScript((()=>{if(location.pathname!=='/login'&&!sessionStorage.getItem('qsl_admin_token'))sessionStorage.setItem('qsl_admin_token','fixture')})); // a signed-in administrator (admin pages need one)
       const errors = [], writes = []; let fail = false, delay = false, release, data = cards;
       page.on('pageerror', e => errors.push(e.message));
       await page.route('**/api/**', async route => {

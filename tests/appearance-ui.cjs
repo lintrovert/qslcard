@@ -6,6 +6,7 @@ async function setTheme(page,theme){if(await page.locator('html').getAttribute('
  try{
   for(const width of [1440,1101,1100,390,320]){
    const context=await browser.newContext({locale:'zh-CN',viewport:{width,height:1000},locale:'zh-CN',colorScheme:'light'}),page=await context.newPage(),errors=[];
+   await page.addInitScript((()=>{if(location.pathname!=='/login'&&!sessionStorage.getItem('qsl_admin_token'))sessionStorage.setItem('qsl_admin_token','fixture')})); // a signed-in administrator (admin pages need one)
    let footer={copyright_text:'Copyright Fixture Station',icp_number:'测试 ICP 备案号',police_number:'测试公安备案号',police_url:'https://beian.mps.gov.cn/#/query/webSearch'},saves=0;
    page.on('pageerror',e=>errors.push(e.message));
    await page.route('**/*.js',route=>{
@@ -101,7 +102,7 @@ async function setTheme(page,theme){if(await page.locator('html').getAttribute('
    await page.locator(width>=1024?'#siteNavigation a[href="/"]':'header a[href="/"]').first().click(); // Vue shell: sidebar from 1024pxawait page.waitForURL('**/');
    await page.evaluate(()=>localStorage.removeItem('qsl_theme'));await page.reload();await page.emulateMedia({colorScheme:'light'});await page.waitForFunction(()=>document.documentElement.dataset.theme==='light');
    await page.emulateMedia({colorScheme:'dark'});await page.waitForFunction(()=>document.documentElement.dataset.theme==='dark');
-   const second=await context.newPage();await second.emulateMedia({colorScheme:'dark'});await second.goto('http://127.0.0.1:8090/login');await setTheme(second,'light');
+   const second=await context.newPage();await second.addInitScript((()=>{if(location.pathname!=='/login'&&!sessionStorage.getItem('qsl_admin_token'))sessionStorage.setItem('qsl_admin_token','fixture')}));await second.emulateMedia({colorScheme:'dark'});await second.goto('http://127.0.0.1:8090/login');await setTheme(second,'light');
    await page.waitForFunction(()=>document.documentElement.dataset.theme==='light');await second.close();
    await page.goto('http://127.0.0.1:8090/install.php');await setTheme(page,'dark');
    assert.equal(await page.locator('.footer-credit').textContent(),'Powered By NPCTeam');assert.equal(await page.locator('html').getAttribute('data-theme'),'dark');

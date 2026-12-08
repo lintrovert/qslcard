@@ -7,6 +7,7 @@ const {chromium} = require(process.env.QSL_NODE_MODULES ? path.join(process.env.
   try {
     for (const width of [1280, 390]) {
       const page = await browser.newPage({locale:'zh-CN',viewport: {width, height: 900}});
+      await page.addInitScript((()=>{if(location.pathname!=='/login'&&!sessionStorage.getItem('qsl_admin_token'))sessionStorage.setItem('qsl_admin_token','fixture')})); // a signed-in administrator (admin pages need one)
       const errors = []; page.on('pageerror', error => errors.push(error.message));
       let grid = 'OM89XP'; let writes = 0;
       await page.route('**/api/**', route => route.fulfill({json: {data: {}}})); // other settings tabs: never the real server

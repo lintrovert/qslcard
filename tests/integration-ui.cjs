@@ -3,6 +3,7 @@ const {chromium}=require(path.join(process.env.QSL_NODE_MODULES,'playwright'));
 (async()=>{const browser=await chromium.launch({headless:true,channel:'chrome'});try{
  for(const width of [1280,390]){
   const page=await browser.newPage({locale:'zh-CN',viewport:{width,height:900},locale:'zh-CN'}),errors=[],posts=[];page.on('pageerror',e=>errors.push(e.message));
+  await page.addInitScript((()=>{if(location.pathname!=='/login'&&!sessionStorage.getItem('qsl_admin_token'))sessionStorage.setItem('qsl_admin_token','fixture')})); // a signed-in administrator (admin pages need one)
   await page.route('**/api/**',async route=>{
    const req=route.request(),name=new URL(req.url()).pathname.split('/').pop();
    if(name==='site.php')return route.fulfill({json:{data:{site_name:'Test',wavelog_available:false,requests_available:false}}});

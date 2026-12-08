@@ -3,6 +3,9 @@
 /* Dark mode follows data-theme on <html> (set by /theme-boot.js and the theme toggle). */
 @custom-variant dark (&:where([data-theme=dark], [data-theme=dark] *));
 
+/* Admin pages stay invisible until the sign-in is confirmed (main.ts); without one the sign-in page opens instead. */
+html[data-signin="checking"] #app { visibility: hidden; }
+
 /* shadcn-style design tokens: neutral surfaces, one blue accent. */
 :root {
   --background: oklch(1 0 0);

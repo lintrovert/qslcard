@@ -25,6 +25,30 @@ async function signInRedirect(): Promise<boolean> {
   return true
 }
 
+/**
+ * Admin pages check the sign-in before anything is shown; false means "do not show the page".
+ * - A sign-in the server accepts: shown. If the server is having trouble (not a 401), also shown: the page belongs
+ *   to this signed-in user and reports the error itself.
+ * - No sign-in, or one the server no longer accepts: the sign-in page opens (and returns here afterwards). Only an
+ *   install the server confirms has no account login (token-only) is shown, so the page can ask for the token.
+ *   If the server cannot say, the sign-in page opens rather than the admin pages.
+ */
+export async function requireSignIn(): Promise<boolean> {
+  const value = token()
+  if (value) {
+    try {
+      const response = await fetch(`${apiBase}/site.php?session=1`, { headers: { 'X-Admin-Token': value } })
+      if (response.status !== 401) return true
+    } catch { return true }
+  }
+  const site = await fetch(`${apiBase}/site.php`).then(r => (r.ok ? r.json() : null)).catch(() => null)
+  if (site?.data && site.data.account_login === false) return true
+  clearSession()
+  sessionStorage.setItem('qsl_login_return', location.pathname.replace(/^\//, '') + location.search)
+  location.replace('/login')
+  return false
+}
+
 export async function api<T = unknown>(path: string, options: RequestInit = {}, retried = false): Promise<T> {
   const isForm = options.body instanceof FormData
   const response = await fetch(`${apiBase}${path}`, {

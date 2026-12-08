@@ -5,6 +5,7 @@ const {chromium}=require(path.join(process.env.QSL_NODE_MODULES,'playwright'));
 (async()=>{const browser=await chromium.launch({headless:true,channel:'chrome'});
 try{for(const width of [1280,390]){
  const page=await browser.newPage({locale:'zh-CN',viewport:{width,height:900}}),errors=[],writes=[];
+ await page.addInitScript((()=>{if(location.pathname!=='/login'&&!sessionStorage.getItem('qsl_admin_token'))sessionStorage.setItem('qsl_admin_token','fixture')})); // a signed-in administrator (admin pages need one)
  const eye={id:-7,record_no:'',call_sign:'BV2EYE',created_at:'2026-11-24 09:00:00',status:'pending',flow_status:'pending',incoming_card_received:0,address:'Addr',
   plan:{id:7,revision:3,approval:'approved',replied:false,scheduled:true,origin:'eyeball',recipient_name:'',address:'Addr',email:'',planned_date:null,notes:'Eyeball：对方已寄出卡片（快递：顺丰速运，单号 SF1）',received:false}};
  const msg={id:2,record_no:'QSL-20261124-00000002',call_sign:'JA1MSG',created_at:'2026-11-20 09:00:00',sent_date:'2026-11-20',received_date:'2026-11-23',status:'received',incoming_card_received:1,
