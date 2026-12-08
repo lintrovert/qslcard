@@ -55,8 +55,10 @@ export async function setLanguage(code: Language) {
 
 // Messages kept as plain text (an error or notice translated when it appeared, then stored in a page's state) do not
 // re-render with the language. After a switch, any text still showing a whole entry in the previous language is
-// replaced with the same entry in the new one. Form fields, editable areas, code and styles are left alone.
+// replaced with the same entry in the new one. Form fields, editable areas, code and styles are left alone, and so
+// is anything inside translate="no" (text that is meant to stay as written, whatever the language).
 const skipped = new Set(['SCRIPT', 'STYLE', 'TEXTAREA', 'INPUT', 'SELECT', 'OPTION', 'CODE', 'PRE'])
+const fixed = (el: Element) => el.getAttribute('translate') === 'no'
 function relabelStale(previous: Dictionary, previousLanguage: Language) {
   const sourceOf = new Map<string, string>()
   if (previousLanguage === 'zh') { for (const source of Object.keys(catalog.value)) sourceOf.set(source, source) }
@@ -72,7 +74,7 @@ function relabelStale(previous: Dictionary, previousLanguage: Language) {
   const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT, {
     acceptNode: node => {
       for (let el = node.parentElement; el; el = el.parentElement) {
-        if (skipped.has(el.tagName) || el.isContentEditable) return NodeFilter.FILTER_REJECT
+        if (skipped.has(el.tagName) || el.isContentEditable || fixed(el)) return NodeFilter.FILTER_REJECT
       }
       return NodeFilter.FILTER_ACCEPT
     },
@@ -81,6 +83,7 @@ function relabelStale(previous: Dictionary, previousLanguage: Language) {
   for (let node = walker.nextNode(); node; node = walker.nextNode()) nodes.push(node as Text)
   for (const node of nodes) { const next = replace(node.nodeValue || ''); if (next !== null) node.nodeValue = next }
   for (const el of document.body.querySelectorAll<HTMLElement>('[title],[aria-label],[placeholder]')) {
+    if (el.closest('[translate="no"]')) continue
     for (const name of ['title', 'aria-label', 'placeholder']) {
       const value = el.getAttribute(name); if (!value) continue
       const next = replace(value); if (next !== null) el.setAttribute(name, next)

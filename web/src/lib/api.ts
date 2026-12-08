@@ -7,9 +7,13 @@ export const apiBase = (window.QSL_CONFIG?.apiBase || '/api').replace(/\/$/, '')
 // this tab's sign-in, or a saved one (cookie, see lib/session.ts)
 export const token = () => window.QSL_CONFIG?.adminToken || storedToken()
 
+// `message` is translated into the language shown when the error happened; `source` keeps the server's own text, for
+// parts of a page that stay in one language whatever is chosen.
 export class ApiError extends Error {
-  constructor(message: string, public status: number) { super(message) }
+  constructor(message: string, public status: number, public source: string = message) { super(message) }
 }
+/** The server's own text of an error (untranslated), or the message of any other error. */
+export const errorSource = (error: unknown) => (error instanceof ApiError ? error.source : (error as Error).message)
 
 async function signInRedirect(): Promise<boolean> {
   const site = await fetch(`${apiBase}/site.php`).then(r => r.json()).catch(() => ({}))
@@ -57,12 +61,12 @@ export async function api<T = unknown>(path: string, options: RequestInit = {}, 
   })
   const payload = await response.json().catch(() => ({} as { error?: string; data?: T }))
   if (response.status === 401 && !retried && (await signInRedirect())) return api<T>(path, options, true)
-  if (!response.ok) throw new ApiError(t(payload.error || '请求失败'), response.status)
+  if (!response.ok) { const source = payload.error || '请求失败'; throw new ApiError(t(source), response.status, source) }
   return payload.data as T
 }
 
 export async function blob(path: string): Promise<Blob> {
   const response = await fetch(`${apiBase}${path}`, { headers: { 'X-Admin-Token': token() } })
-  if (!response.ok) throw new ApiError(t('图片读取失败，请重新登录或刷新。'), response.status)
+  if (!response.ok) throw new ApiError(t('图片读取失败，请重新登录或刷新。'), response.status, '图片读取失败，请重新登录或刷新。')
   return response.blob()
 }
