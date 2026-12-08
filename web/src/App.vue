@@ -5,7 +5,7 @@ import { RouterLink, useRoute } from 'vue-router'
 import { Toaster, toast } from 'vue-sonner'
 import { LogOut, Menu, X } from 'lucide-vue-next'
 import { t } from '@/lib/i18n'
-import { loadSite, logout, site, siteLoaded, theme } from '@/lib/site'
+import { loadSite, logout, site, siteLoaded, siteName, theme } from '@/lib/site'
 import { navSections, type NavEntry } from '@/lib/nav'
 import { watchSession } from '@/lib/session'
 import Button from '@/components/ui/Button.vue'
@@ -17,7 +17,7 @@ const logo = '/assets/qsl-logo.svg' // served by the site, not part of the build
 const route = useRoute()
 const navOpen = ref(false)
 const pageTitle = computed(() => t(String(route.meta.title || '')))
-watchEffect(() => { document.title = `${site.site_name} · ${pageTitle.value}` })
+watchEffect(() => { document.title = `${siteName.value} · ${pageTitle.value}` })
 watch(() => route.fullPath, () => { navOpen.value = false })
 // Escape closes the phone menu and returns focus to its button
 function onKey(event: KeyboardEvent) {
@@ -61,7 +61,7 @@ onBeforeUnmount(() => stopWatch())
     >
       <a href="/" class="flex h-16 items-center gap-2.5 px-5 font-semibold" :title="t('返回主页')">
         <img :src="logo" alt="" width="30" height="30" class="rounded-md">
-        <span class="truncate" data-site-name>{{ site.site_name }}</span>
+        <span class="truncate" data-site-name>{{ siteName }}</span>
       </a>
       <div class="flex-1 space-y-5 overflow-y-auto px-3 pt-2 pb-4">
         <div v-for="section in sections" :key="section.key" class="space-y-0.5" role="group" :aria-labelledby="`navSection-${section.key}`" :data-nav-section="section.key">

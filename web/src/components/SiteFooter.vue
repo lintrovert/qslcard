@@ -2,7 +2,7 @@
 // Footer shared by the admin and visitor shells: owner text, then ICP / police record numbers (linked only to the
 // official record sites), and the fixed credit.
 import { computed } from 'vue'
-import { site } from '@/lib/site'
+import { site, siteName } from '@/lib/site'
 
 const footerLinks = computed(() => {
   const footer = site.footer || {}
@@ -17,7 +17,7 @@ const footerLinks = computed(() => {
       return { text: footer[key] as string, url: safe ? url : '' }
     })
 })
-const copyright = computed(() => site.footer?.copyright_text || `© ${new Date().getFullYear()} ${site.site_name || 'QSL'}`)
+const copyright = computed(() => site.footer?.copyright_text || `© ${new Date().getFullYear()} ${siteName.value}`)
 </script>
 
 <template>

@@ -5,7 +5,7 @@ import { useRoute } from 'vue-router'
 import { House, LogIn } from 'lucide-vue-next'
 import { t } from '@/lib/i18n'
 import { apiBase, token } from '@/lib/api'
-import { loadSite, site } from '@/lib/site'
+import { loadSite, siteName } from '@/lib/site'
 import { tenantId } from './publicApi'
 import Button from '@/components/ui/Button.vue'
 import LanguageMenu from '@/components/LanguageMenu.vue'
@@ -15,7 +15,7 @@ import SiteFooter from '@/components/SiteFooter.vue'
 const logo = '/assets/qsl-logo.svg' // served by the site, not part of the build
 const route = useRoute()
 const pageTitle = computed(() => t(String(route.meta.title || '')))
-watchEffect(() => { document.title = pageTitle.value ? `${site.site_name} · ${pageTitle.value}` : site.site_name })
+watchEffect(() => { document.title = pageTitle.value ? `${siteName.value} · ${pageTitle.value}` : siteName.value })
 onMounted(() => { loadSite().catch(() => {}) })
 
 // Request page only: guests get an administrator sign-in that comes back to this station's form; a signed-in
@@ -41,7 +41,7 @@ watch(onRequest, async on => {
       <div class="mx-auto flex h-16 max-w-6xl items-center gap-1 px-4 sm:px-6">
         <a href="/" class="site-home-link mr-auto flex min-w-0 items-center gap-2.5 font-semibold" :title="t('返回主页')">
           <img class="qsl-logo shrink-0 rounded-md" :src="logo" alt="" width="30" height="30">
-          <span class="truncate" data-site-name>{{ site.site_name }}</span>
+          <span class="truncate" data-site-name>{{ siteName }}</span>
         </a>
         <template v-if="onRequest && member !== null">
           <Button v-if="member" id="requestAdminBack" as="a" href="/" variant="ghost" size="sm" class="max-sm:size-10 max-sm:px-0" :title="t('返回主页')">

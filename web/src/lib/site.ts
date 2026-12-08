@@ -1,6 +1,7 @@
 // Site settings (name, footer, feature switches) and the light/dark theme, shared by the shell and pages.
-import { reactive, ref } from 'vue'
+import { computed, reactive, ref } from 'vue'
 import { apiBase, token } from './api'
+import { t } from './i18n'
 import { clearSession } from './session'
 
 export interface SiteFooter { copyright_text?: string; icp_number?: string; police_number?: string; police_url?: string }
@@ -9,7 +10,15 @@ export interface Site {
   wavelog_available?: boolean; requests_available?: boolean; mail_enabled?: boolean
 }
 
-export const site = reactive<Site>({ site_name: 'QSL 卡片寄送管理' })
+// The installer's default name, kept by sites that never renamed themselves.
+export const DEFAULT_SITE_NAME = 'QSL 卡片寄送管理'
+export const site = reactive<Site>({ site_name: DEFAULT_SITE_NAME })
+// The name shown in the header, tab title and footer: the default name follows the chosen language; a name the
+// owner typed is the owner's own and is shown as written.
+export const siteName = computed(() => {
+  const name = (site.site_name || '').trim()
+  return !name || name === DEFAULT_SITE_NAME ? t(DEFAULT_SITE_NAME) : name
+})
 export const siteLoaded = ref(false)
 
 // Visitor pages (sign-in, sign-up, request, confirmation, gallery) are marked <html data-public>: they read the
