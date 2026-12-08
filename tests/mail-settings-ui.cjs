@@ -1,5 +1,5 @@
 const assert=require('node:assert/strict'),path=require('node:path'),os=require('node:os');
-const {chromium}=require(path.join(process.env.QSL_NODE_MODULES,'playwright'));
+const {chromium}=require('./playwright.cjs');
 const stored={enabled:true,transport:'smtp',host:'smtp.office365.com',port:587,encryption:'tls',auth:true,username:'station@example.test',from_address:'station@example.test',from_name:'Station',reply_to:'',timeout:15,password_set:true};
 const template={settings:{enabled:true,bilingual:false,subject_zh:'s',body_zh:'b',subject_en:'s',body_en:'b',subject_ja:'s',body_ja:'b',subject_fr:'s',body_fr:'b',subject_ru:'s',body_ru:'b'},defaults:{},footers:{},mail_ready:true,from_address:'station@example.test'};
 async function open(browser,{width,theme,role}){

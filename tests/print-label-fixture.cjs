@@ -2,7 +2,7 @@ const path = require('node:path');
 const fs = require('node:fs');
 const os = require('node:os');
 const {execFileSync} = require('node:child_process');
-const {chromium} = require(process.env.QSL_NODE_MODULES ? path.join(process.env.QSL_NODE_MODULES, 'playwright') : 'playwright');
+const {chromium} = require('./playwright.cjs');
 (async () => {
   const browser = await chromium.launch({headless: true, channel: 'chrome'});
   try {

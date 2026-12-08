@@ -1,5 +1,5 @@
 const assert=require('node:assert/strict'),path=require('node:path'),os=require('node:os');
-const {chromium}=require(path.join(process.env.QSL_NODE_MODULES,'playwright'));
+const {chromium}=require('./playwright.cjs');
 (async()=>{const browser=await chromium.launch({headless:true,channel:'chrome'});
 try{for(const width of [1440,390,320])for(const theme of ['light','dark']){
  const page=await browser.newPage({locale:'zh-CN',viewport:{width,height:1050},locale:'zh-CN',colorScheme:theme}),errors=[],writes=[];let allow=true,readFail=false,enabled=true,reads=0,sendingReads=0;

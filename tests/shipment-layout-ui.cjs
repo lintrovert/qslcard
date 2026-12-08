@@ -1,7 +1,7 @@
 const assert = require('node:assert/strict');
 const path = require('node:path');
 const os = require('node:os');
-const {chromium} = require(path.join(process.env.QSL_NODE_MODULES, 'playwright'));
+const {chromium} = require('./playwright.cjs');
 const cards = Array.from({length: 63}, (_, i) => ({
   id: i + 1, record_no: `QSL-20261113-${String(i + 1).padStart(8, '0')}`, call_sign: i === 0 ? 'BA1TEST/PORTABLE' : `TEST${64 - i}`,
   created_at: '2026-11-13 12:30:00', sent_date: '2026-11-13', received_date: i % 2 ? null : '2026-11-13',

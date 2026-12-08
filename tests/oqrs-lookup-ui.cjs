@@ -1,5 +1,5 @@
 const assert=require('node:assert/strict'),path=require('node:path'),os=require('node:os');
-const {chromium}=require(path.join(process.env.QSL_NODE_MODULES,'playwright'));
+const {chromium}=require('./playwright.cjs');
 // Request page look-up flow: call sign -> the visitor's QSOs (band, mode; no dates) -> tick one or more -> only the date
 // of each; dates pre-checked once per visit when the address is reached, checked again on submit; one submission for
 // several QSOs; eQSL only for a single QSO; ?callsign= (QRZ snippet) looks up at once; the manual form stays reachable.

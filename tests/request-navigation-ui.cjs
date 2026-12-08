@@ -1,5 +1,5 @@
 const assert=require('node:assert/strict'),path=require('node:path'),os=require('node:os');
-const {chromium}=require(path.join(process.env.QSL_NODE_MODULES,'playwright'));
+const {chromium}=require('./playwright.cjs');
 // Request page (Vue visitor shell): guests get an administrator sign-in that returns to this station's form; a
 // verified member gets a way back home instead. The public station data never receives the member's token, and the
 // sign-in page only returns to known addresses. Mock APIs only.

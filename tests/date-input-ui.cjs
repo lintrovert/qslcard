@@ -3,7 +3,7 @@
 const assert = require('node:assert/strict');
 const path = require('node:path');
 const os = require('node:os');
-const {chromium} = require(process.env.QSL_NODE_MODULES ? path.join(process.env.QSL_NODE_MODULES, 'playwright') : 'playwright');
+const {chromium} = require('./playwright.cjs');
 const value = (page, prefix) => page.locator(`#${prefix}DateParts`).getAttribute('data-value');
 (async () => {
   const browser = await chromium.launch({headless: true, channel: 'chrome'});

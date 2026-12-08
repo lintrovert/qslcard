@@ -1,7 +1,7 @@
 // Language switching on admin list pages: lists drawn by scripts are rebuilt in the new language and come back in
 // Chinese after switching back; form fields keep what was typed. Mock APIs only.
 const assert = require('node:assert/strict'), path = require('node:path');
-const {chromium} = require(path.join(process.env.QSL_NODE_MODULES, 'playwright'));
+const {chromium} = require('./playwright.cjs');
 const chinese = /[一-鿿]/;
 const card = {id: 5, record_no: 'QSL-1', call_sign: 'JA1AAA', sent_date: '2026-11-01', received_date: null, address: 'Tokyo', return_address: '', status: 'pending', incoming_card_received: 1,
   public_token: 'a'.repeat(32), created_at: '2026-11-01 00:00:00', visitor_message: '', incoming_grid: 'PM95', incoming_received_at: '2026-10-01', wavelog_qso_id: 77};

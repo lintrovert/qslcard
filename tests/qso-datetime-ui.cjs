@@ -1,5 +1,5 @@
 const assert=require('node:assert/strict'),path=require('node:path'),os=require('node:os');
-const {chromium}=require(path.join(process.env.QSL_NODE_MODULES,'playwright'));
+const {chromium}=require('./playwright.cjs');
 // UTC date-time boxes (request form, QSO log filters): year / month / day hour : minute parts. Twelve digits typed
 // straight through or pasted fill every part (a shortcut, not a requirement); part-by-part typing with separators;
 // invalid dates / times blocked; unchanged payload; reset; minute and day-only filters; clearing. Mock API only.

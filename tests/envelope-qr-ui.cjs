@@ -1,6 +1,6 @@
 const assert=require('node:assert/strict'), path=require('node:path'),fs=require('node:fs'),os=require('node:os');
 const {execFileSync}=require('node:child_process');
-const {chromium}=require(path.join(process.env.QSL_NODE_MODULES,'playwright'));
+const {chromium}=require('./playwright.cjs');
 const base=process.env.QSL_TEST_URL||'http://127.0.0.1:8090', out=path.join(os.tmpdir(),'qsl-envelope-qr-tests');fs.mkdirSync(out,{recursive:true});
 let pdfCases=0;
 const source=[{id:1,record_no:'QSL-20261110-00000001',call_sign:'BG5TEST',address:'张先生\n福建省福州市测试路 12 号\n中国',public_token:'1'.repeat(32),created_at:'2026-11-10 12:00:00',status:'sent',notification_email:'test@example.test',notification_status:'draft'},

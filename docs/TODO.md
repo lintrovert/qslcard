@@ -31,5 +31,4 @@
 
 ## 测试
 
-- [ ] **浏览器测试不依赖本地配置文件。** 未安装的检出目录需要先从示例复制 `backend/config.php` 和 `public/config.js`（见 README），否则首页会转到安装页，部分测试失败。让测试自行准备所需文件，验收时在全新检出的目录中直接通过。
 - [ ] **跨平台的后端测试入口。** `tests/run-backend.ps1` 只能在 Windows PowerShell 中运行。增加一个用 PHP 编写的测试入口，在 Linux 和 macOS 上也能依次运行全部后端测试并汇总结果。

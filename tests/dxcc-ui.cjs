@@ -1,5 +1,5 @@
 const assert=require('node:assert/strict'),path=require('node:path'),os=require('node:os');
-const {chromium}=require(path.join(process.env.QSL_NODE_MODULES,'playwright'));
+const {chromium}=require('./playwright.cjs');
 // DXCC map: every entity as a dot (green worked / red not), the hover card (name, prefix, region, latest QSOs with how
 // each is confirmed; "not worked" for red ones), the search box above the map (name or prefix, keyboard and click,
 // the map moves there and opens the entity's QSOs), the "only confirmed counts" switch, totals, text-only cards (no

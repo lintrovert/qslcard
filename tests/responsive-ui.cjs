@@ -1,5 +1,5 @@
 const assert=require('node:assert/strict'),path=require('node:path'),os=require('node:os');
-const {chromium}=require(path.join(process.env.QSL_NODE_MODULES,'playwright'));
+const {chromium}=require('./playwright.cjs');
 const base='http://127.0.0.1:8090/';
 const cards=Array.from({length:1000},(_,i)=>({id:i+1,record_no:`QSL-${i+1}`,call_sign:`TEST${i+1}`,address:i===4?'Hong Kong':'Tokyo',status:i%2?'received':'sent',public_token:(i+1).toString(16).padStart(32,'0'),created_at:'2026-11-01 12:00:00',sent_date:'2026-11-01',incoming_card_received:0}));
 const deferred=()=>{let resolve;const promise=new Promise(r=>resolve=r);return {promise,resolve};};

@@ -16,7 +16,7 @@ function parseCsv(text) {
   if (field || row.length) { row.push(field); rows.push(row); }
   return rows;
 }
-const {chromium} = require(process.env.QSL_NODE_MODULES ? path.join(process.env.QSL_NODE_MODULES, 'playwright') : 'playwright');
+const {chromium} = require('./playwright.cjs');
 const base = process.env.QSL_TEST_URL || 'http://127.0.0.1:8090';
 const cards = Array.from({length: 28}, (_, index) => ({id: index + 1, record_no: `QSL-20261105-${String(index + 1).padStart(8, '0')}`, call_sign: `TEST${index + 1}`, sent_date: index < 3 ? '2026-11-05' : '2026-10-31', created_at: '2026-11-05 12:30:00', status: index % 2 ? 'sent' : 'received', incoming_card_received: index % 2 ? '0' : '1', incoming_received_at: index % 2 ? null : '2026-11-05 00:00:00', public_token: (index + 1).toString(16).padStart(32, '0'), address: '中国, 地址 "A"\n第二行', visitor_message: '=HYPERLINK("https://example.com")', incoming_grid: 'OM89', return_address: ' \t+SUM(1,2)'}));
 (async () => {

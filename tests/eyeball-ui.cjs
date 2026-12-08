@@ -1,5 +1,5 @@
 const assert=require('node:assert/strict'),path=require('node:path');
-const {chromium}=require(path.join(process.env.QSL_NODE_MODULES,'playwright'));
+const {chromium}=require('./playwright.cjs');
 // Eyeball card request (a physical card exchanged without a QSO): opened from the QRZ widget (?type=eyeball) with the
 // call sign filled in, or from the look-up step; the notice says the station mails its card only after the visitor's
 // arrives; direct mail only (address required, no route choice); the visitor's mailing method is required: ordinary

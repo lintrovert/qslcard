@@ -1,7 +1,7 @@
 // Mails to the other station: the "邮件" dialog on the card shipping page (status per mail, send, send again only after
 // a confirmation) and the timing section on the Mail templates page (trigger point, delay saved). Mock APIs only.
 const assert=require('node:assert/strict'),path=require('node:path');
-const {chromium}=require(path.join(process.env.QSL_NODE_MODULES,'playwright'));
+const {chromium}=require('./playwright.cjs');
 (async()=>{const browser=await chromium.launch({headless:true,channel:'chrome'});
 try{
  const page=await browser.newPage({locale:'zh-CN',viewport:{width:1280,height:900}}),errors=[],posts=[],dialogs=[];let answer=true;

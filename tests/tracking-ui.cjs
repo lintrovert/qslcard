@@ -1,5 +1,5 @@
 const assert=require('node:assert/strict'),path=require('node:path'),os=require('node:os');
-const {chromium}=require(path.join(process.env.QSL_NODE_MODULES,'playwright'));
+const {chromium}=require('./playwright.cjs');
 // Tracking UI: record form (default ordinary letter, number-based detection, events, save payload), settings panel
 // (write-only keys), visitor confirm page (zh/en), ship dialog on the shipments page. Mock APIs only.
 const carriers=[['cn_letter','中国邮政平信','China Post ordinary letter'],['chinapost','中国邮政（挂号/小包）','China Post (registered / small packet)'],['sf','顺丰速运','SF Express'],['hkpost','香港邮政','Hongkong Post'],['jd','京东物流','JD Logistics'],['other','其他','Other']].map(([code,name,name_en])=>({code,name,name_en,has_link:code!=='cn_letter'}));

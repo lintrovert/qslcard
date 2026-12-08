@@ -1,7 +1,7 @@
 // Public pages in all five languages at phone width: no Chinese left in en/fr/ru, no horizontal scroll,
 // translated server errors and carrier names. Mock APIs only.
 const assert = require('node:assert/strict'), path = require('node:path'), os = require('node:os');
-const {chromium} = require(path.join(process.env.QSL_NODE_MODULES, 'playwright'));
+const {chromium} = require('./playwright.cjs');
 const chinese = /[一-鿿]/;
 const tracking = {carrier: 'cn_letter', carrier_name: '中国邮政平信', carrier_name_en: 'China Post ordinary letter', tracking_no: '7000123456789', url: '', status: 'in_transit',
   carrier_names: {zh: '中国邮政平信', en: 'China Post ordinary letter', ja: '中国郵政 普通郵便', fr: 'China Post, lettre ordinaire', ru: 'Почта Китая, простое письмо'}};

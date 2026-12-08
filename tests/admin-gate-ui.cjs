@@ -3,7 +3,7 @@
 // shows it (to ask for the token); an unreachable site API also sends a visitor without sign-in to the sign-in page.
 // Mock APIs only.
 const assert=require('node:assert/strict'),path=require('node:path');
-const {chromium}=require(path.join(process.env.QSL_NODE_MODULES,'playwright'));
+const {chromium}=require('./playwright.cjs');
 const base='http://127.0.0.1:8090';
 (async()=>{const browser=await chromium.launch({headless:true,channel:'chrome'});
 try{

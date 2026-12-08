@@ -1,7 +1,7 @@
 // Per-card "不发送" for the shipping notice: set in the shipments list or the print window, printing then mails only
 // the other cards, "恢复发送" brings it back, and a skipped card can still be sent by hand. Mock APIs only.
 const assert=require('node:assert/strict'),path=require('node:path');
-const {chromium}=require(path.join(process.env.QSL_NODE_MODULES,'playwright'));
+const {chromium}=require('./playwright.cjs');
 (async()=>{const browser=await chromium.launch({headless:true,channel:'chrome'});
 try{
  const page=await browser.newPage({locale:'zh-CN',viewport:{width:1280,height:1000}}),errors=[],writes=[];

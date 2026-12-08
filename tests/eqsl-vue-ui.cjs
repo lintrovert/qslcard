@@ -1,6 +1,6 @@
 // eQSL proofs page (Vue): list, safe text, proof image, confirm payload with cancel, plan note. Mock APIs only.
 const assert=require('node:assert/strict'),path=require('node:path'),os=require('node:os');
-const {chromium}=require(path.join(process.env.QSL_NODE_MODULES,'playwright'));
+const {chromium}=require('./playwright.cjs');
 const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==','base64');
 (async()=>{const browser=await chromium.launch({headless:true,channel:'chrome'});try{
  for(const [width,theme] of [[1280,'light'],[390,'dark']]){

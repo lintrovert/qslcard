@@ -1,7 +1,7 @@
 const assert = require('node:assert/strict');
 const path = require('node:path');
 const os = require('node:os');
-const {chromium} = require(process.env.QSL_NODE_MODULES ? path.join(process.env.QSL_NODE_MODULES, 'playwright') : 'playwright');
+const {chromium} = require('./playwright.cjs');
 const base = process.env.QSL_TEST_URL || 'http://127.0.0.1:8090';
 const fixture = {id: 1, record_no: 'QSL-20261105-00000001', call_sign: 'VR2ABC', public_token: '1'.repeat(32), created_at: '2026-11-05 10:00:00', sent_date: '2026-11-05', address: 'Fixture', status: 'sent', notification_email: 'visitor@example.test', notification_status: 'draft'};
 (async () => {

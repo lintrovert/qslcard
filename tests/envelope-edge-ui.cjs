@@ -1,6 +1,6 @@
 const assert = require('node:assert/strict');
 const path = require('node:path');
-const {chromium} = require(path.join(process.env.QSL_NODE_MODULES, 'playwright'));
+const {chromium} = require('./playwright.cjs');
 const base = process.env.QSL_TEST_URL || 'http://127.0.0.1:8090';
 const initial = {width:220,height:110,offsetX:0,offsetY:0,postalMode:'fixed',pitch:7,sender:true,postal:false,
  blocks:{recipient:{x:28,y:36,width:155,font:14,line:1.6},sender:{x:110,y:77,width:98,font:10,line:1.5},postal:{x:22,y:10,width:170,font:18,line:1.5}},chars:[]};

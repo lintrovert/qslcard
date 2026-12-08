@@ -1,5 +1,5 @@
 const assert=require('node:assert/strict'),path=require('node:path'),os=require('node:os');
-const {chromium}=require(path.join(process.env.QSL_NODE_MODULES,'playwright'));
+const {chromium}=require('./playwright.cjs');
 async function setTheme(page,theme){if(await page.locator('html').getAttribute('data-theme')!==theme)await page.locator('#themeToggle').click();}
 (async()=>{
  const browser=await chromium.launch({headless:true,channel:'chrome'});

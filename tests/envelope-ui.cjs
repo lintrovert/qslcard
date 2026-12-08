@@ -1,7 +1,7 @@
 const assert = require('node:assert/strict');
 const path = require('node:path'), fs = require('node:fs'), os = require('node:os');
 const {execFileSync} = require('node:child_process');
-const {chromium} = require(path.join(process.env.QSL_NODE_MODULES, 'playwright'));
+const {chromium} = require('./playwright.cjs');
 const base = process.env.QSL_TEST_URL || 'http://127.0.0.1:8090';
 const out = path.join(os.tmpdir(), 'qsl-envelope-tests'); fs.mkdirSync(out, {recursive:true});
 const cards = [

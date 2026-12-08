@@ -1,7 +1,7 @@
 // Card shipping page: confirming the other station's Eyeball card (date, undo) and reading the message a recipient left
 // when confirming receipt (chip, dialog, "有留言" filter). Mock APIs only.
 const assert=require('node:assert/strict'),path=require('node:path');
-const {chromium}=require(path.join(process.env.QSL_NODE_MODULES,'playwright'));
+const {chromium}=require('./playwright.cjs');
 (async()=>{const browser=await chromium.launch({headless:true,channel:'chrome'});
 try{for(const width of [1280,390]){
  const page=await browser.newPage({locale:'zh-CN',viewport:{width,height:900}}),errors=[],writes=[];

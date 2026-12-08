@@ -1,5 +1,5 @@
 const assert = require('node:assert/strict'), path = require('node:path'), os = require('node:os');
-const {chromium} = require(path.join(process.env.QSL_NODE_MODULES, 'playwright'));
+const {chromium} = require('./playwright.cjs');
 // Request page: the language is picked inside the form (no header menu there); the box reads "Language" until then.
 const pick = async (page, code) => { await page.locator('#oqrsLanguage').selectOption(code); };
 (async () => {

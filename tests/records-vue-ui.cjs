@@ -2,7 +2,7 @@
 // by address, side-panel editor (save payload, QR, tracking detection), new record, CSV import dialog, language switch,
 // theme toggle, old /?card= links, phone layout. Mock APIs only; needs the PHP dev server on :8090.
 const assert = require('node:assert/strict'), path = require('node:path');
-const {chromium} = require(path.join(process.env.QSL_NODE_MODULES, 'playwright'));
+const {chromium} = require('./playwright.cjs');
 const shots = process.env.QSL_SHOTS || '';
 const cards = [
   {id: 5, record_no: 'QSL-1', call_sign: 'JA1AAA', sent_date: '2026-11-01', received_date: null, address: 'Tokyo', return_address: '', status: 'sent', incoming_card_received: 0,

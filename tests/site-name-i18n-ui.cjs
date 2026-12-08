@@ -1,7 +1,7 @@
 // Switching language: the default site name (header, tab title, footer) follows the language while an owner's own
 // name stays as written, and a message already on screen (an error stored as text) is re-translated. Mock APIs only.
 const assert=require('node:assert/strict'),path=require('node:path');
-const {chromium}=require(path.join(process.env.QSL_NODE_MODULES,'playwright'));
+const {chromium}=require('./playwright.cjs');
 (async()=>{const browser=await chromium.launch({headless:true,channel:'chrome'});
 try{
  const shell=page=>page.evaluate(()=>({title:document.title,header:document.querySelector('[data-site-name]')?.textContent.trim(),footer:document.querySelector('#siteFooter span')?.textContent.trim()}));

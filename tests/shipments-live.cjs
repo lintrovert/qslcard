@@ -1,6 +1,6 @@
 const assert = require('node:assert/strict');
 const path = require('node:path');
-const {chromium} = require(process.env.QSL_NODE_MODULES ? path.join(process.env.QSL_NODE_MODULES, 'playwright') : 'playwright');
+const {chromium} = require('./playwright.cjs');
 const base = process.env.QSL_TEST_URL || 'http://127.0.0.1:8090';
 if (!['127.0.0.1', 'localhost'].includes(new URL(base).hostname)) throw new Error('Live test is restricted to localhost.');
 (async () => {

@@ -1,5 +1,5 @@
 const assert=require('node:assert/strict'),path=require('node:path'),os=require('node:os');
-const {chromium}=require(path.join(process.env.QSL_NODE_MODULES,'playwright'));
+const {chromium}=require('./playwright.cjs');
 const item={name:'qsl-20261117-010203-abcdef.qslbackup',size:1454755,created_at:'2026-11-17T01:02:03Z',databases:1,tables:43,rows:1036,files:10,sha256:'a'.repeat(64),verified_at:'2026-11-17T01:02:09Z',verify_ok:true};
 (async()=>{const browser=await chromium.launch({headless:true,channel:'chrome'});try{
  {const page=await browser.newPage({locale:'zh-CN'});await page.addInitScript(()=>sessionStorage.setItem('qsl_admin_token','member'));

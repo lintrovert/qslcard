@@ -1,5 +1,5 @@
 const assert=require('node:assert/strict'),path=require('node:path'),os=require('node:os');
-const {chromium}=require(path.join(process.env.QSL_NODE_MODULES,'playwright'));
+const {chromium}=require('./playwright.cjs');
 const fs=require('node:fs'),net=require('node:net'),{spawn}=require('node:child_process');
 const SITE_CALL='BA1TEST'; // the site's own call sign in the stand-in config
 const project=path.join(__dirname,'..');

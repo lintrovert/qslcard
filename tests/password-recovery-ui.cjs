@@ -1,5 +1,5 @@
 const assert=require('node:assert/strict'),path=require('node:path'),os=require('node:os');
-const {chromium}=require(path.join(process.env.QSL_NODE_MODULES,'playwright'));
+const {chromium}=require('./playwright.cjs');
 // Password reset by e-mail link: (1) the request form (account or verified e-mail only, busy state, generic message,
 // resend wording); (2) the link (?token=…) opens the new-password form: the token leaves the address bar at once and is
 // never stored, only {action, token, passwords} are sent, password checks before sending, safe errors, cleared secrets,

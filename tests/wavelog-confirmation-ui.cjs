@@ -2,7 +2,7 @@
 // (photos and status) and to their existing shipping record or reply plan — never offering to create a second one.
 // Mock APIs only.
 const assert=require('node:assert/strict'),path=require('node:path'),os=require('node:os');
-const {chromium}=require(path.join(process.env.QSL_NODE_MODULES,'playwright'));
+const {chromium}=require('./playwright.cjs');
 (async()=>{const browser=await chromium.launch({headless:true,channel:'chrome'});try{
  for(const width of [1280,390]){
   const page=await browser.newPage({locale:'zh-CN',viewport:{width,height:900},locale:'zh-CN'}),errors=[],queries=[];

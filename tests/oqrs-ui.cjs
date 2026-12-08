@@ -1,7 +1,7 @@
 const assert = require('node:assert/strict');
 const path = require('node:path');
 const os = require('node:os');
-const { chromium } = require(process.env.QSL_NODE_MODULES ? path.join(process.env.QSL_NODE_MODULES, 'playwright') : 'playwright');
+const { chromium } = require('./playwright.cjs');
 (async () => {
   const browser = await chromium.launch({ headless: true, channel: 'chrome' });
   const base = process.env.QSL_TEST_URL || 'http://127.0.0.1:8090';

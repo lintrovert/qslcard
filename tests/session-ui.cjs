@@ -1,5 +1,5 @@
 const assert=require('node:assert/strict'),path=require('node:path');
-const {chromium}=require(path.join(process.env.QSL_NODE_MODULES,'playwright'));
+const {chromium}=require('./playwright.cjs');
 // Sign-in lifetime: after every successful sign-in the page asks whether to save it.
 // Save -> server asked to keep the session 30 days, a 30-day cookie holds the token (new tabs and restarts stay signed
 // in), sign-out clears it. Don't save -> no cookie, signed out after an hour without activity, with a notice.
