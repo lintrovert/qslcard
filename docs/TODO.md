@@ -32,7 +32,6 @@
 ## 测试
 
 - [ ] **`tests/received-ui.cjs` 改为模拟接口。** 它目前需要 Token 模式的本地安装（`QSL_TEST_ADMIN_TOKEN`），账号登录模式下无法运行。验收时在全新检出的代码中无需安装即可通过。
-- [ ] **补全账号页测试的模拟接口。** `tests/account-ui.cjs`、`tests/account-security-ui.cjs` 只模拟了部分接口，在带有本地 `backend/config.php` 的目录中运行时会跳转登录页。验收时两种环境下都通过。
-- [ ] **改写 `tests/reply-plans-ui.cjs`。** 后半段仍在测试已合并到「卡片寄送」的旧回卡排期页。改为测试 `/reply-plans` 跳转到 `/shipments` 并保留查询参数，其余内容由 `tests/unified-shipments-ui.cjs` 覆盖。
-- [ ] **排查 `tests/appearance-ui.cjs` 的偶发失败。** 快速切换多个页面时偶尔报告页面脚本未定义。验收时连续运行 10 次全部通过。
+- [ ] **`tests/widget-ui.cjs` 不依赖数据库。** 它直接请求本机 PHP 生成的申请小控件页面，需要可用的数据库，在只有示例配置的检出目录中会失败。改为模拟数据，验收时无需数据库即可通过。
+- [ ] **浏览器测试不依赖本地配置文件。** 未安装的检出目录需要先从示例复制 `backend/config.php` 和 `public/config.js`（见 README），否则首页会转到安装页，部分测试失败。让测试自行准备所需文件，验收时在全新检出的目录中直接通过。
 - [ ] **跨平台的后端测试入口。** `tests/run-backend.ps1` 只能在 Windows PowerShell 中运行。增加一个用 PHP 编写的测试入口，在 Linux 和 macOS 上也能依次运行全部后端测试并汇总结果。
