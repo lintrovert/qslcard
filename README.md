@@ -112,13 +112,13 @@ npm run build
 测试分三类，都不会使用已部署站点的数据：
 
 ```sh
+php tests/run-backend.php
 php tests/schema-smoke.php
-php tests/install-smoke.php
 node tests/i18n-coverage.cjs
 node tests/shipments-ui.cjs
 ```
 
-- **后端测试**（`tests/*-smoke.php`）：每个测试创建并删除自己的临时数据库，需要本机 MySQL/MariaDB 和建库权限，数据库账号由 `QSL_TEST_DB_USER`、`QSL_TEST_DB_PASSWORD` 指定。它们覆盖自动建表与迁移、安装与登录、多账号隔离、申请与回卡、邮件、物流、备份恢复等流程；邮件和第三方接口都使用模拟实现。Windows 下可以用 `tests/run-backend.ps1` 依次运行全部后端测试，`tests/local-env.ps1` 是一个本机测试环境示例，可按自己的环境修改。
+- **后端测试**（`tests/*-smoke.php`）：每个测试创建并删除自己的临时数据库，需要本机 MySQL/MariaDB（监听 127.0.0.1:3306）和建库权限，数据库账号由 `QSL_TEST_DB_USER`、`QSL_TEST_DB_PASSWORD` 指定。它们覆盖自动建表与迁移、安装与登录、多账号隔离、申请与回卡、邮件、物流、备份恢复等流程；邮件和第三方接口都使用模拟实现。`php tests/run-backend.php` 依次运行全部后端测试并汇总结果，Windows、Linux 和 macOS 通用；在后面写上测试名可只运行其中几项，例如 `php tests/run-backend.php schema-smoke mail-smoke`。`tests/local-env.ps1` 是一个 Windows 本机测试环境示例，可按自己的环境修改。
 - **浏览器测试**（`tests/*-ui.cjs`）：使用 Playwright 和 Chrome，多数模拟接口，先在 8090 端口运行本机服务；`QSL_NODE_MODULES` 指向包含 Playwright 的 `node_modules`。不需要安装，也不需要复制配置文件：测试经 `tests/playwright.cjs` 打开页面，尚未安装的目录也能直接运行。
 - **翻译检查**：`tests/i18n-coverage.cjs` 检查页面文字和服务器提示在五种语言词典中是否齐全。
 
