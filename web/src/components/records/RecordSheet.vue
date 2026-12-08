@@ -30,9 +30,15 @@ async function openId(id: number | string) {
 }
 defineExpose({ open, openId })
 
+// After a save the record is read again and shown with the server's values; if the panel was closed in the
+// meantime it stays closed (it must not reopen over the page).
 async function onSaved(saved: Card) {
   emit('changed')
-  await openId(saved.id)
+  const key = editor.value.key
+  try {
+    const fresh = await api<Card>(`/cards.php?id=${encodeURIComponent(saved.id)}`)
+    if (editor.value.open && editor.value.key === key) open(fresh)
+  } catch (error) { toast.error((error as Error).message) }
 }
 function onUpdated(updated: Card) { editor.value.card = updated; emit('changed') }
 async function remove() {

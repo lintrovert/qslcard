@@ -11,11 +11,13 @@ const cards = [
     public_token: 'b'.repeat(32), visitor_message: 'TNX', incoming_grid: 'PL05', incoming_received_at: '2026-10-21', wavelog_qso_id: 9, notification_status: 'sent'},
 ];
 const writes = [], saved = {};   // records written through the editor, read back by id after saving
-function api(route) {
+async function api(route) {
   const request = route.request(), url = new URL(request.url()), name = url.pathname.split('/').pop();
   const json = data => route.fulfill({json: {data}});
   if (name === 'shipments.php') return json({cards, mail_enabled: true});
-  if (name === 'cards.php' && request.method() === 'GET') { const id = url.searchParams.get('id'); return json(id ? saved[id] || cards.find(c => String(c.id) === id) : cards); }
+  if (name === 'cards.php' && request.method() === 'GET') { const id = url.searchParams.get('id');
+    if (id && writes.length) await new Promise(r => setTimeout(r, 400)); // the read after a save is slow: closing the panel meanwhile must stick
+    return json(id ? saved[id] || cards.find(c => String(c.id) === id) : cards); }
   if (name === 'cards.php') { const body = request.postDataJSON(); writes.push({method: request.method(), id: url.searchParams.get('id'), body}); const record = {...cards[0], ...body, id: Number(url.searchParams.get('id') || 7)}; saved[record.id] = record; return json(record); }
   if (name === 'cards-bulk.php') return json({parsed: 2, new: 1, duplicates: 1, invalid: 0, committed: false, problems: [{record: 3, call: 'X', reason: '呼号无效'}]});
   if (name === 'tracking.php') return json(url.searchParams.get('card_id') ? {auto: false, tracking: null} : {carriers: [{code: 'cn_letter', name: '中国邮政平信'}, {code: 'sf', name: '顺丰速运'}, {code: 'ems', name: 'EMS'}], auto: false, default: 'cn_letter'});
@@ -73,6 +75,8 @@ function api(route) {
     assert.deepEqual(put.body.tracking, {carrier: 'ems', tracking_no: 'EA123456789CN', custom_url: '', status: 'in_transit', note: ''});
     assert.deepEqual(put.body.notification, {email: '', request_id: 0});
     await page.keyboard.press('Escape');
+    await page.waitForTimeout(800);   // after the slow re-read has come back
+    assert.equal(await page.locator('[role=dialog][data-state=open]').count(), 0, 'Panel closed right after saving reopened by itself');
 
     // new record: required fields block an empty save; date parts and switch work
     await page.click('#newBtn');

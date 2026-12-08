@@ -11,7 +11,8 @@ import Button from '@/components/ui/Button.vue'
 import Modal from '@/components/ui/Modal.vue'
 
 const pending = defineModel<File[]>({ required: true })
-const props = defineProps<{ cardId: number | null; disabled?: boolean }>()
+// idPrefix keeps element ids unique when two of these are on one page (the record editor and a dialog)
+const props = withDefaults(defineProps<{ cardId: number | null; disabled?: boolean; idPrefix?: string }>(), { idPrefix: 'incoming' })
 const images = ref<{ id: number; url?: string }[]>([])
 const message = ref('')
 const viewer = ref({ open: false, index: 0, url: '', error: '' })
@@ -51,7 +52,7 @@ defineExpose({ reset: () => { pending.value = []; if (picker.value) picker.value
 <template>
   <div class="grid gap-2">
     <span class="text-sm font-medium">{{ t('卡片图片（最多 6 张，单张 ≤8MB）') }}</span>
-    <div id="incomingImageList" class="flex flex-wrap gap-2">
+    <div :id="`${props.idPrefix}ImageList`" class="flex flex-wrap gap-2">
       <div v-for="(item, index) in images" :key="item.id" class="group relative">
         <button type="button" class="block size-20 overflow-hidden rounded-md border bg-muted" :title="t('查看卡片')" @click="view(index)">
           <img v-if="item.url" :src="item.url" :alt="t('卡片 {0}', [index + 1])" class="size-full object-cover">
@@ -62,10 +63,10 @@ defineExpose({ reset: () => { pending.value = []; if (picker.value) picker.value
       </div>
       <label class="grid size-20 cursor-pointer place-items-center rounded-md border border-dashed text-muted-foreground hover:border-primary hover:text-primary has-[:disabled]:cursor-not-allowed" :title="t('选择图片')">
         <ImagePlus class="size-5" />
-        <input id="incomingImages" ref="picker" type="file" accept="image/jpeg,image/png,image/webp" multiple class="sr-only" :disabled="disabled" :aria-label="t('卡片图片（最多 6 张，单张 ≤8MB）')" @change="pick">
+        <input :id="`${props.idPrefix}Images`" ref="picker" type="file" accept="image/jpeg,image/png,image/webp" multiple class="sr-only" :disabled="disabled" :aria-label="t('卡片图片（最多 6 张，单张 ≤8MB）')" @change="pick">
       </label>
     </div>
-    <p id="incomingImageStatus" class="text-xs text-muted-foreground" role="status">
+    <p :id="`${props.idPrefix}ImageStatus`" class="text-xs text-muted-foreground" role="status">
       {{ pending.length ? t('待保存：{0}', [pending.map(file => file.name).join('、')]) : message }}
     </p>
     <Modal v-model:open="viewer.open" :title="t('收到的 QSL 卡片')" :description="`${viewer.index + 1} / ${images.length}`">

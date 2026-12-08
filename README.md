@@ -119,7 +119,7 @@ node tests/shipments-ui.cjs
 ```
 
 - **后端测试**（`tests/*-smoke.php`）：每个测试创建并删除自己的临时数据库，需要本机 MySQL/MariaDB 和建库权限，数据库账号由 `QSL_TEST_DB_USER`、`QSL_TEST_DB_PASSWORD` 指定。它们覆盖自动建表与迁移、安装与登录、多账号隔离、申请与回卡、邮件、物流、备份恢复等流程；邮件和第三方接口都使用模拟实现。Windows 下可以用 `tests/run-backend.ps1` 依次运行全部后端测试，`tests/local-env.ps1` 是一个本机测试环境示例，可按自己的环境修改。
-- **浏览器测试**（`tests/*-ui.cjs`）：使用 Playwright 和 Chrome，多数模拟接口，先在 8090 端口运行本机服务；`QSL_NODE_MODULES` 指向包含 Playwright 的 `node_modules`。尚未安装的目录需先把 `backend/config.example.php` 复制为 `backend/config.php`、`public/config.example.js` 复制为 `public/config.js`（测试不连接其中的数据库），否则首页会转到安装页。`tests/received-ui.cjs` 需要 Token 模式的本地安装。
+- **浏览器测试**（`tests/*-ui.cjs`）：使用 Playwright 和 Chrome，多数模拟接口，先在 8090 端口运行本机服务；`QSL_NODE_MODULES` 指向包含 Playwright 的 `node_modules`。尚未安装的目录需先把 `backend/config.example.php` 复制为 `backend/config.php`、`public/config.example.js` 复制为 `public/config.js`（测试不连接其中的数据库），否则首页会转到安装页。
 - **翻译检查**：`tests/i18n-coverage.cjs` 检查页面文字和服务器提示在五种语言词典中是否齐全。
 
 开发待办及验收条件见 [TODO](docs/TODO.md)。

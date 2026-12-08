@@ -59,7 +59,7 @@ async function save(value: boolean) {
         <p v-if="mailed" id="shipmentIncomingMailed" class="rounded-lg bg-muted px-3 py-2.5 text-sm text-muted-foreground">{{ mailed }}</p>
         <DateParts v-model="date" id-prefix="shipmentIncoming" required :label="t('收到日期')" :labels="[t('收到年份'), t('收到月份'), t('收到日')]" />
         <div class="grid gap-1">
-          <IncomingImages :key="key" ref="images" v-model="files" :card-id="received ? cardId : null" :disabled="busy" />
+          <IncomingImages :key="key" ref="images" v-model="files" :card-id="received ? cardId : null" :disabled="busy" id-prefix="eyeballIncoming" />
           <p class="text-xs text-muted-foreground">{{ t('可不上传；Eyeball 卡不需要填写网格，收卡记录和图库中标记为 EB。') }}</p>
         </div>
         <p id="shipmentIncomingError" role="status" class="text-sm text-destructive empty:hidden">{{ error }}</p>
