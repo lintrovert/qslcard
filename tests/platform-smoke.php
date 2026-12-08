@@ -73,6 +73,9 @@ try {
  platform_check(platform_http('appearance.php',$footer,$aToken,'PUT')[0]===200,'Save member footer');
  platform_check(platform_http('appearance.php',null,$bToken)[1]['data']['copyright_text']==='','Footer crossed tenant boundary');
  platform_check(platform_http('site.php?tenant='.$aId,null,'')[1]['data']['footer']['copyright_text']===$footer['copyright_text'],'Public footer missing');
+ // request box for other sites: a malformed ?station= is refused before any lookup; a member's call sign is shown
+ $widget=platform_http('widget.php?station='.rawurlencode('<b>x'),null,'');platform_check($widget[0]===404,'Malformed widget station accepted: '.$widget[0]);
+ $widget=platform_http('widget.php?station=VR2ABC',null,'');platform_check($widget[0]===200&&str_contains($widget[2],'VR2ABC'),'Member widget station: '.$widget[0]);
  platform_check(platform_http('appearance.php',$footer+['powered_by'=>'Other'],$aToken,'PUT')[0]===422,'Fixed footer credit editable');
  $invalidFooter=$footer;$invalidFooter['police_url']='javascript:alert(1)';
  platform_check(platform_http('appearance.php',$invalidFooter,$aToken,'PUT')[0]===422,'Unsafe footer URL accepted');
