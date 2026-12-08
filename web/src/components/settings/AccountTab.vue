@@ -158,6 +158,8 @@ async function verify(action: 'send' | 'confirm') {
     render(await api<Verification>('/email-verification.php', { method: 'POST', body: JSON.stringify(input) }))
     verification.status = t(action === 'send' ? (verification.state!.verified ? '邮箱已验证，无需重新发送。' : '验证邮件已提交，请检查已保存的邮箱；验证码 10 分钟内有效。') : '邮箱验证成功。')
   } catch (error) {
+    // the rejected code goes with the message that rejects it, not after the status re-read below
+    verification.code = ''
     verification.status = (error as Error).message
     try { render(await api<Verification>('/email-verification.php', { cache: 'no-store' })) }
     catch { verification.state = null; verification.label = '验证状态无法读取' }
