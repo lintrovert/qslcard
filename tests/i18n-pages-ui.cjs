@@ -42,6 +42,14 @@ const visibleText = page => page.evaluate(() => {
         if (extra) await extra(text);
       };
       const t = source => page.evaluate(s => QslI18n.t(s), source);
+      // A status line first shows a progress notice ("submitting", "loading"): wait until the page has rendered one (so its
+      // dictionary is in), then for the final text itself, and return what is shown.
+      const settled = async (id, source) => {
+        await page.waitForFunction(i => document.getElementById(i)?.textContent.length > 0, id);
+        const expected = await t(source);
+        await page.waitForFunction(([i, text]) => document.getElementById(i)?.textContent === text, [id, expected]).catch(() => {});
+        return [await page.locator('#' + id).textContent(), expected];
+      };
       // sign-up: closed registration notice, verification label, translated rate-limit error with seconds
       await page.goto('http://127.0.0.1:8090/register');
       await page.waitForFunction(() => document.getElementById('registerCodeRow')?.hidden===false);
@@ -53,14 +61,12 @@ const visibleText = page => page.evaluate(() => {
       // sign-in: server error translated
       await page.goto('http://127.0.0.1:8090/login');
       await page.locator('#username').fill('x'); await page.locator('#password').fill('y'); await page.locator('#loginForm button[type=submit]').click();
-      await page.waitForFunction(() => document.getElementById('loginError').textContent.length > 0);
-      assert.equal(await page.locator('#loginError').textContent(), await t('账号或密码错误。'));
+      assert.equal(...(await settled('loginError', '账号或密码错误。')));
       await check('login');
       // password reset: request message from the server translated, then the code form
       await page.goto('http://127.0.0.1:8090/password-reset');
       await page.locator('#recoveryIdentifier').fill('someone'); await page.locator('#recoverySubmit').click();
-      await page.waitForFunction(() => document.getElementById('recoveryStatus').textContent.length > 10);
-      assert.equal(await page.locator('#recoveryStatus').textContent(), await t('如所填账号或邮箱符合找回条件，重置邮件将发送至已验证邮箱，请稍后查收。'));
+      assert.equal(...(await settled('recoveryStatus', '如所填账号或邮箱符合找回条件，重置邮件将发送至已验证邮箱，请稍后查收。')));
       await check('password-reset');
       // receipt confirmation: shipping box and carrier name in the page language
       await page.goto('http://127.0.0.1:8090/confirm?token=' + 'a'.repeat(32));
@@ -76,8 +82,7 @@ const visibleText = page => page.evaluate(() => {
       await page.waitForFunction(() => document.getElementById('oqrsFields')?.disabled===false);
       await check('request');
       await page.goto('http://127.0.0.1:8090/gallery');
-      await page.waitForFunction(() => document.getElementById('galleryStatus')?.textContent.length > 0);
-      assert.equal(await page.locator('#galleryStatus').textContent(), await t('公开图库尚未开放。'));
+      assert.equal(...(await settled('galleryStatus', '公开图库尚未开放。')));
       assert.deepEqual(errors, [], `page errors (${language})`);
       await page.close();
     }
