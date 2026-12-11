@@ -45,7 +45,8 @@ const map={map_type:'osm',tile_url:'https://tile.openstreetmap.org/{z}/{x}/{y}.p
      if(url.pathname.endsWith('/card-images.php'))return r.fulfill({contentType:'image/png',body:png});
      return r.fulfill({json:{data:{}}});});
    await page.goto('http://127.0.0.1:8090/received');await page.waitForFunction(()=>!document.getElementById('publicGalleryBar').hidden);
-   assert.ok(await page.locator('#publicGalleryLink').isHidden());await page.check('#publicGalleryEnabled'); // the switch is shown on the (Vue) page itselfawait page.waitForFunction(()=>document.getElementById('publicGalleryStatus').textContent.includes('已开放'));
+   assert.ok(await page.locator('#publicGalleryLink').isHidden());await page.check('#publicGalleryEnabled'); // the switch is shown on the (Vue) page itself
+   await page.waitForFunction(()=>document.getElementById('publicGalleryStatus')?.textContent.includes('已开放'));
    assert.deepEqual(posts[0],{action:'switch',enabled:true});assert.ok(await page.locator('#publicGalleryLink').isVisible());await page.keyboard.press('Escape');
    const buttons=page.locator('.gallery-visibility');assert.match(await buttons.nth(0).textContent(),/公开中/);assert.match(await buttons.nth(1).textContent(),/已隐藏/);
    await buttons.nth(0).click();await page.waitForFunction(()=>document.querySelector('.gallery-visibility').textContent.includes('已隐藏'));assert.deepEqual(posts[1],{action:'hide',image:'9'});
