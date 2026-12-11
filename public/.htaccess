@@ -13,6 +13,10 @@ RewriteRule ^backend/api/([a-z][a-z0-9-]*\.php)$ api/$1 [END]
 RewriteRule ^$ index.php [END]
 RewriteRule ^(?:index|install)\.php$ - [END]
 RewriteRule ^api/[a-z][a-z0-9-]*\.php$ - [END]
+# Boxes other sites may frame (rendered by PHP, no script): the QSL request box and the Public Log box.
+RewriteRule ^widget$ api/widget.php [END,QSA]
+RewriteRule ^widgets/qcr/([A-Za-z0-9][A-Za-z0-9/]{1,31})$ api/widget.php?station=$1 [END,QSA]
+RewriteRule ^widgets/log/([A-Za-z0-9][A-Za-z0-9/]{1,31})$ api/widget-log.php?station=$1 [END,QSA]
 RewriteCond %{REQUEST_FILENAME}.html -f
 RewriteRule ^([A-Za-z0-9][A-Za-z0-9_-]*)$ $1.html [END]
 RewriteRule ^(?:[A-Za-z0-9_-]+/)*[A-Za-z0-9][A-Za-z0-9_.-]*\.(?:js|css|svg|png|jpg|jpeg|webp|gif|ico|woff|woff2|ttf)$ - [END]

@@ -48,7 +48,7 @@ try {
     // Offline query: same shape as the live API, deleted rows hidden, filters work
     $page = qso_log_query($local, $bridge, 'qso', ['page' => 1, 'per_page' => 25], '');
     log_check($page['meta']['offline'] === true && $page['meta']['total'] === 5 && array_column($page['data'], 'call')[0] === 'DL1NEW', 'Offline listing newest first, deleted hidden');
-    log_check(array_keys($page['data'][0]) === ['id', 'station_id', 'qso_date', 'call', 'frequency_hz', 'frequency_rx_hz', 'band', 'mode', 'submode', 'rst_sent', 'rst_rcvd', 'gridsquare'], 'Row shape matches live API');
+    log_check(array_keys($page['data'][0]) === ['id', 'station_id', 'qso_date', 'call', 'frequency_hz', 'frequency_rx_hz', 'band', 'mode', 'submode', 'rst_sent', 'rst_rcvd', 'gridsquare', 'local_id', 'sync_state'], 'Row shape matches live API, plus the local row id and sync state: ' . json_encode(array_keys($page['data'][0])));
     log_check(qso_log_query($local, $bridge, 'qso', ['band' => '20m', 'per_page' => 25], '')['meta']['total'] === 3, 'Band filter');
     log_check(qso_log_query($local, $bridge, 'qso', ['mode' => 'USB'], '')['meta']['total'] === 1, 'Mode matches submode');
     log_check(qso_log_query($local, $bridge, 'qso', [], 'ja1')['meta']['total'] === 1, 'Call sign keyword');

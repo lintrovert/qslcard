@@ -118,6 +118,24 @@ try {
     ensure(http_call('/public/api/map-settings.php', null, $token)[1]['data']['tile_url'] === $mapRead['tile_url'], 'Account save changed map source');
     $badMap = $mapConfig; $badMap['map_type'] = 'tianditu_w';
     ensure(http_call('/public/api/map-settings.php', $badMap, $token, 'PUT')[0] === 422, 'Mismatched CRS accepted');
+    // per-map tiles (QSO / DXCC / card maps): each uses the default unless it has its own; the station grid stays shared
+    $plain = http_call('/public/api/map-settings.php', null, $token)[1]['data'];
+    ensure($plain['overrides'] === ['qso' => null, 'dxcc' => null, 'cards' => null], 'Maps do not start on the default tiles');
+    $own = ['map_type' => 'xyz', 'tile_url' => 'http://tile.example.test/{z}/{x}/{y}.png', 'attribution' => ' Own ', 'show_labels' => false];
+    $saved = http_call('/public/api/map-settings.php', $mapConfig + ['overrides' => ['cards' => $own, 'qso' => null]], $token, 'PUT');
+    ensure($saved[0] === 200 && $saved[1]['data']['overrides']['cards'] === ['map_type' => 'xyz', 'tile_url' => 'https://tile.example.test/{z}/{x}/{y}.png', 'attribution' => 'Own', 'show_labels' => 0]
+        && $saved[1]['data']['overrides']['dxcc'] === null && $saved[1]['data']['tile_url'] === $mapRead['tile_url'], 'Per-map tiles not saved as checked');
+    $received = http_call('/public/api/received.php', null, $token)[1]['data'];
+    ensure($received['map']['tile_url'] === 'https://tile.example.test/{z}/{x}/{y}.png' && $received['map']['map_type'] === 'xyz' && $received['origin_grid'] === 'OM89', 'Card map ignores its own tiles or loses the station grid');
+    foreach ([['cards' => ['map_type' => 'tianditu_w'] + $mapConfig], ['globe' => null], ['cards' => 'xyz'], 'all'] as $bad) {
+        ensure(http_call('/public/api/map-settings.php', $mapConfig + ['overrides' => $bad], $token, 'PUT')[0] === 422, 'Invalid per-map tiles accepted');
+    }
+    ensure(http_call('/public/api/map-settings.php', null, $token)[1]['data']['overrides']['cards']['attribution'] === 'Own', 'A refused save changed the per-map tiles');
+    ensure(http_call('/public/api/map-settings.php', $mapConfig, $token, 'PUT')[1]['data']['overrides']['cards']['map_type'] === 'xyz', 'Saving without overrides dropped them');
+    $back = http_call('/public/api/map-settings.php', $mapConfig + ['overrides' => ['qso' => null, 'dxcc' => null, 'cards' => null]], $token, 'PUT')[1]['data'];
+    ensure($back['overrides']['cards'] === null && http_call('/public/api/received.php', null, $token)[1]['data']['map']['tile_url'] === $mapRead['tile_url'], 'Back to the default tiles failed');
+    $audit = $pdo->query('SELECT details FROM `' . $name . '`.qsl_business_audit WHERE action=\'settings_map\' ORDER BY id DESC LIMIT 2')->fetchAll(PDO::FETCH_COLUMN);
+    ensure(count($audit) === 2 && strpos($audit[0], 'map_cards') !== false && strpos($audit[1], 'map_cards') !== false, 'Per-map tile changes not audited');
     ensure(http_call('/public/api/mail-test.php', [], $token)[0] === 422, 'Disabled mail accepted');
     ensure(http_call('/public/api/email-verification.php', ['action'=>'send'], $token)[0] === 422, 'Disabled verification mail accepted');
     $pdo->exec('USE `' . $name . '`');

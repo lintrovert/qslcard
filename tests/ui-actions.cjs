@@ -6,7 +6,7 @@ const {chromium}=require('./playwright.cjs');
   for(const width of [1440,390])for(const theme of ['light','dark']){
    const page=await browser.newPage({locale:'zh-CN',viewport:{width,height:1000},locale:'zh-CN'}),errors=[];
    let mails=0,accept=false,mailReady=true,mailStatus=200;
-   await page.addInitScript(theme=>localStorage.setItem('qsl_theme',theme),theme);
+   await page.addInitScript(theme=>{localStorage.setItem('qsl_theme',theme);sessionStorage.setItem('qsl_admin_token','fixture');},theme);
    page.on('pageerror',e=>errors.push(e.message));page.on('dialog',d=>accept?d.accept():d.dismiss());
    await page.route('**/api/**',async route=>{
     const name=new URL(route.request().url()).pathname.split('/').pop();
@@ -20,7 +20,7 @@ const {chromium}=require('./playwright.cjs');
     if(name==='mail-test.php'){mails++;return route.fulfill({status:mailStatus,json:mailStatus===200?{data:{message:'邮件已提交给发信服务，请检查管理员邮箱。'}}:{error:'请等待一分钟后再测试。'}});}
     throw new Error('Unexpected API '+name);
    });
-   await page.goto('http://127.0.0.1:8090/wavelog');await page.waitForFunction(()=>document.querySelectorAll('.wl-row-actions').length===2);
+   await page.goto('http://127.0.0.1:8090/logbook');await page.waitForFunction(()=>document.querySelectorAll('.wl-row-actions').length===2);
    assert.equal(await page.getByRole('button',{name:'发送测试邮件',exact:true}).count(),0,'No global test mail button');
    for(const language of ['zh','en','ja','fr','ru','zh']){
     // the log page is Vue: switch with its language menu

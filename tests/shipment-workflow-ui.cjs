@@ -31,7 +31,7 @@ const cards = Array.from({length: 28}, (_, index) => ({id: index + 1, record_no:
       return route.fulfill({json: {data: route.request().url().includes('site.php') ? {site_name: 'Test'} : data}});
     });
     await page.goto(base + '/shipments');
-    await page.waitForFunction(() => document.querySelector('#countAll').textContent === '28');
+    await page.waitForFunction(() => document.querySelector('#countAll')?.textContent === '28');
     await page.locator('#shipmentFilterPanel summary').click();
     async function download() {
       const pending = page.waitForEvent('download'); await page.locator('#shipmentExport').click();
@@ -109,7 +109,7 @@ const cards = Array.from({length: 28}, (_, index) => ({id: index + 1, record_no:
     await page.locator('#labelPrint').click(); assert.equal(await page.evaluate(() => window.printCount), 1);
     await page.locator('#labelClose').click();
     data = cards; await page.locator('#shipmentRefresh').click();
-    await page.waitForFunction(() => document.querySelector('#countAll').textContent === '28');
+    await page.waitForFunction(() => document.querySelector('#countAll')?.textContent === '28');
     await page.locator('#shipmentRows button[aria-label^="打印"]').first().click();
     await page.waitForFunction(() => !document.querySelector('#labelPrint').disabled);
     // label language: automatic = the recipient's (TEST… is not a Chinese call sign → English), fixed choices, remembered

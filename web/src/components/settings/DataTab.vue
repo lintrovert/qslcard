@@ -54,17 +54,22 @@ const entityNames: Record<string, string> = { card: '寄送记录', plan: '申�
 const fieldNames: Record<string, string> = {
   call_sign: '呼号', sent_date: '寄出日期', address: '地址', received_date: '签收日期', return_address: '回邮地址', incoming_card_received: '来卡状态', visitor_message: '留言', status: '状态', notification: '通知邮箱',
   incoming_details: '来卡详情', recipient_name: '收件人', email: '邮箱', planned_date: '计划日期', approval: '审核', received: '收妥', replied: '已回卡', scheduled: '排期', notes: '备注', dispatched_date: '实际寄出日期',
-  notice_status: '邮件状态', sync_status: '同步状态', reply_plan: '回卡安排', enabled: '开关', bilingual: '双语', eqsl_enabled: 'eQSL 开关', eqsl_notice: 'eQSL 提示', map_type: '地图类型', tile_url: '瓦片地址', attribution: '署名', show_labels: '标签',
+  notice_status: '邮件状态', sync_status: '同步状态', reply_plan: '回卡安排', enabled: '开关', bilingual: '双语', eqsl_enabled: 'eQSL 开关', eqsl_notice: 'eQSL 提示', map_type: '地图类型', tile_url: '瓦片地址', attribution: '署名', show_labels: '标签', map_qso: 'QSO 地图', map_dxcc: 'DXCC 地图', map_cards: '卡片地图', show_time: '显示通联时间', search_enabled: '呼号查询', map_enabled: '网格地图', recent_count: '每页 QSO 数',
 }
-const kinds: Record<string, string> = { qr: '含二维码', address: '仅地址', paper: '纸卡', eqsl: 'eQSL', D: '直邮回卡', B: '卡片局回卡' }
+const kinds: Record<string, string> = { qr: '含二维码', address: '仅地址', paper: '纸卡', eqsl: 'eQSL', D: '直邮回卡', B: '卡片局回卡', create: '新增', update: '修改', delete: '删除' }
+// QSO fields, labelled as in the LogBook editor
+const qsoFieldNames: Record<string, string> = {
+  station_id: '台站', call: '呼号', time_on: '通联时间（UTC）', band: '波段', freq_hz: '频率（MHz）', freq_rx_hz: '接收频率（MHz）', mode: '模式', submode: '子模式', rst_sent: '发出信号报告',
+  rst_rcvd: '收到信号报告', gridsquare: '对方网格', tx_pwr: '发射功率（W）', name: '对方姓名', qth: '对方 QTH', comment: '备注', notes: '笔记',
+}
 interface AuditItem { id: string; actor?: string; entity: string; entity_id?: string; action: string; details?: { record_no?: string; call_sign?: string; fields?: string[]; count?: number; kind?: string; received?: boolean; sent_date?: string; status?: string }; created_at: string }
 const audit = reactive({ open: false, busy: false, entity: '', cursor: null as string | null, items: [] as AuditItem[], actions: {} as Record<string, string>, message: '' })
-const field = (name: string) => (fieldNames[name] && t(fieldNames[name])) || (/^(subject|body)_(zh|en|ja|fr|ru)$/.test(name) ? t(name.startsWith('subject') ? '主题' : '正文') + '·' + name.slice(-2) : name)
+const field = (name: string, entity = '') => (entity === 'qso' && qsoFieldNames[name] && t(qsoFieldNames[name])) || (fieldNames[name] && t(fieldNames[name])) || (/^(subject|body)_(zh|en|ja|fr|ru)$/.test(name) ? t(name.startsWith('subject') ? '主题' : '正文') + '·' + name.slice(-2) : name)
 function describe(item: AuditItem) {
   const d = item.details || {}, parts: string[] = []
   const target = [d.record_no, d.call_sign].filter(Boolean).join(' ')
   if (target) parts.push(target); else if (item.entity_id) parts.push(t(entityNames[item.entity] || item.entity) + ' #' + item.entity_id)
-  if (Array.isArray(d.fields)) parts.push(d.fields.length ? t('修改：') + d.fields.map(field).join(t('、')) : t('无字段变化'))
+  if (Array.isArray(d.fields)) parts.push(d.fields.length ? t('修改：') + d.fields.map(name => field(name, item.entity)).join(t('、')) : t('无字段变化'))
   if (d.count !== undefined) parts.push(t('{0} 张', [d.count]))
   if (d.kind) parts.push(t(kinds[d.kind] || d.kind))
   if (d.received !== undefined) parts.push(t(d.received ? '已收到' : '未收到'))

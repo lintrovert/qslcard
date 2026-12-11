@@ -15,8 +15,8 @@ function platform_user(string $id): ?array {
     $s=platform_db()->prepare('SELECT * FROM qsl_platform_users WHERE id=?'); $s->execute([$id]); return $s->fetch() ?: null;
 }
 function platform_policy(): array {
-    $row=platform_db()->query('SELECT registration_open,invites_enabled,invite_days,default_quota_mb FROM qsl_platform_settings WHERE id=1')->fetch();
-    return $row ?: ['registration_open'=>0,'invites_enabled'=>1,'invite_days'=>7,'default_quota_mb'=>200];
+    $row=platform_db()->query('SELECT registration_open,invites_enabled,invite_days,default_quota_mb,public_log_allowed FROM qsl_platform_settings WHERE id=1')->fetch();
+    return $row ?: ['registration_open'=>0,'invites_enabled'=>1,'invite_days'=>7,'default_quota_mb'=>200,'public_log_allowed'=>0];
 }
 function platform_features(): array {
     return ['cards'=>'寄送记录','gallery'=>'收卡图库与图片','wavelog'=>'Wavelog 日志','requests'=>'访客来卡申请','notifications'=>'寄卡邮件通知','map'=>'地图设置','address'=>'回邮地址设置'];
@@ -132,7 +132,7 @@ function platform_context(): void {
     $GLOBALS['platform_tenant']=$user;
     $features=['cards.php'=>'cards','public.php'=>'cards','received.php'=>'gallery','card-images.php'=>'gallery','wavelog.php'=>'wavelog','widgets.php'=>'wavelog','oqrs.php'=>'requests','notifications.php'=>'notifications','notification-settings.php'=>'notifications','mail-test.php'=>'notifications','map-settings.php'=>'map','settings.php'=>'address'];
     $features['request-options.php']='requests';$features['eqsl-proofs.php']='requests';$features['qso-receipt.php']='wavelog';
-    $features['reply-plans.php']='cards';$features['shipments.php']='cards';$features['receipt-alerts.php']='notifications';$features['qso-log.php']='wavelog';$features['cards-bulk.php']='cards';$features['tracking.php']='cards';
+    $features['reply-plans.php']='cards';$features['shipments.php']='cards';$features['receipt-alerts.php']='notifications';$features['qso-log.php']='wavelog';$features['qso-map.php']='wavelog';$features['public-log-settings.php']='wavelog';$features['cards-bulk.php']='cards';$features['tracking.php']='cards';
     $endpoint=basename($_SERVER['SCRIPT_NAME']??'');$permissions=platform_permissions($user);
     if (isset($features[$endpoint]) && !$permissions[$features[$endpoint]]) json_response(['error'=>'系统管理员已关闭此账号的该项功能。'],403);
     if ($endpoint==='account.php' && ($_SERVER['REQUEST_METHOD']??'GET')==='PUT' && !$permissions['map']) json_response(['error'=>'地图设置权限已关闭。'],403);

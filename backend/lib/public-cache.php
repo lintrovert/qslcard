@@ -2,8 +2,9 @@
 declare(strict_types=1);
 // Visitor pages' public data, answered from the encrypted local cache (local-cache.php) so a visit does not wait for
 // the database, which may be hosted far from this server (each round trip and connection then costs a lot).
-// Only anonymous GET requests (no admin token) for: site.php (station name, footer, switches) and oqrs.php's station
-// data and station list (?station= / ?tenant= / ?action=directory). Never look-ups, checks or submissions.
+// Only anonymous GET requests (no admin token) for: site.php (station name, footer, switches), oqrs.php's station
+// data and station list (?station= / ?tenant= / ?action=directory) and the Public Log's pages (public-log.php, never
+// its call-sign search). Never look-ups, checks or submissions.
 // A copy younger than QSL_PUBLIC_CACHE_FRESH seconds is served as is. An older one (up to QSL_PUBLIC_CACHE_LIFE) is
 // served at once and the script then runs after the response to refresh it (PHP-FPM only; elsewhere it runs as usual).
 // Saving settings that change these answers starts a new generation (qsl_public_cache_bump), so changes show at once.
@@ -36,7 +37,7 @@ function qsl_public_cache_key(): ?string
 {
     if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'GET' || ($_SERVER['HTTP_X_ADMIN_TOKEN'] ?? '') !== '' || ($_SERVER['HTTP_AUTHORIZATION'] ?? '') !== '') return null;
     $script = basename((string) ($_SERVER['SCRIPT_NAME'] ?? ''));
-    $allowed = ['site.php' => ['station', 'tenant'], 'oqrs.php' => ['station', 'tenant', 'action']];
+    $allowed = ['site.php' => ['station', 'tenant'], 'oqrs.php' => ['station', 'tenant', 'action'], 'public-log.php' => ['station', 'tenant', 'page', 'year', 'map']];
     if (!isset($allowed[$script])) return null;
     $query = $_GET;
     foreach ($query as $name => $value) {

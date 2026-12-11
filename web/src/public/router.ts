@@ -8,6 +8,7 @@ const pages: [string, () => Promise<unknown>, string][] = [
   ['request', () => import('./RequestPage.vue'), '来卡申请'],
   ['confirm', () => import('./ConfirmPage.vue'), 'QSL 送达确认'],
   ['gallery', () => import('./GalleryPage.vue'), '收到的 QSL 卡片'],
+  ['log', () => import('./LogPage.vue'), '公开日志'],
 ]
 const routes: RouteRecordRaw[] = pages.flatMap(([name, component, title]) => [
   { path: '/' + name, name, component: component as RouteRecordRaw['component'], meta: { title } } as RouteRecordRaw,

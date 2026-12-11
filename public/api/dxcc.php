@@ -11,7 +11,7 @@ try {
     if (!empty($GLOBALS['platform_tenant']) && !platform_permissions($GLOBALS['platform_tenant'])['wavelog']) json_response(['error' => '当前账号没有 Wavelog 权限。'], 403);
     $bridge = oqrs_config();
     if (empty($bridge['enabled']) || !($bridge['station_ids'] ?? [])) json_response(['data' => ['configured' => false]]);
-    $map = qsl_map_settings();
+    $map = qsl_map_settings_for('dxcc');
     json_response(['data' => ['configured' => true, 'map' => $map, 'origin_grid' => $map['origin_grid']] + dxcc_map_data(db(), static fn(): PDO => oqrs_db($bridge), $bridge)]);
 } catch (InvalidArgumentException $error) {
     json_response(['error' => $error->getMessage()], 422);

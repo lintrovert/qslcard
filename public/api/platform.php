@@ -57,6 +57,13 @@ try {
         $pdo->beginTransaction();
         $pdo->prepare('INSERT INTO qsl_platform_settings (id,registration_open) VALUES (1,?) ON DUPLICATE KEY UPDATE registration_open=VALUES(registration_open)')->execute([(int)$input['enabled']]);
         platform_audit($pdo,$issuer,$action,'platform',['enabled'=>$input['enabled']]);$pdo->commit();
+    }elseif($action==='public_log'){
+        // Public Log: whether any account (this site and members) may open its public log; off closes them all at once
+        if(!is_bool($input['enabled']??null))throw new InvalidArgumentException('开关格式不正确。');
+        $pdo->beginTransaction();
+        $pdo->prepare('INSERT INTO qsl_platform_settings (id,public_log_allowed) VALUES (1,?) ON DUPLICATE KEY UPDATE public_log_allowed=VALUES(public_log_allowed)')->execute([(int)$input['enabled']]);
+        platform_audit($pdo,$issuer,$action,'platform',['enabled'=>$input['enabled']]);$pdo->commit();
+        qsl_public_cache_bump();   // visitors' public logs open or close at once
     }elseif($action==='quota_default'){
         // Default image quota for members without their own value; 0 means unlimited.
         $mb=$input['mb']??null;if(!is_int($mb)||$mb<0||$mb>1048576)throw new InvalidArgumentException('默认配额须为 0–1048576 MB（0 表示不限）。');

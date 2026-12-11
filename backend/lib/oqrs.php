@@ -111,7 +111,8 @@ function oqrs_verify_dates(PDO $remote, array $config, string $callsign, array $
     return $out;
 }
 
-function oqrs_rate_limit(PDO $pdo, string $client, string $method): void
+/** Counts this attempt; over the limit it answers 429 (JSON) — or, with $answer false, returns false for the caller to say so. */
+function oqrs_rate_limit(PDO $pdo, string $client, string $method, bool $answer = true): bool
 {
     $now = time();
     $key = hash('sha256', $method . ':' . $client);
@@ -121,11 +122,14 @@ function oqrs_rate_limit(PDO $pdo, string $client, string $method): void
         ON DUPLICATE KEY UPDATE attempts = LAST_INSERT_ID(IF(window_start < ?, 1, attempts + 1)), window_start = IF(window_start < ?, VALUES(window_start), window_start)');
     $stmt->execute([$key, $now, $now - 900, $now - 900]);
     $attempts = max(1, (int) $pdo->lastInsertId());
-    if ($attempts > ($method === 'POST' ? 5 : 60)) {
+    $over = $attempts > ($method === 'POST' ? 5 : 60);
+    if ($over && !$answer) return false;
+    if ($over) {
         header('Retry-After: 900');
         json_response(['error' => '请求过于频繁，请 15 分钟后再试。'], 429);
     }
     if (random_int(1, 50) === 1) $pdo->prepare('DELETE FROM qsl_oqrs_rate_limits WHERE window_start < ?')->execute([$now - 86400]);
+    return true;
 }
 
 function oqrs_input(array $data): array

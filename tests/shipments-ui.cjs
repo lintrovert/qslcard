@@ -24,7 +24,7 @@ let pdfCases = 0;
       await route.fulfill({json: {data}});
     });
     await page.goto(`${base}/shipments`);
-    await page.waitForFunction(() => document.querySelector('#countAll').textContent === '28');
+    await page.waitForFunction(() => document.querySelector('#countAll')?.textContent === '28');
     assert.equal(await page.locator('#shipmentRows tr').count(), 25);
     assert.equal(await page.locator('#countReceived').textContent(), '10');
     await page.locator('[data-status="sent"]').click();

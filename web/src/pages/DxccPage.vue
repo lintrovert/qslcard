@@ -166,7 +166,7 @@ onBeforeUnmount(() => { map?.remove(); map = null })
         <div v-show="!loading && !loadError" id="dxccMap" ref="mapEl" class="h-[68vh] max-h-[760px] min-h-[360px] bg-[#e1e9eb]" />
         <p id="dxccMapStatus" role="status" class="border-t px-4 py-2 text-sm text-warning empty:hidden">{{ mapError ? t(mapError) : '' }}</p>
       </section>
-      <p class="text-xs text-muted-foreground">{{ t('实体列表与位置来自 Wavelog（与 ARRL 现行 DXCC 列表一致）；通联记录来自本站 QSO 日志。') }}</p>
+      <p class="text-xs text-muted-foreground">{{ t('实体列表与位置来自 Wavelog（与 ARRL 现行 DXCC 列表一致）；通联记录来自本站 LogBook。') }}</p>
     </template>
   </div>
 </template>

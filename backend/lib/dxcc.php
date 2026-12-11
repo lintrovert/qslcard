@@ -2,7 +2,8 @@
 declare(strict_types=1);
 // DXCC map: every current DXCC entity (Wavelog's dxcc_entities: name, prefix, continent, CQ / ITU zones, position;
 // 340 entities, the same as the ARRL list) with what this station has worked there. QSOs are read from the local QSO
-// log mirror (each row keeps Wavelog's COL_DXCC in `raw`), or straight from Wavelog while the mirror is still empty.
+// log mirror (each row keeps Wavelog's COL_DXCC in `raw`, an imported or added QSO its ADIF DXCC field), or straight
+// from Wavelog while the mirror is still empty.
 // The entity list rarely changes and Wavelog's database may be far away, so it is cached locally for a day.
 require_once __DIR__ . '/qso-log.php';
 require_once __DIR__ . '/local-cache.php';
@@ -47,7 +48,8 @@ function dxcc_worked(PDO $local, ?callable $remote, array $bridge): array
     $source = receipt_source($bridge); $stations = qso_log_stations($bridge);
     $in = implode(',', array_fill(0, count($stations), '?'));
     $s = $local->prepare("SELECT call_sign AS `call`,time_on AS time,band,mode,submode,qsl_rcvd AS qsl,eqsl_rcvd AS eqsl,
-        JSON_UNQUOTE(JSON_EXTRACT(raw,'$.COL_DXCC')) AS dxcc,JSON_UNQUOTE(JSON_EXTRACT(raw,'$.COL_LOTW_QSL_RCVD')) AS lotw
+        COALESCE(JSON_UNQUOTE(JSON_EXTRACT(raw,'$.COL_DXCC')),JSON_UNQUOTE(JSON_EXTRACT(raw,'$.adif.DXCC'))) AS dxcc,
+        COALESCE(JSON_UNQUOTE(JSON_EXTRACT(raw,'$.COL_LOTW_QSL_RCVD')),JSON_UNQUOTE(JSON_EXTRACT(raw,'$.adif.LOTW_QSL_RCVD'))) AS lotw
         FROM qsl_log_qsos WHERE source=? AND sync_state<>'remote_deleted' AND station_id IN ($in) ORDER BY time_on DESC,id DESC");
     $s->execute(array_merge([$source], $stations)); $rows = $s->fetchAll(PDO::FETCH_ASSOC); $from = 'mirror';
     if (!$rows && $remote) {   // the mirror has not been filled yet: read Wavelog itself

@@ -47,11 +47,11 @@ try{
    tracking:{carrier:'sf',carrier_names:{zh:'顺丰速运',en:'SF Express'},tracking_no:'SF2222222222222',url:'https://t.17track.net/#nums=SF2222222222222',status:'in_transit',live,updated_at:'2026-11-20 03:00:00',events:[{occurred_at:'2026-11-20 02:00:00',description:'快件已揽收',location:'深圳'}]}}}});
  });
  await visitor.goto('http://127.0.0.1:8090/confirm?token='+'1'.padStart(32,'0'));
- await visitor.waitForFunction(()=>!document.getElementById('trackingSection').hidden);
+ await visitor.waitForFunction(()=>document.getElementById('trackingSection')?.hidden===false);
  assert.match(await visitor.locator('#trackingNote').textContent(),/2026-11-20 03:00 UTC.*不会实时更新.*自行查询/);
  assert.match(await visitor.locator('#trackingEvents').textContent(),/快件已揽收 · 深圳/);
  assert.equal(await visitor.locator('#trackingPublicLink').getAttribute('href'),'https://t.17track.net/#nums=SF2222222222222');
- live=true;await visitor.reload();await visitor.waitForFunction(()=>!document.getElementById('trackingSection').hidden);
+ live=true;await visitor.reload();await visitor.waitForFunction(()=>document.getElementById('trackingSection')?.hidden===false);
  const note=await visitor.locator('#trackingNote').textContent();assert.match(note,/物流信息更新于 2026-11-20 03:00 UTC/);assert.doesNotMatch(note,/不会实时更新/);
  assert.equal(await visitor.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
  assert.deepEqual(errors,[]);

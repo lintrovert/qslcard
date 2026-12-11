@@ -35,7 +35,7 @@ const {chromium}=require('./playwright.cjs');
    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
    await page.screenshot({path:path.join(os.tmpdir(),`qsl-login-error-${width}.png`),fullPage:true});
    await page.evaluate(()=>sessionStorage.setItem('qsl_password_changed','1'));await page.reload();
-   assert.ok(await page.locator('.login-notice').isVisible());
+   await page.locator('.login-notice').waitFor();
    await page.locator('[data-site-name]').evaluate(el=>el.textContent='VeryLongStationNameWithoutAnySpaces'.repeat(3));
    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
    assert.ok(await page.evaluate(()=>{const a=document.querySelector('.site-home-link').getBoundingClientRect(),b=document.querySelector('#languageToggle').getBoundingClientRect();return a.right<=b.left;}));

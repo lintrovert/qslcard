@@ -65,8 +65,8 @@ const {chromium} = require('./playwright.cjs');
       await page.locator('#receiptKind').selectOption('eqsl');assert.equal(await page.locator('#receiptGallery').isVisible(),false);assert.equal(images.length,2);
       await page.locator('#receiptKind').selectOption('paper');assert.equal(await page.locator('#receiptDate').inputValue(),'2026-10-31');
       await page.locator('#receiptMap').click();await page.waitForFunction(()=>document.querySelectorAll('.received-row').length===1);
-      assert.equal(await page.locator('.received-row a').getAttribute('href'),`qso-receipt?qso_id=7&source=${source}`);
-      await page.getByRole('button',{name:'地图定位',exact:true}).click();
+      assert.equal(await page.locator('.received-row a:not(.received-locate)').getAttribute('href'),`qso-receipt?qso_id=7&source=${source}`);
+      await page.getByRole('link',{name:'地图定位',exact:true}).click();await page.waitForURL(url=>url.pathname==='/card-map'&&url.searchParams.get('card')==='qso:12');   // the card map, focused on this card
       await page.waitForFunction(()=>document.querySelector('.leaflet-popup-content img')?.naturalWidth>0);
       assert.equal(await page.evaluate(()=>markers.length),1);
       assert.ok(await page.evaluate(()=>markers[0].marker.getLatLng().equals(L.latLng(QslGrid.center('PM95')))));

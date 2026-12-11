@@ -3,7 +3,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch, watchEffect } from 'vue'
 import { RouterLink, useRoute } from 'vue-router'
 import { Toaster, toast } from 'vue-sonner'
-import { LogOut, Menu, X } from 'lucide-vue-next'
+import { ChevronDown, LogOut, Menu, X } from 'lucide-vue-next'
 import { t } from '@/lib/i18n'
 import { loadSite, logout, site, siteLoaded, siteName, theme } from '@/lib/site'
 import { navSections, type NavEntry } from '@/lib/nav'
@@ -32,8 +32,22 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey))
 const visible = (feature?: string) => !feature || (siteLoaded.value && site[`${feature}_available` as 'wavelog_available'] !== false)
 const shown = (entry: NavEntry) => visible(entry.feature)
 // sections with something to show, each with its title
-const sections = computed(() => navSections.map(section => ({ ...section, entries: section.entries.filter(shown) })).filter(section => section.entries.length))
+// a group (the maps) keeps the entries it may show, and is left out when none is left
+const withChildren = (entry: NavEntry): NavEntry => (entry.children ? { ...entry, children: entry.children.filter(shown) } : entry)
+const sections = computed(() => navSections.map(section => ({ ...section, entries: section.entries.map(withChildren).filter(entry => (entry.children ? entry.children.length > 0 : shown(entry))) }))
+  .filter(section => section.entries.length))
 const current = (href: string, also: string[] = []) => route.path === href || also.includes(location.pathname)
+const linkClass = 'relative flex items-center gap-3 rounded-md px-3 py-2 text-sm text-muted-foreground transition-colors hover:bg-accent/60 hover:text-foreground aria-[current=page]:bg-primary/8 aria-[current=page]:font-medium aria-[current=page]:text-primary aria-[current=page]:before:absolute aria-[current=page]:before:inset-y-2 aria-[current=page]:before:left-0 aria-[current=page]:before:w-0.5 aria-[current=page]:before:rounded-full aria-[current=page]:before:bg-primary'
+// groups start open; closing one is remembered on this device
+const groupKey = (entry: NavEntry) => entry.href.replace(/^#/, '')
+const groupCurrent = (entry: NavEntry) => !!entry.children?.some(child => current(child.href, child.also))
+const closedGroups = ref<string[]>((() => { try { const v = JSON.parse(localStorage.getItem('qsl_nav_closed') || '[]'); return Array.isArray(v) ? v.filter(x => typeof x === 'string') : [] } catch { return [] } })())
+const groupOpen = (entry: NavEntry) => !closedGroups.value.includes(groupKey(entry))
+function toggleGroup(entry: NavEntry) {
+  const key = groupKey(entry)
+  closedGroups.value = groupOpen(entry) ? [...closedGroups.value, key] : closedGroups.value.filter(k => k !== key)
+  try { localStorage.setItem('qsl_nav_closed', JSON.stringify(closedGroups.value)) } catch { /* private mode: not remembered */ }
+}
 const requestHref = computed(() => (site.tenant_id ? `/request?tenant=${encodeURIComponent(site.tenant_id)}` : '/request'))
 
 const signingOut = ref(false)
@@ -67,13 +81,37 @@ onBeforeUnmount(() => stopWatch())
         <div v-for="section in sections" :key="section.key" class="space-y-0.5" role="group" :aria-labelledby="`navSection-${section.key}`" :data-nav-section="section.key">
           <p :id="`navSection-${section.key}`" class="px-3 pb-1 text-[11px] font-medium tracking-wide text-muted-foreground/75 uppercase">{{ t(section.title) }}</p>
           <template v-for="entry in section.entries" :key="entry.href">
+            <div v-if="entry.children" :data-nav-group="groupKey(entry)">
+              <button
+                :id="`navGroup-${groupKey(entry)}`" type="button" :aria-expanded="groupOpen(entry)" :aria-controls="`navGroupItems-${groupKey(entry)}`"
+                :data-current="groupCurrent(entry) ? '' : undefined" :class="[linkClass, 'w-full data-[current]:text-foreground']" @click="toggleGroup(entry)"
+              >
+                <component :is="entry.icon" class="size-4.5 shrink-0" aria-hidden="true" />
+                <span class="min-w-0 flex-1 text-left leading-snug [overflow-wrap:anywhere]">{{ t(entry.label) }}</span>
+                <ChevronDown :class="['size-4 shrink-0 transition-transform', groupOpen(entry) && 'rotate-180']" aria-hidden="true" />
+              </button>
+              <div v-show="groupOpen(entry)" :id="`navGroupItems-${groupKey(entry)}`" role="group" :aria-labelledby="`navGroup-${groupKey(entry)}`" class="mt-0.5 ml-5 space-y-0.5 border-l pl-2">
+                <template v-for="child in entry.children" :key="child.href">
+                  <component
+                    :is="child.spa ? RouterLink : 'a'"
+                    v-bind="child.spa ? { to: child.href } : { href: child.href === '/request' ? requestHref : child.href }"
+                    :aria-current="current(child.href, child.also) ? 'page' : undefined"
+                    :class="linkClass"
+                    @click="navOpen = false"
+                  >
+                    <component :is="child.icon" class="size-4.5 shrink-0" aria-hidden="true" />
+                    <span class="min-w-0 leading-snug [overflow-wrap:anywhere]">{{ t(child.label) }}</span>
+                  </component>
+                </template>
+              </div>
+            </div>
             <component
+              v-else
               :is="entry.spa ? RouterLink : 'a'"
               v-bind="entry.spa ? { to: entry.href } : { href: entry.href === '/request' ? requestHref : entry.href }"
               :aria-current="current(entry.href, entry.also) ? 'page' : undefined"
-             
+              :class="linkClass"
               @click="navOpen = false"
-              class="relative flex items-center gap-3 rounded-md px-3 py-2 text-sm text-muted-foreground transition-colors hover:bg-accent/60 hover:text-foreground aria-[current=page]:bg-primary/8 aria-[current=page]:font-medium aria-[current=page]:text-primary aria-[current=page]:before:absolute aria-[current=page]:before:inset-y-2 aria-[current=page]:before:left-0 aria-[current=page]:before:w-0.5 aria-[current=page]:before:rounded-full aria-[current=page]:before:bg-primary"
             >
               <component :is="entry.icon" class="size-4.5 shrink-0" aria-hidden="true" />
               <span class="min-w-0 leading-snug [overflow-wrap:anywhere]">{{ t(entry.label) }}</span>

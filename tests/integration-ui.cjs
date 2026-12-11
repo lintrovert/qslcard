@@ -30,9 +30,9 @@ const {chromium}=require('./playwright.cjs');
   await page.locator('[name=wl_mode]').selectOption('requested');await page.locator('#integrationConfirm').check();await page.locator('#integrationForm button[type=submit]').click();await page.waitForFunction(()=>document.getElementById('integrationStatus').textContent==='配置已保存');assert.equal(posts.at(-1).owner,'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa');assert.equal(posts.at(-1).confirm_replace,true);
   await page.screenshot({path:path.join(os.tmpdir(),`qsl-integration-${width}.png`),fullPage:true});assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
   // the log page (Vue) shows a notice instead of the log, and the navigation drops the unconfigured features
-  await page.goto('http://127.0.0.1:8090/wavelog');await page.waitForFunction(()=>window.QSL_FEATURES?.wavelog_available===false);
+  await page.goto('http://127.0.0.1:8090/logbook');await page.waitForFunction(()=>window.QSL_FEATURES?.wavelog_available===false);
   await page.locator('#featureUnavailable').waitFor();assert.equal(await page.locator('#wlFilter').count(),0);
-  assert.equal(await page.locator('#siteNavigation a[href^="/request"]').count(),0);assert.equal(await page.locator('#siteNavigation a[href="/wavelog"]').count(),0);
+  assert.equal(await page.locator('#siteNavigation a[href^="/request"]').count(),0);assert.equal(await page.locator('#siteNavigation a[href="/logbook"]').count(),0);
   assert.deepEqual(errors,[]);await page.close();
  }
  console.log('PASS: registration own/shared/deferred configuration, credential fields cleared, root write-only settings, replacement confirmation, unconfigured features hidden, desktop/mobile. Mock APIs only.');

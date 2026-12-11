@@ -1,4 +1,4 @@
-// Received QSL page (map + list), the record editor's received-card part and the map settings, at desktop and phone
+// Received QSL page (list) and the card map, the record editor's received-card part and the map settings, at desktop and phone
 // widths. Mock APIs only (no install, no database, no sign-in setup): four received cards with 4/6/8-character and
 // missing grids, one image each, Tianditu EPSG:4490 tiles served from a local placeholder image.
 const assert = require('node:assert/strict');
@@ -72,10 +72,21 @@ const mapSettings = {map_type: 'tianditu_c', tile_url: tianditu, origin_grid: or
       await page.goto(`${base}/received`);
       await page.waitForFunction(() => document.querySelectorAll('.received-row').length > 0);
       await page.locator('#receivedSearch').fill(prefix);
-      assert.equal(await page.evaluate(() => map.options.crs.code), 'EPSG:4490');
       assert.equal(await page.locator('.received-row').count(), 4);
       assert.equal(await page.locator('.received-row h3').first().textContent(), prefix + 'D');
       assert.ok((await page.locator('#receivedStatus').textContent()).includes('1 条'));
+      assert.equal(await page.locator('#qslMap').count(), 0, 'The map moved to the card map page');
+      assert.equal(await page.locator('#receivedMapLink').getAttribute('href'), '/card-map');
+      assert.equal(await page.locator('.received-locate').count(), 3, 'Locate links only for cards with a grid');
+
+      // the card map (Maps → card map), reached through its link without a page load
+      await page.evaluate(() => { window.sameDocument = true; });
+      await page.locator('#receivedMapLink').click(); await page.waitForURL(`${base}/card-map`);
+      assert.ok(await page.evaluate(() => window.sameDocument), 'Router link, not a page load');
+      await page.waitForFunction(() => window.markers?.length === 3);
+      assert.equal(await page.evaluate(() => map.options.crs.code), 'EPSG:4490');
+      assert.ok((await page.locator('#cardMapStatus').textContent()).includes('3'));
+      await page.locator('#cardMapSearch').fill(prefix);
       await page.locator('#mapAll').click();
       assert.ok(await page.evaluate(() => map.getZoom() < 5));
       assert.ok(await page.evaluate(() => markers.every(item => map.getBounds().contains(item.marker.getLatLng())) && map.getBounds().contains(origin.getLatLng())));
@@ -112,15 +123,19 @@ const mapSettings = {map_type: 'tianditu_c', tile_url: tianditu, origin_grid: or
         return tiles.length && tiles.every(img => img.complete && img.naturalWidth > 0);
       });
       await page.screenshot({path: path.join(os.tmpdir(), `qsl-overview-${width}.png`), fullPage: true});
-      await page.locator('#receivedSearch').fill(prefix + 'A');
+      await page.locator('#cardMapSearch').fill(prefix + 'A');
       assert.equal(await page.locator('.qsl-connection').count(), 1);
-      await page.locator('#receivedSearch').fill(prefix);
+      await page.locator('#cardMapSearch').fill(prefix);
+      await page.goto(`${base}/received`);
+      await page.waitForFunction(() => document.querySelectorAll('.received-row').length > 0);
       for (const img of await page.locator('.received-photos img').all()) {
         await img.scrollIntoViewIfNeeded();
         await page.waitForFunction(element => element.complete && element.naturalWidth > 0, await img.elementHandle());
       }
       const four = page.locator('.received-row').filter({has: page.getByText(prefix + 'A', {exact: true})});
       await four.getByText('地图定位', {exact: true}).click();
+      await page.waitForURL(`${base}/card-map?card=${cards[0].id}`);
+      await page.waitForFunction(() => window.markers?.length === 3 && map.getZoom() >= 5);
       assert.equal(await page.locator('.qsl-connection').first().evaluate(el => getComputedStyle(el).display), 'none');
       await page.waitForFunction(() => [...document.querySelectorAll('.qsl-marker-content img')].some(img => img.complete && img.naturalWidth > 0));
       await page.waitForFunction(() => [...document.querySelectorAll('.leaflet-tile')].some(img => img.src.includes('tianditu.gov.cn/img_c/') && img.complete && img.naturalWidth > 0));
@@ -153,8 +168,8 @@ const mapSettings = {map_type: 'tianditu_c', tile_url: tianditu, origin_grid: or
         assert.equal(images[cards[0].id].length, 2, 'Image uploaded for that record');
       }
 
-      // map settings (Settings → Shipping)
-      await page.goto(`${base}/account#tab-shipping`);
+      // map settings (Settings → Maps)
+      await page.goto(`${base}/account#tab-maps`);
       await page.locator('#mapSettings summary').click();
       await page.waitForFunction(() => !document.getElementById('mapSettingsFields').disabled);
       assert.equal(await page.locator('#mapType').inputValue(), 'tianditu_c');
@@ -162,6 +177,6 @@ const mapSettings = {map_type: 'tianditu_c', tile_url: tianditu, origin_grid: or
       assert.deepEqual(errors, []);
       await page.close();
     }
-    console.log('PASS: desktop/mobile received map and list (4/6/8-character and missing grids, date order, routes, station marker, reduced motion, Tianditu EPSG:4490 tiles, zoomed thumbnails, image dialog), record editor received-card details and image upload, map settings. Mock APIs only.');
+    console.log('PASS: desktop/mobile received list and card map (4/6/8-character and missing grids, date order, routes, station marker, reduced motion, Tianditu EPSG:4490 tiles, zoomed thumbnails, image dialog), record editor received-card details and image upload, map settings. Mock APIs only.');
   } finally { await browser.close(); }
 })().catch(error => { console.error(error); process.exitCode = 1; });

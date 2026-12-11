@@ -26,8 +26,8 @@ const row={id:1,call:'JA1AAA',qso_date:'2026-01-01 10:00:00',band:'20m',mode:'SS
    if(url.pathname.endsWith('/wavelog.php'))return r.fulfill({json:{data:{rows:[row],meta:offline?{total:1,total_pages:1,has_more:false,offline:true,mirror_synced_at:'2026-11-17T01:00:00Z'}:{total:1,total_pages:1,has_more:false,cache:{hit:false}}}}});
    if(url.pathname.endsWith('/site.php'))return r.fulfill({json:{data:{site_name:'T',account_login:true,wavelog_available:true}}});
    return r.fulfill({json:{data:{}}});});
-  await page.goto('http://127.0.0.1:8090/wavelog');
-  await page.waitForFunction(()=>!document.getElementById('logSyncBar').hidden&&/上次拉取/.test(document.getElementById('logSyncState').textContent));
+  await page.goto('http://127.0.0.1:8090/logbook');
+  await page.waitForFunction(()=>document.getElementById('logSyncBar')?.hidden===false&&/上次拉取/.test(document.getElementById('logSyncState')?.textContent||''));
   assert.deepEqual(posts,['pull'],'Stale mirror triggers one automatic pull (never a push)');
   assert.match(await page.textContent('#logSyncState'),/本地日志 909 条.*2 条已在 Wavelog 删除/);
   assert.equal((await page.textContent('#logSyncNow')).trim(),'从 Wavelog 拉取');
@@ -61,6 +61,6 @@ const row={id:1,call:'JA1AAA',qso_date:'2026-01-01 10:00:00',band:'20m',mode:'SS
  }
  {const page=await browser.newPage({locale:'zh-CN'});await page.addInitScript(()=>sessionStorage.setItem('qsl_admin_token','fixture'));const posts=[];
   await page.route('**/api/**',r=>{const url=new URL(r.request().url());if(url.pathname.endsWith('/qso-log.php')){if(r.request().method()==='POST')posts.push(1);return r.fulfill({json:{data:{configured:false}}});}if(url.pathname.endsWith('/wavelog.php'))return r.fulfill({json:{data:{rows:[],meta:{total:0}}}});return r.fulfill({json:{data:{site_name:'T',account_login:true}}});});
-  await page.goto('http://127.0.0.1:8090/wavelog');await page.waitForTimeout(600);assert.ok(await page.locator('#logSyncBar').isHidden());assert.equal(posts.length,0,'No sync without configuration');await page.close();}
+  await page.goto('http://127.0.0.1:8090/logbook');await page.waitForTimeout(600);assert.ok(await page.locator('#logSyncBar').isHidden());assert.equal(posts.length,0,'No sync without configuration');await page.close();}
  console.log('PASS: mirror status bar, automatic catch-up pull when stale (never push), manual pull counts, import without auto-push, explicit push button with confirm and failure list, offline banner on local data, hidden when not configured, light/dark desktop/mobile. Mock APIs only.');
 }finally{await browser.close();}})().catch(e=>{console.error(e);process.exitCode=1;});

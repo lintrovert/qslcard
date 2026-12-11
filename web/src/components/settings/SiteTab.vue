@@ -1,6 +1,6 @@
 <script setup lang="ts">
-// "Site": whether eQSL card requests are accepted (and the public notice when not), the Wavelog connection,
-// the footer (copyright and record numbers) and links to the other admin pages.
+// "Site": whether eQSL card requests are accepted (and the public notice when not), the Wavelog connection, the
+// Public Log, the footer (copyright and record numbers) and links to the other admin pages.
 import { computed, onMounted, reactive, ref } from 'vue'
 import { ArrowUpRight, Inbox, Link2, PanelBottom } from 'lucide-vue-next'
 import { api, apiBase } from '@/lib/api'
@@ -13,6 +13,7 @@ import Switch from '@/components/ui/Switch.vue'
 import Textarea from '@/components/ui/Textarea.vue'
 import SettingsCard from './SettingsCard.vue'
 import StatusLine from './StatusLine.vue'
+import PublicLogCard from './PublicLogCard.vue'
 
 // the public "eQSL not accepted" notice in the five site languages; a blank language uses the built-in text
 const noticeLanguages = [['zh', '中文'], ['en', 'English'], ['ja', '日本語'], ['fr', 'Français'], ['ru', 'Русский']] as const
@@ -120,6 +121,8 @@ const link = 'inline-flex items-center gap-1.5 rounded-lg border bg-card px-3.5 
     <SettingsCard :title="t('Wavelog 对接')" :icon="Link2">
       <div><a href="/integration" :class="link">{{ t('配置或更换 Wavelog') }}<ArrowUpRight class="size-4" /></a></div>
     </SettingsCard>
+
+    <PublicLogCard />
 
 
     <SettingsCard :title="t('页脚信息')" :icon="PanelBottom">

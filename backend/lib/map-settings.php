@@ -8,6 +8,27 @@ function qsl_map_settings(): array
         'origin_grid' => app_config()['app']['origin_grid'] ?? 'OM89XP', 'attribution' => 'OpenStreetMap contributors', 'show_labels' => 0];
 }
 
+const QSL_MAP_KEYS = ['qso', 'dxcc', 'cards'];   // the QSO map, the DXCC map, the received-card map (and public gallery)
+
+/** Tiles of one map: its own setting when it has one, otherwise the shared default (the station grid is always shared). */
+function qsl_map_settings_for(string $map): array
+{
+    $default = qsl_map_settings();
+    if (!in_array($map, QSL_MAP_KEYS, true)) return $default;
+    $own = qsl_map_overrides()[$map] ?? null;
+    return $own ? ['origin_grid' => $default['origin_grid']] + $own : $default;
+}
+
+/** Each map's own tiles, or null where the map uses the default. */
+function qsl_map_overrides(): array
+{
+    $result = array_fill_keys(QSL_MAP_KEYS, null);
+    try { $rows = db()->query('SELECT map_key,map_type,tile_url,attribution,show_labels FROM qsl_map_overrides')->fetchAll(); }
+    catch (PDOException $error) { if ($error->getCode() === '42S02') return $result; throw $error; }   // 42S02: table not created yet (before the schema update)
+    foreach ($rows as $row) if (array_key_exists($row['map_key'], $result)) $result[$row['map_key']] = ['map_type' => $row['map_type'], 'tile_url' => $row['tile_url'], 'attribution' => $row['attribution'], 'show_labels' => (int) $row['show_labels']];
+    return $result;
+}
+
 function validate_map_settings(array $data): array
 {
     $type = $data['map_type'] ?? '';

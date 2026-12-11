@@ -41,7 +41,7 @@ async function api(route) {
     assert.equal(await page.textContent('#countAll'), '2');
     assert.equal(await page.textContent('#countReceived'), '1');
     assert.match(await page.title(), /Test Station · 卡片寄送/);
-    assert.equal(await page.locator('#siteNavigation a').count(), 10, 'brand + 9 entries incl. DXCC 地图 (寄送记录 merged)');
+    assert.equal(await page.locator('#siteNavigation a').count(), 12, 'brand + 11 entries incl. the 地图 group (QSO / DXCC / card maps; 寄送记录 merged)');
     assert.equal(await page.getAttribute('#siteNavigation a[href="/shipments"]:not([title])', 'aria-current'), 'page');
     assert.match(await page.textContent('#siteFooter'), /© Test.*京ICP备1号.*Powered By NPCTeam/s);
     if (shots) await page.screenshot({path: path.join(shots, 'records-light.png')});

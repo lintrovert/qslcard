@@ -1,4 +1,4 @@
-// QSO log page: "QSO 日志" naming, record type switches query at once, received-card rows link to the receipt page
+// LogBook page: "LogBook" naming (old /wavelog address redirects), record type switches query at once, received-card rows link to the receipt page
 // (photos and status) and to their existing shipping record or reply plan — never offering to create a second one.
 // Mock APIs only.
 const assert=require('node:assert/strict'),path=require('node:path'),os=require('node:os');
@@ -17,17 +17,18 @@ const {chromium}=require('./playwright.cjs');
      :[{id:1,call:'JA1QSO',qso_date:'2026-11-01 09:00:00',band:'20m',mode:'FT8',receipt_indicators:{paper_image:false,eqsl_image:false,paper_received:false,eqsl_received:false}},{id:2,call:'JA2DONE',qso_date:'2026-11-01 08:00:00',band:'20m',mode:'FT8',card_id:4,receipt_indicators:{paper_image:true,eqsl_image:false,paper_received:true,eqsl_received:false}}];
     return r.fulfill({json:{data:{rows,meta:{total:rows.length,total_pages:1,has_more:false}}}});}
    return r.fulfill({json:{data:{}}});});
-  await page.goto('http://127.0.0.1:8090/wavelog');await page.waitForFunction(()=>document.querySelectorAll('#wlRows tr').length===2);
+  await page.goto('http://127.0.0.1:8090/wavelog?keyword=');await page.waitForFunction(()=>document.querySelectorAll('#wlRows tr').length===2);
+  assert.equal(new URL(page.url()).pathname,'/logbook','Old address redirects to LogBook');
   // QSO view: an open QSO offers receipt entry and a new record; a received, shipped one offers view and edit
   const open=page.locator('#wlRows tr').nth(0),done=page.locator('#wlRows tr').nth(1);
   assert.equal(await open.locator('a',{hasText:'收卡与图片'}).count(),1);assert.equal(await open.getByRole('button',{name:'建立寄送记录'}).count(),1);assert.equal(await open.locator('.wl-select input').count(),1);
   assert.equal(await done.locator('a',{hasText:'查看收卡信息'}).getAttribute('href'),'/qso-receipt?qso_id=2');
   assert.equal(await done.locator('a',{hasText:'修改寄送记录 #4'}).getAttribute('href'),'/shipments?record=4');
   assert.equal(await done.getByRole('button',{name:'建立寄送记录'}).count(),0,'No duplicate record offered');assert.equal(await done.locator('.wl-select input').count(),0);
-  assert.equal(await page.locator('h1').textContent(),'QSO 日志');
-  assert.ok((await page.title()).endsWith('QSO 日志'));
+  assert.equal(await page.locator('h1').textContent(),'LogBook');
+  assert.ok((await page.title()).endsWith('LogBook'));
   if(width<1024)await page.locator('#navigationToggle').click();
-  assert.equal((await page.locator('#siteNavigation a[href="/wavelog"]').textContent()).trim(),'QSO 日志');
+  assert.equal((await page.locator('#siteNavigation a[href="/logbook"]').textContent()).trim(),'LogBook');
   if(width<1024)await page.keyboard.press('Escape');
   // choosing the record type queries at once (no 查询 click)
   await page.locator('#wlResource').selectOption('confirmation');
@@ -50,5 +51,5 @@ const {chromium}=require('./playwright.cjs');
   await page.screenshot({path:path.join(os.tmpdir(),`qsl-wavelog-confirmation-${width}.png`),fullPage:true});
   assert.deepEqual(errors,[]);await page.close();
  }
- console.log('PASS: QSO 日志 naming, record type queries at once, received / shipped QSOs offer view and edit (shipping record or reply plan) instead of creating, desktop/mobile. Mock APIs only.');
+ console.log('PASS: LogBook naming (old address redirects), record type queries at once, received / shipped QSOs offer view and edit (shipping record or reply plan) instead of creating, desktop/mobile. Mock APIs only.');
 }finally{await browser.close();}})().catch(e=>{console.error(e);process.exitCode=1;});

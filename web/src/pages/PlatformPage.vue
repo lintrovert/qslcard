@@ -15,7 +15,7 @@ import PlatformAudit from '@/components/platform/PlatformAudit.vue'
 import DateTimeParts from '@/components/DateTimeParts.vue'
 
 interface Invite { token_hash: string; code?: string; issuer?: string; issuer_name?: string; issuer_callsign?: string; recipient_callsign?: string; used_by?: string | null; expires_at: string; revoked: number | string; banned: number | string; deleted: number | string }
-interface Platform { is_admin: boolean; can_invite: boolean; registration_open: number | string; invites_enabled: number | string; invite_days: number; default_quota_mb?: number; features?: Record<string, string>; users: Member[]; invites: Invite[] }
+interface Platform { is_admin: boolean; can_invite: boolean; registration_open: number | string; public_log_allowed?: number | string; invites_enabled: number | string; invite_days: number; default_quota_mb?: number; features?: Record<string, string>; users: Member[]; invites: Invite[] }
 
 const data = ref<Platform | null>(null), busy = ref(false), status = ref(''), version = ref(0)
 const policy = reactive({ enabled: false, days: '7' }), defaultQuota = ref('200')
@@ -41,6 +41,7 @@ async function act(input: Record<string, unknown>) {
 const note = (text: string) => { status.value = text }
 
 const toggleRegistration = (event: Event) => act({ action: 'registration', enabled: (event.target as HTMLInputElement).checked })
+const togglePublicLog = (event: Event) => act({ action: 'public_log', enabled: (event.target as HTMLInputElement).checked })
 async function createUser(event: Event) {
   if (!passwordValid(newUser.password)) { status.value = t(passwordMessage); return }
   const result = await act({ action: 'create', ...newUser })
@@ -78,6 +79,10 @@ const heading = 'flex items-center gap-2 text-sm font-semibold'
             <label class="flex items-center gap-2.5 text-sm"><input id="invitesEnabled" v-model="policy.enabled" type="checkbox" class="size-4 accent-primary">{{ t('允许使用邀请码注册') }}</label>
             <Field :label="t('新邀请码有效天数')" for="inviteDays"><Input id="inviteDays" v-model="policy.days" type="number" min="1" max="3650" required /></Field>
             <div><Button type="submit">{{ t('保存策略') }}</Button></div>
+            <div class="grid gap-1.5 border-t pt-4">
+              <label class="flex items-center gap-2.5 text-sm"><input id="publicLogAllowed" :key="version" type="checkbox" class="size-4 accent-primary" :checked="!!Number(data?.public_log_allowed)" @change="togglePublicLog">{{ t('允许开放公开日志') }}</label>
+              <p class="text-xs leading-relaxed text-muted-foreground">{{ t('开启后，本站和各成员可在“设置 → 站点”中开放自己的公开日志；关闭会立即关闭所有公开日志。') }}</p>
+            </div>
           </form>
           <form :class="card" @submit.prevent="act({ action: 'quota_default', mb: Number(defaultQuota) })">
             <h2 :class="heading"><HardDrive class="size-4 text-muted-foreground" />{{ t('图片存储配额') }}</h2>

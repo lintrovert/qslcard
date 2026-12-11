@@ -27,7 +27,7 @@ const {chromium} = require('./playwright.cjs');
         if(url.pathname.endsWith('/qso-log.php')){if(route.request().method()!=='GET')throw new Error('Unexpected mirror sync');return route.fulfill({json:{data:{configured:false}}});}
         throw new Error('Unexpected API: '+url.pathname);
       });
-      await page.goto('http://127.0.0.1:8090/wavelog', {waitUntil:'domcontentloaded'});
+      await page.goto('http://127.0.0.1:8090/logbook', {waitUntil:'domcontentloaded'});
       assert.equal(await page.locator('[data-site-name]').first().textContent(), 'Cached station');
       assert.equal(await page.evaluate(() => !!window.QSL_FEATURES), false, 'Cached brand cannot grant features');
       releaseSite();

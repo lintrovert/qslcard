@@ -105,6 +105,19 @@ try {
             if(isset($value['identity'])&&(strtoupper($value['identity']['call'])!==strtoupper($row['call'])||(!empty($row['qso_date'])&&substr($value['identity']['time'],0,10)!==substr($row['qso_date'],0,10))))$value=receipt_unavailable(receipt_problem('QSO_IDENTITY_MISMATCH','缓存与数据库中同编号 QSO 的呼号或日期不一致。','Debug：点击刷新最新日志并核对记录；检查当前账号的 Wavelog 数据库和台站范围。'));
             unset($value['identity']);$row['receipt_indicators']=$value;
         }unset($row);
+        // QSOs added on this site but not yet in Wavelog (waiting for the push, or refused) lead the first page,
+        // marked with their state, so they can be edited, deleted or pushed from the log.
+        if ($query['page'] === 1) {
+            try {
+                require_once __DIR__ . '/../../backend/lib/qso-log.php';
+                [$where, $params] = qso_log_filter($receiptConfig, $query, $keyword);
+                $s = $pdo->prepare('SELECT id AS local_id,station_id,time_on AS qso_date,call_sign AS `call`,freq_hz AS frequency_hz,freq_rx_hz AS frequency_rx_hz,band,mode,submode,rst_sent,rst_rcvd,gridsquare,sync_state,sync_error'
+                    . ' FROM qsl_log_qsos WHERE ' . implode(' AND ', $where) . " AND origin='local' AND remote_id IS NULL ORDER BY time_on DESC,id DESC LIMIT 50");
+                $s->execute($params);
+                $localRows = array_map(static fn($r) => ['id' => null, 'local_id' => (int) $r['local_id'], 'station_id' => (int) $r['station_id']] + $r, $s->fetchAll(PDO::FETCH_ASSOC));
+                if ($localRows) { $body['data'] = array_merge($localRows, $body['data']); $body['meta']['local_pending'] = count($localRows); }
+            } catch (Throwable $ignored) { /* the Wavelog rows are still shown */ }
+        }
     }
     json_response(['data' => ['rows' => $attachLinks($body['data']), 'meta' => $body['meta'] ?? []]]);
 } catch (InvalidArgumentException $error) {

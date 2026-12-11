@@ -1,4 +1,4 @@
-// Custom mark columns of the QSO log page (WavelogPage `marks` / `loadMarks` props).
+// Custom mark columns of the QSO log page (LogbookPage `marks` / `loadMarks` props).
 // One cell: ✓ (true), × (false), ! ('note': worth a look), — (null: unknown); `title` explains it in the tooltip.
 export interface MarkCell { value: boolean | 'note' | null; title: string }
 // cached: true asks for what this site stored last (instant); false reads the live state (and refreshes that store)

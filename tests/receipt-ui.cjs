@@ -28,7 +28,7 @@ const {chromium} = require('./playwright.cjs');
     if(String(u.pathname??u).endsWith('/qso-log.php')){if(route.request().method()!=='GET')throw new Error('Unexpected mirror sync');return route.fulfill({json:{data:{configured:false}}});}
     throw new Error('Unexpected API '+u);
    });
-   await page.goto('http://127.0.0.1:8090/wavelog');
+   await page.goto('http://127.0.0.1:8090/logbook');
    await page.waitForFunction(()=>document.querySelectorAll('#wlRows tr').length===3).catch(async e=>{console.error(await page.locator('#wlStatus').textContent(),errors);throw e;});
    assert.equal(await page.locator('thead th').count(),9);
    assert.match(await page.locator('#wlRows tr').first().locator('td').nth(2).textContent(),/14\.074391 MHz \/ 20 m.*RX 7\.076 MHz.*SSB/);

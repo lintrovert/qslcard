@@ -140,7 +140,7 @@ const card = 'grid gap-4 rounded-xl border bg-card p-4 shadow-xs sm:p-5'
         <h2 id="receiptCall" class="font-mono text-xl font-semibold tracking-wide [overflow-wrap:anywhere]">{{ row?.COL_CALL || (loadFailed ? t('收卡记录') : t('正在读取')) }}</h2>
         <p id="receiptQso" class="text-sm text-muted-foreground tabular-nums">{{ summary }}</p>
       </div>
-      <a href="/wavelog" class="inline-flex items-center gap-1.5 text-sm font-medium text-primary hover:underline"><ArrowLeft class="size-4" />{{ t('返回日志') }}</a>
+      <a href="/logbook" class="inline-flex items-center gap-1.5 text-sm font-medium text-primary hover:underline"><ArrowLeft class="size-4" />{{ t('返回日志') }}</a>
     </header>
 
     <p id="receiptOffline" role="note" :hidden="!offlineText" class="receipt-offline flex gap-2.5 rounded-xl border border-warning/40 bg-warning/10 px-4 py-3 text-sm leading-relaxed"><CloudOff class="mt-0.5 size-4 shrink-0 text-warning" /><span>{{ offlineText }}</span></p>

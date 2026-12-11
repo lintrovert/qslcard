@@ -1,8 +1,8 @@
 <script setup lang="ts">
-// "Shipping": the owner's default return address, the map source for the received-cards map, and optional
+// "Shipping": the owner's default return address and optional
 // automatic tracking lookup (API keys are write-only). Loaded the first time the tab is shown.
 import { reactive, watch } from 'vue'
-import { Map as MapIcon, MapPinHouse, RefreshCw, Truck } from 'lucide-vue-next'
+import { MapPinHouse, RefreshCw, Truck } from 'lucide-vue-next'
 import { api } from '@/lib/api'
 import { t } from '@/lib/i18n'
 import Button from '@/components/ui/Button.vue'
@@ -15,7 +15,6 @@ import StatusLine from './StatusLine.vue'
 
 const props = defineProps<{ active: boolean }>()
 const owner = reactive({ ready: false, busy: false, address: '', status: '', error: false })
-const map = reactive({ ready: false, busy: false, map_type: 'tianditu_c', tile_url: '', attribution: '', labels: false, status: '', error: false })
 const tracking = reactive({ ready: false, busy: false, provider: 'none', interval: '12', key17: '', customer: '', key: '', key51: '', set17: false, setK100: false, set51: false, publicTracking: false, mode: 'manual', status: '', error: false })
 
 async function loadOwner() {
@@ -33,23 +32,6 @@ async function saveOwner() {
     owner.status = t('默认地址已保存'); owner.error = false
   } catch (error) { owner.status = (error as Error).message; owner.error = true }
   finally { owner.busy = false }
-}
-
-async function loadMap() {
-  map.ready = false; map.status = t('正在读取'); map.error = false
-  try {
-    const s = await api<{ map_type: string; tile_url: string; attribution: string; show_labels: number | string }>('/map-settings.php', { cache: 'no-store' })
-    Object.assign(map, { map_type: s.map_type, tile_url: s.tile_url, attribution: s.attribution, labels: Number(s.show_labels) === 1, ready: true, status: '' })
-  } catch (error) { map.status = (error as Error).message; map.error = true }
-}
-async function saveMap() {
-  if (!map.ready || map.busy) return
-  map.busy = true
-  try {
-    const s = await api<{ tile_url: string }>('/map-settings.php', { method: 'PUT', body: JSON.stringify({ map_type: map.map_type, tile_url: map.tile_url.trim(), attribution: map.attribution.trim(), show_labels: map.labels }) })
-    map.tile_url = s.tile_url; map.status = t('地图设置已保存'); map.error = false
-  } catch (error) { map.status = (error as Error).message; map.error = true }
-  finally { map.busy = false }
 }
 
 async function loadTracking() {
@@ -74,7 +56,7 @@ async function saveTracking() {
 }
 
 let loaded = false
-watch(() => props.active, active => { if (active && !loaded) { loaded = true; void loadOwner(); void loadMap(); void loadTracking() } }, { immediate: true })
+watch(() => props.active, active => { if (active && !loaded) { loaded = true; void loadOwner(); void loadTracking() } }, { immediate: true })
 const keyHint = (set: boolean) => t(set ? '已设置，留空不修改' : '未设置')
 </script>
 
@@ -91,25 +73,6 @@ const keyHint = (set: boolean) => t(set ? '已设置，留空不修改' : '未�
       </form>
     </SettingsCard>
 
-    <SettingsCard id="mapSettings" collapsible open :title="t('地图设置')" :description="t('“收到的 QSL”页面的地图底图。')" :icon="MapIcon">
-      <form id="mapSettingsForm" class="grid gap-4" @submit.prevent="saveMap">
-        <fieldset id="mapSettingsFields" :disabled="!map.ready || map.busy" class="grid gap-4 sm:grid-cols-2">
-          <Field :label="t('地图源类型')" for="mapType">
-            <NativeSelect id="mapType" v-model="map.map_type">
-              <option value="tianditu_c">{{ t('天地图（经纬度 / c）') }}</option><option value="tianditu_w">{{ t('天地图（墨卡托 / w）') }}</option><option value="xyz">{{ t('自定义 XYZ（墨卡托）') }}</option>
-            </NativeSelect>
-          </Field>
-          <Field :label="t('版权标注')" for="mapAttribution"><Input id="mapAttribution" v-model="map.attribution" maxlength="100" /></Field>
-          <Field :label="t('地图服务地址')" for="mapTileUrl" class="sm:col-span-2"><Input id="mapTileUrl" v-model="map.tile_url" type="text" maxlength="2048" required spellcheck="false" class="font-mono text-xs" /></Field>
-          <label class="flex items-center gap-2.5 text-sm sm:col-span-2"><input id="mapLabels" v-model="map.labels" type="checkbox" class="size-4 accent-primary">{{ t('显示天地图地名注记') }}</label>
-          <div class="flex flex-wrap gap-2 sm:col-span-2">
-            <Button type="submit">{{ t('保存地图设置') }}</Button>
-            <Button id="mapSettingsReload" variant="ghost" :disabled="map.busy" @click="loadMap"><RefreshCw />{{ t('重新读取') }}</Button>
-          </div>
-        </fieldset>
-        <StatusLine id="mapSettingsStatus" :text="map.status" :error="map.error" />
-      </form>
-    </SettingsCard>
 
     <SettingsCard id="trackingSettings" collapsible open :title="t('物流自动查询（可选）')" :icon="Truck">
       <p class="text-xs leading-relaxed text-muted-foreground">{{ t('默认不查询：填写承运商和单号，按需手动更新状态。如需在线查询，请自行注册 17TRACK（推荐）、快递100 或 51Tracking 并填写所选服务的 API 密钥；本站只把运单号发送给所选服务。各服务的密钥分别保存，切换服务不会清除。中国邮政平信无法在线查询。') }}</p>

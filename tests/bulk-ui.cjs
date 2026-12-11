@@ -22,7 +22,7 @@ const page2=[{id:21,call:'BV2CCC',qso_date:'2026-01-02 10:00:00',band:'40m',mode
      return r.fulfill({json:{data:{configured:true,stations:[1],counts:{synced:3},total:3,stale:false,last_run:{status:'ok',finished_at:'2026-11-17T01:00:00Z'},report:{parsed:3,new:1,duplicates:1,invalid:1,committed:commit,offline:false,replay:commit?{applied:1,discarded:0}:null,matches:[{record:2,call:'TEST1',qso_time:'2026-02-01 12:00:00',kind:'eqsl'}],problems:[{record:3,call:'<i>X',reason:'匹配到 2 条 QSO，请补充通联时间、波段或模式'}]}}}});}
     return r.fulfill({json:{data:{configured:true,stations:[1],counts:{synced:3},total:3,stale:false,last_run:{status:'ok',finished_at:'2026-11-17T01:00:00Z'}}}});}
    return r.fulfill({json:{data:{}}});});
-  await page.goto('http://127.0.0.1:8090/wavelog');
+  await page.goto('http://127.0.0.1:8090/logbook');
   await page.waitForFunction(()=>document.querySelectorAll('#wlRows tr').length===2);
   assert.equal(await page.locator('.wl-select input').count(),1,'Only QSOs without a record are selectable');
   assert.ok(await page.locator('#bulkBar').isHidden());

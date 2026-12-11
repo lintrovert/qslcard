@@ -43,7 +43,7 @@ try {
         unset($row, $image);
         $publicGallery = ['enabled' => public_gallery_enabled($pdo)];
     }
-    $mapSettings = qsl_map_settings();
+    $mapSettings = qsl_map_settings_for('cards');
     json_response(['data' => ['cards' => $rows, 'origin_grid' => $mapSettings['origin_grid'], 'map' => $mapSettings, 'timezone' => date_default_timezone_get(), 'public_gallery' => $publicGallery]]);
 } catch (Throwable $error) {
     error_log('Received QSL error: ' . get_class($error));

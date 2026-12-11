@@ -15,5 +15,6 @@ CREATE TABLE IF NOT EXISTS qsl_platform_invites (
 CREATE TABLE IF NOT EXISTS qsl_platform_settings (
  id TINYINT PRIMARY KEY, registration_open TINYINT NOT NULL DEFAULT 0,
  invites_enabled TINYINT NOT NULL DEFAULT 1, invite_days INT NOT NULL DEFAULT 7,
- default_quota_mb INT NOT NULL DEFAULT 200
+ default_quota_mb INT NOT NULL DEFAULT 200,
+ public_log_allowed TINYINT NOT NULL DEFAULT 0
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

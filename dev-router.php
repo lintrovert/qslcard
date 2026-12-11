@@ -23,6 +23,7 @@ if (preg_match('~^/backend/api/([a-z][a-z0-9-]*)\.php$~D', $path, $m)) $path = '
 $script = null;
 if ($path === '/widget') $script = 'api/widget.php';   // the request box other sites may frame (rendered by PHP, no script)
 elseif (preg_match('~^/widgets/qcr/([A-Za-z0-9][A-Za-z0-9/]{1,31})$~D', $path, $m)) { $script = 'api/widget.php'; $_GET['station'] = $m[1]; }   // same box, Wavelog-style address
+elseif (preg_match('~^/widgets/log/([A-Za-z0-9][A-Za-z0-9/]{1,31})$~D', $path, $m)) { $script = 'api/widget-log.php'; $_GET['station'] = $m[1]; }   // Public Log box for other sites (no script)
 elseif ($path === '/') $script = 'index.php';
 elseif ($path === '/install.php') $script = 'install.php';
 elseif (preg_match('~^/api/[a-z][a-z0-9-]*\.php$~D', $path)) $script = ltrim($path, '/');

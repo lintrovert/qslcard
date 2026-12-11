@@ -8,7 +8,7 @@ import { t } from './i18n'
 export interface LogStatus {
   configured: boolean; stations?: number[]; total?: number; stale?: boolean
   counts?: { synced?: number; pending_push?: number; push_failed?: number; remote_deleted?: number }
-  receipt_pending?: number; receipt_discarded?: number
+  receipt_pending?: number; receipt_discarded?: number; edit_pending?: number; edit_discarded?: number; bands?: string[]
   last_run?: { status: string; finished_at?: string; error?: string } | null
 }
 export interface ImportReport { parsed: number; new: number; duplicates: number; invalid: number; committed: boolean; problems: { record: number; call?: string; reason: string }[]; offline?: boolean; replay_deferred?: boolean; replay?: { applied?: number; discarded?: number } | null; matches?: { record: number; call: string; qso_time: string; kind: string }[] }
@@ -21,7 +21,10 @@ export const log = reactive({
   pendingOpen: false, receiptsOpen: false,
   pending: null as null | { items: { id: number; call_sign: string; time_on: string; band: string; mode: string; sync_state: string; sync_error?: string }[] } | string,
   receipts: null as null | { pending: ReceiptChange[]; discarded: ReceiptChange[] } | string,
+  editsOpen: false,
+  edits: null as null | { items: QueuedEdit[] } | string,
 })
+export interface QueuedEdit { id: number; kind: 'create' | 'update' | 'delete'; ref: string; call_sign: string; qso_time: string; state: 'pending' | 'discarded'; reason: string; created_at: string }
 export interface ReceiptChange { id: number; call_sign: string; qso_time: string; kind: string; received: boolean; received_date?: string; reason?: string }
 
 export const pendingCount = () => (log.status?.counts?.pending_push || 0) + (log.status?.counts?.push_failed || 0)
@@ -35,6 +38,7 @@ export function statusLine(): string {
   else parts.push(run.status === 'ok' ? t('上次拉取 {0}', [new Date(run.finished_at).toLocaleString()]) : t('上次拉取失败：{0}', [t(run.error || '')]))
   if (run && run.status === 'running') parts.push(t('正在拉取'))
   if (data.receipt_pending) parts.push(t('{0} 条收卡修改等待写回 Wavelog', [data.receipt_pending]))
+  if (data.edit_pending) parts.push(t('{0} 条 QSO 修改等待写回 Wavelog', [data.edit_pending]))
   return parts.join(' · ')
 }
 
@@ -96,6 +100,68 @@ export async function loadPending() {
   log.pending = null
   try { log.pending = await request('', '?pending=1') } catch (error) { log.pending = (error as Error).message }
 }
+export async function loadEdits() {
+  log.edits = null
+  try { log.edits = await request('', '?edits=1') } catch (error) { log.edits = (error as Error).message }
+}
+
+// ---- LogBook: add / edit / delete (written to Wavelog; queued while it cannot be reached) ----
+export interface QsoFields {
+  station_id: number; call: string; time_on: string; band: string; freq_hz: number | null; freq_rx_hz: number | null; mode: string; submode: string
+  rst_sent: string; rst_rcvd: string; gridsquare: string; tx_pwr: string; name: string; qth: string; comment: string; notes: string
+}
+export interface QsoEdit {
+  ref: string; origin: 'wavelog' | 'local'; live: boolean; queued: boolean; sync_state: string; sync_error: string
+  links: { card_id?: number; plan_id?: number; images?: number }; fields: QsoFields; stations: number[]; bands: string[]
+}
+export interface EditResult { state: 'saved' | 'queued' | 'unchanged' | 'failed' | 'deleted'; ref: string; error?: string }
+export const loadQso = (ref: string) => request<QsoEdit>(undefined, '?edit=' + encodeURIComponent(ref))
+async function change(body: Record<string, unknown>) {
+  const data = await request<LogStatus & { result: EditResult }>(body)
+  const { result, ...status } = data
+  log.status = { ...log.status, ...status } as LogStatus
+  if (log.editsOpen) void loadEdits()
+  return result
+}
+export const saveQso = (ref: string | null, qso: Record<string, unknown>) => change(ref ? { action: 'update', ref, qso } : { action: 'create', qso })
+export const deleteQso = (ref: string) => change({ action: 'delete', ref })
+
+// ---- LogBook: statistics and export rows (same filters as the log list) ----
+export interface Count { key: string; count: number }
+export interface LogStats {
+  totals: { qsos: number; calls: number; first: string | null; last: string | null; paper_sent: number; paper_rcvd: number; eqsl_rcvd: number; lotw_rcvd: number; confirmed: number; local_only: number; dxcc_worked: number; dxcc_confirmed: number }
+  bands: Count[]; modes: Count[]; years: Count[]; months: Count[]; hours: Count[]; continents: Count[]
+  dxcc: { adif: number; name: string; prefix: string; count: number; confirmed: number }[]
+}
+export interface ExportRow {
+  ref: string; station_id: number; station_call: string; call: string; time_on: string; band: string; mode: string; freq_hz: number | null; rst_sent: string; rst_rcvd: string
+  gridsquare: string; name: string; qth: string; country: string; dxcc: string; tx_pwr: string; comment: string; qsl_sent: string; qsl_rcvd: string; qsl_rcvd_date: string
+  eqsl_rcvd: string; lotw_rcvd: string; pending: boolean
+}
+export interface LogFilter { keyword?: string; since?: string; until?: string; station?: string }
+export function filterQuery(filter: LogFilter) {
+  const query = new URLSearchParams()
+  if (filter.keyword) query.set('keyword', filter.keyword)
+  if (filter.since) query.set('qso_since', filter.since)
+  if (filter.until) query.set('qso_until', filter.until)
+  if (filter.station) query.set('station_id', filter.station)
+  return query
+}
+export const loadStats = (filter: LogFilter) => request<LogStats>(undefined, '?stats=1&' + filterQuery(filter))
+// every matching row (newest first, at most `max`), fetched 5000 at a time
+export async function loadRows(filter: LogFilter, max: number, progress?: (done: number, total: number) => void): Promise<{ rows: ExportRow[]; all: number }> {
+  const rows: ExportRow[] = []
+  let all = 0
+  for (let offset = 0; offset < max;) {
+    const query = filterQuery(filter); query.set('rows', '1'); query.set('offset', String(offset)); query.set('limit', String(Math.min(5000, max - offset)))
+    const page = await request<{ rows: ExportRow[]; total: number; all: number; has_more: boolean }>(undefined, '?' + query)
+    rows.push(...page.rows); all = page.all; offset += page.rows.length
+    progress?.(rows.length, Math.min(page.total, max))
+    if (!page.has_more || !page.rows.length) break
+  }
+  return { rows, all }
+}
+
 export async function loadReceipts() {
   log.receipts = null
   try { log.receipts = await request('', '?receipts=1') } catch (error) { log.receipts = (error as Error).message }

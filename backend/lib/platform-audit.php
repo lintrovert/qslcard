@@ -9,7 +9,7 @@ function platform_audit_actions(): array {
         'invite'=>'生成邀请码', 'use_invite'=>'使用邀请码', 'revoke_invite'=>'废弃邀请码',
         'delete_invite'=>'删除邀请码', 'ban_invite'=>'封禁邀请码', 'unban_invite'=>'解封邀请码',
         'invite_expiry'=>'修改邀请码有效期', 'invite_policy'=>'修改邀请策略', 'registration'=>'修改注册开关',
-        'quota_default'=>'修改默认存储配额', 'quota'=>'修改账号存储配额',
+        'quota_default'=>'修改默认存储配额', 'quota'=>'修改账号存储配额', 'public_log'=>'修改公开日志总开关',
     ];
 }
 

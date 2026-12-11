@@ -22,7 +22,7 @@ try {
         header('X-Content-Type-Options: nosniff');
         echo $bytes; exit;
     }
-    $map = qsl_map_settings();
+    $map = qsl_map_settings_for('cards');
     header('Cache-Control: public, max-age=60');
     json_response(['data' => [
         'site_name' => app_config()['app']['site_name'] ?? 'QSL',

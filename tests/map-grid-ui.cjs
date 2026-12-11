@@ -18,14 +18,14 @@ const {chromium} = require('./playwright.cjs');
             return original.call(this, text, ...args);
           };
         });
-        await page.route('**/api/site.php', route => route.fulfill({json: {data: {site_name: 'Grid Test'}}}));
+        await page.route(url => url.pathname.endsWith('/api/site.php'), route => route.fulfill({json: {data: {site_name: 'Grid Test'}}}));   // also the ?session=1 sign-in check
         await page.route('**/api/received.php', route => route.fulfill({json: {data: {cards: [], origin_grid: 'OM89XP', map: {
           map_type: type, tile_url: type === 'tianditu_c' ? 'https://t0.tianditu.gov.cn/img_c/wmts?tk=fixture' : 'https://tile.openstreetmap.org/{z}/{x}/{y}.png', attribution: 'TEST', show_labels: 0
         }}}}));
         // Tile imagery is not needed for overlay geometry; real tiles have a separate gallery test.
         await page.route('https://*.tianditu.gov.cn/**', route => route.fulfill({status: 204}));
         await page.route('https://tile.openstreetmap.org/**', route => route.fulfill({status: 204}));
-        await page.goto('http://127.0.0.1:8090/received');
+        await page.goto('http://127.0.0.1:8090/card-map');
         await page.locator('.maidenhead-grid').waitFor();
         for (const [zoom, digits] of [[4, 2], [8, 4], [12, 6], [16, 8]]) {
           await page.evaluate(zoom => { window.gridLabels = []; map.setView(QslGrid.center('OM89XP'), zoom, {animate: false}); gridLayer.redraw(); }, zoom);

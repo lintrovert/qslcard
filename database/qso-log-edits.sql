@@ -1,0 +1,21 @@
+CREATE TABLE IF NOT EXISTS qsl_log_edit_queue (
+    id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    source CHAR(64) NOT NULL,
+    kind ENUM('create','update','delete') NOT NULL,
+    remote_id BIGINT UNSIGNED NULL,
+    local_id BIGINT UNSIGNED NULL,
+    station_id INT UNSIGNED NOT NULL,
+    call_sign VARCHAR(32) NOT NULL,
+    qso_time DATETIME NOT NULL,
+    base TEXT NOT NULL,
+    changes TEXT NOT NULL,
+    state ENUM('pending','applied','discarded') NOT NULL DEFAULT 'pending',
+    attempts INT NOT NULL DEFAULT 0,
+    reason VARCHAR(500) NOT NULL DEFAULT '',
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    resolved_at DATETIME NULL,
+    KEY idx_edit_queue_state (source, state, id),
+    KEY idx_edit_queue_remote (source, remote_id, state),
+    KEY idx_edit_queue_local (source, local_id, state)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

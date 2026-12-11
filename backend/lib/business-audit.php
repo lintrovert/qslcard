@@ -13,8 +13,8 @@ function business_audit_actions(): array {
         'receipt_update'=>'登记收卡状态', 'image_upload'=>'上传收卡图片', 'image_delete'=>'删除收卡图片',
         'notice_print'=>'打印触发寄卡通知', 'notice_send'=>'手动发送寄卡通知', 'notice_retry'=>'重试寄卡通知', 'notice_skip'=>'寄卡通知设为不发送', 'visitor_mail_send'=>'手动发送访客邮件', 'visitor_mail_delay'=>'修改访客邮件发送时间', 'notice_unskip'=>'寄卡通知恢复发送',
         'template_shipping'=>'保存寄卡通知模板', 'template_receipt'=>'保存妥收邮件模板',
-        'settings_return_address'=>'修改回邮地址', 'settings_map'=>'修改地图设置', 'settings_appearance'=>'修改页脚设置',
-        'settings_requests'=>'修改来卡申请设置', 'settings_mail'=>'修改发信服务器设置', 'settings_receipt_alert'=>'修改签收提醒设置', 'receipt_alert'=>'签收提醒邮件', 'settings_gallery'=>'修改公开图库开关', 'gallery_hide'=>'从公开图库隐藏图片', 'gallery_show'=>'在公开图库恢复显示图片', 'backup_key_created'=>'生成备份密钥', 'backup_created'=>'创建加密备份', 'backup_verified'=>'校验加密备份', 'backup_deleted'=>'删除加密备份', 'qso_import'=>'导入 ADIF', 'qso_export'=>'导出 ADIF', 'qso_push'=>'推送 QSO 到 Wavelog', 'receipt_offline_queued'=>'离线修改收卡状态（排队）', 'receipt_offline_applied'=>'离线收卡修改已写回 Wavelog', 'receipt_offline_discarded'=>'离线收卡修改被放弃（以 Wavelog 为准）', 'eqsl_approve'=>'审核 eQSL 凭证','eqsl_to_shipment'=>'eQSL 转寄送',
+        'settings_return_address'=>'修改回邮地址', 'settings_map'=>'修改地图设置', 'settings_public_log'=>'修改公开日志设置', 'settings_appearance'=>'修改页脚设置',
+        'settings_requests'=>'修改来卡申请设置', 'settings_mail'=>'修改发信服务器设置', 'settings_receipt_alert'=>'修改签收提醒设置', 'receipt_alert'=>'签收提醒邮件', 'settings_gallery'=>'修改公开图库开关', 'gallery_hide'=>'从公开图库隐藏图片', 'gallery_show'=>'在公开图库恢复显示图片', 'backup_key_created'=>'生成备份密钥', 'backup_created'=>'创建加密备份', 'backup_verified'=>'校验加密备份', 'backup_deleted'=>'删除加密备份', 'qso_import'=>'导入 ADIF', 'qso_export'=>'导出 ADIF', 'qso_push'=>'推送 QSO 到 Wavelog', 'qso_create'=>'新增 QSO', 'qso_edit'=>'修改 QSO', 'qso_delete'=>'删除 QSO', 'qso_edit_queued'=>'离线修改 QSO（排队）', 'qso_edit_applied'=>'离线 QSO 修改已写回 Wavelog', 'qso_edit_discarded'=>'离线 QSO 修改被放弃（以 Wavelog 为准）', 'receipt_offline_queued'=>'离线修改收卡状态（排队）', 'receipt_offline_applied'=>'离线收卡修改已写回 Wavelog', 'receipt_offline_discarded'=>'离线收卡修改被放弃（以 Wavelog 为准）', 'eqsl_approve'=>'审核 eQSL 凭证','eqsl_to_shipment'=>'eQSL 转寄送',
     ];
 }
 

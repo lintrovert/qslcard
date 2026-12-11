@@ -1,8 +1,11 @@
 <?php
 declare(strict_types=1);
-// Local full QSO log: status, manual pull from Wavelog, manual push of local QSOs to Wavelog, ADIF import/export, pending list.
+// LogBook (local full QSO log): status, manual pull from Wavelog, manual push of local QSOs to Wavelog, ADIF import/export,
+// pending list; adding, editing and deleting QSOs (written to Wavelog, queued while it cannot be reached); statistics and
+// the rows behind the spreadsheet / image exports.
 require __DIR__ . '/../../backend/lib/bootstrap.php';
 require __DIR__ . '/../../backend/lib/qso-log-push.php';
+require __DIR__ . '/../../backend/lib/qso-log-edit.php';
 handle_cors(); header('Cache-Control: no-store'); require_admin();
 try {
     if (!empty($GLOBALS['platform_tenant']) && !platform_permissions($GLOBALS['platform_tenant'])['wavelog']) json_response(['error' => '当前账号没有 Wavelog 权限。'], 403);
@@ -28,18 +31,39 @@ try {
             header('Content-Disposition: attachment; filename="qsl-log-' . gmdate('Ymd-His') . '.adi"');
             echo adif_document($records); exit;
         }
+        if (isset($_GET['edit'])) {
+            if (!is_string($_GET['edit'])) throw new InvalidArgumentException('QSO 编号无效。');
+            json_response(['data' => qso_edit_load($pdo, static fn() => oqrs_db($bridge), $bridge, $_GET['edit']) + ['stations' => qso_log_stations($bridge), 'bands' => array_column(ADIF_BANDS, 0)]]);
+        }
+        if (isset($_GET['edits'])) json_response(['data' => ['items' => qso_edit_queue_list($pdo, $bridge)]]);
+        if (isset($_GET['stats']) || isset($_GET['rows'])) {
+            require_once __DIR__ . '/../../backend/lib/qso-log-report.php';
+            [$query, $keyword] = qso_report_query($_GET);
+            if (isset($_GET['rows'])) json_response(['data' => qso_log_rows($pdo, $bridge, $query, $keyword, (int) ($_GET['offset'] ?? 0), (int) ($_GET['limit'] ?? 5000))]);
+            require_once __DIR__ . '/../../backend/lib/dxcc.php';
+            json_response(['data' => qso_log_stats($pdo, $bridge, $query, $keyword, static fn() => dxcc_entities(static fn() => oqrs_db($bridge), $bridge))]);
+        }
         if (isset($_GET['receipts'])) json_response(['data' => ['pending' => qso_log_receipt_pending($pdo, $bridge), 'discarded' => qso_log_receipt_discarded($pdo, $bridge)]]);
         if (isset($_GET['pending'])) {
             $s = $pdo->prepare("SELECT id,station_id,call_sign,time_on,band,mode,sync_state,sync_error FROM qsl_log_qsos WHERE source=? AND origin='local' AND remote_id IS NULL AND sync_state IN ('pending_push','push_failed') ORDER BY time_on DESC LIMIT 200");
             $s->execute([$source]);
             json_response(['data' => ['items' => $s->fetchAll(PDO::FETCH_ASSOC)]]);
         }
-        json_response(['data' => ['configured' => true, 'stations' => qso_log_stations($bridge)] + qso_log_status($pdo, $bridge) + qso_log_receipt_counts($pdo, $bridge)]);
+        json_response(['data' => ['configured' => true, 'stations' => qso_log_stations($bridge), 'bands' => array_column(ADIF_BANDS, 0)] + qso_log_status($pdo, $bridge) + qso_log_receipt_counts($pdo, $bridge) + qso_edit_counts($pdo, $bridge)]);
     }
     if ($method !== 'POST') json_response(['error' => '不支持的请求方法。'], 405);
     $multipart = stripos($_SERVER['CONTENT_TYPE'] ?? '', 'multipart/form-data') === 0;
     $input = $multipart ? (json_decode((string) ($_POST['data'] ?? ''), true) ?: []) : read_json();
     $action = $input['action'] ?? '';
+    if (in_array($action, ['create', 'update', 'delete'], true)) {
+        $remote = static fn() => oqrs_db($bridge);
+        $ref = is_string($input['ref'] ?? null) ? $input['ref'] : '';
+        $qso = is_array($input['qso'] ?? null) ? $input['qso'] : [];
+        @set_time_limit(120);
+        $result = $action === 'create' ? qso_edit_create($pdo, $remote, $bridge, $qso)
+            : ($action === 'update' ? qso_edit_update($pdo, $remote, $bridge, $ref, $qso) : qso_edit_delete($pdo, $remote, $bridge, $ref));
+        json_response(['data' => ['result' => $result] + qso_log_status($pdo, $bridge) + qso_log_receipt_counts($pdo, $bridge) + qso_edit_counts($pdo, $bridge)]);
+    }
     if ($action === 'receipts_csv') {
         require_once __DIR__ . '/../../backend/lib/receipt-bulk.php';
         $file = $_FILES['csv'] ?? null;
@@ -70,7 +94,7 @@ try {
     }
     $stats['plans_retried'] = qso_log_retry_reply_plans($pdo, $bridge);
     require_once __DIR__ . '/../../backend/lib/wavelog-database.php'; wavelog_database_invalidate($bridge);
-    json_response(['data' => ['configured' => true, 'result' => $stats] + qso_log_status($pdo, $bridge) + qso_log_receipt_counts($pdo, $bridge)]);
+    json_response(['data' => ['configured' => true, 'result' => $stats] + qso_log_status($pdo, $bridge) + qso_log_receipt_counts($pdo, $bridge) + qso_edit_counts($pdo, $bridge)]);
 } catch (InvalidArgumentException $error) { json_response(['error' => $error->getMessage()], 422); }
 catch (PDOException $error) {
     require_once __DIR__ . '/../../backend/lib/wavelog-receipt.php';

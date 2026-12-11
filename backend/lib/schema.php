@@ -14,7 +14,7 @@ function qsl_schema_manifest(): array
         'email-verification.sql'=>['admin_email_verifications'=>'install_version,verified_email_hash,verified_at,challenge_email_hash,challenge_auth_version,challenge_hash,expires_at,failures,sent_at,window_start,sends'],
         'password-recovery.sql'=>['qsl_password_resets'=>'owner,install_version,auth_version,email_hash,token_hash,expires_at,failures,requested_at,window_start,requests','qsl_recovery_mail'=>'owner,kind,install_version,auth_version,email_hash,token_hash,envelope,expires_at,next_attempt,attempts','qsl_recovery_limits'=>'client_hash,window_start,attempts'],
         'request-options.sql' => ['qsl_request_options'=>'id,eqsl_enabled,eqsl_notice,eyeball_requires_card','qsl_eqsl_proofs'=>'id,request_key,callsign,station_id,qso_utc,frequency,email,message,image_data,remote_id,created_at','qsl_eqsl_targets'=>'proof_id,qso_id,source,band,mode,approved_at,image_synced'],
-        'platform.sql' => ['qsl_platform_users'=>'id,username,password_hash,email,callsign,status,can_invite,ban_until,permissions,database_name,install_version,created_at,approved_at,email_verified_at,storage_quota_mb','qsl_platform_invites'=>'token_hash,issuer,expires_at,used_by,revoked,created_at,code_cipher,banned,deleted','qsl_platform_settings'=>'id,registration_open,invites_enabled,invite_days,default_quota_mb'],
+        'platform.sql' => ['qsl_platform_users'=>'id,username,password_hash,email,callsign,status,can_invite,ban_until,permissions,database_name,install_version,created_at,approved_at,email_verified_at,storage_quota_mb','qsl_platform_invites'=>'token_hash,issuer,expires_at,used_by,revoked,created_at,code_cipher,banned,deleted','qsl_platform_settings'=>'id,registration_open,invites_enabled,invite_days,default_quota_mb,public_log_allowed'],
         'registration-codes.sql'=>['qsl_registration_codes'=>'email_hash,code_hash,expires_at,failures,sent_at,window_start,sends'],
         'auth.sql' => ['admin_sessions' => 'token_hash,auth_version,expires_at', 'admin_login_attempts' => 'client_hash,failures,blocked_until', 'qsl_admin_accounts' => 'install_version,password_hash,email,auth_version,updated_at', 'admin_session_details' => 'token_hash,created_at,last_seen_at,user_agent'],
         'settings.sql' => ['qsl_owner_settings' => 'id,return_address,updated_at'],
@@ -35,6 +35,9 @@ function qsl_schema_manifest(): array
         'tracking.sql'=>['qsl_card_tracking'=>'card_id,carrier,tracking_no,custom_url,status,status_source,status_at,last_event,provider_registered,last_checked_at,check_error,updated_at,manual_checked_at','qsl_tracking_events'=>'id,card_id,occurred_at,description,location,source,event_hash,created_at','qsl_tracking_settings'=>'id,provider,interval_hours,secret,updated_at,public_tracking,auto_query'],
         'eqsl-replies.sql'=>['qsl_eqsl_replies'=>'proof_id,qsl_route,address,language,plan_id'],
         'qso-log-queue.sql'=>['qsl_log_receipt_queue'=>'id,source,qso_id,station_id,call_sign,qso_time,kind,received,received_date,base_status,base_date,state,reason,created_at,updated_at,resolved_at'],
+        'public-log.sql'=>['qsl_public_log_settings'=>'id,enabled,show_time,search_enabled,map_enabled,recent_count,updated_at'],
+        'map-overrides.sql'=>['qsl_map_overrides'=>'map_key,map_type,tile_url,attribution,show_labels,updated_at'],
+        'qso-log-edits.sql'=>['qsl_log_edit_queue'=>'id,source,kind,remote_id,local_id,station_id,call_sign,qso_time,base,changes,state,attempts,reason,created_at,updated_at,resolved_at'],
     ];
 }
 
@@ -66,6 +69,8 @@ function qsl_platform_columns(): array {
         'email_verified_at'=>['qsl_platform_users','DATETIME NULL'],
         'storage_quota_mb'=>['qsl_platform_users','INT NULL'],
         'default_quota_mb'=>['qsl_platform_settings','INT NOT NULL DEFAULT 200'],
+        // Public Log: the system administrator's switch for every account's public log (0 = none may open one)
+        'public_log_allowed'=>['qsl_platform_settings','TINYINT NOT NULL DEFAULT 0'],
         // Eyeball cards: 1 = mailed only after the visitor's card arrives (default), 0 = may be mailed first
         'eyeball_requires_card'=>['qsl_request_options','TINYINT NOT NULL DEFAULT 1'],
         // when the applicant was told their request has been received (request-mails.php); NULL = not yet

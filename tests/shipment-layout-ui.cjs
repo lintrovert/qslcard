@@ -25,7 +25,7 @@ const cards = Array.from({length: 63}, (_, i) => ({
         return route.fulfill({json: {data: {site_name: 'QSL Station', return_address: ''}}});
       });
       await page.goto('http://127.0.0.1:8090/shipments');
-      await page.waitForFunction(() => document.getElementById('countAll').textContent === '63');
+      await page.waitForFunction(() => document.getElementById('countAll')?.textContent === '63');
       assert.equal(await page.locator('#shipmentFilters').isVisible(), false);
       assert.equal(await page.locator('#shipmentRows tr').count(), 25);
       await page.locator('#selectFiltered').click();
@@ -103,7 +103,7 @@ const cards = Array.from({length: 63}, (_, i) => ({
       await page.locator('#clearSelected').click();
       assert.equal(await page.locator('#shipmentBatchLimit').isVisible(), false);
       data = cards;await page.locator('#shipmentRefresh').click();
-      await page.waitForFunction(() => document.getElementById('countAll').textContent === '63');
+      await page.waitForFunction(() => document.getElementById('countAll')?.textContent === '63');
       await page.locator('#shipmentSearch').fill('BA1');await page.locator('#selectFiltered').click();
       delay = true;
       await page.locator('#shipmentRefresh').click();

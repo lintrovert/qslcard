@@ -122,9 +122,11 @@ function qso_log_status(PDO $local, array $bridge): array {
     return ['counts' => $counts, 'total' => array_sum($counts), 'last_run' => $run, 'stale' => !$run || !$run['finished_at'] || strtotime($run['finished_at']) < time() - 600];
 }
 
-/** Same filters and response shape as wavelog_database_query, served from the local mirror. */
-function qso_log_query(PDO $local, array $bridge, string $resource, array $query, string $keyword): array {
-    if (!in_array($resource, ['qso', 'confirmation'], true)) throw new InvalidArgumentException('不支持的日志类型。');
+/**
+ * WHERE parts and parameters for the log views: authorised stations (or the requested ones), UTC time range
+ * (qso_since / qso_until: YYYY-MM-DD or YYYY-MM-DD HH:mm, until inclusive), band, mode and a call-sign keyword.
+ */
+function qso_log_filter(array $bridge, array $query, string $keyword = ''): array {
     $ids = qso_log_stations($bridge);
     if (isset($query['station_id'])) {
         $requested = array_map('intval', preg_split('/[\s,]+/', trim((string) $query['station_id']), -1, PREG_SPLIT_NO_EMPTY));
@@ -145,15 +147,23 @@ function qso_log_query(PDO $local, array $bridge, string $resource, array $query
     if (isset($query['mode'])) { $where[] = '(mode=? OR submode=?)'; $params[] = $query['mode']; $params[] = $query['mode']; }
     $keyword = $keyword !== '' ? $keyword : trim((string) ($query['callsign'] ?? ''));
     if ($keyword !== '') { $where[] = "call_sign LIKE ? ESCAPE '!'"; $params[] = '%' . strtr(strtoupper($keyword), ['!' => '!!', '%' => '!%', '_' => '!_']) . '%'; }
+    return [$where, $params];
+}
+
+/** Same filters and response shape as wavelog_database_query, served from the local mirror. */
+function qso_log_query(PDO $local, array $bridge, string $resource, array $query, string $keyword): array {
+    if (!in_array($resource, ['qso', 'confirmation'], true)) throw new InvalidArgumentException('不支持的日志类型。');
+    [$where, $params] = qso_log_filter($bridge, $query, $keyword);
     if ($resource === 'confirmation') $where[] = "qsl_rcvd IN ('Y','V')";
     $page = max(1, min(100000, (int) ($query['page'] ?? 1))); $perPage = max(1, min(100, (int) ($query['per_page'] ?? 25))); $offset = ($page - 1) * $perPage;
     $from = ' FROM qsl_log_qsos WHERE ' . implode(' AND ', $where);
     $s = $local->prepare('SELECT COUNT(*)' . $from); $s->execute($params); $total = (int) $s->fetchColumn();
-    $s = $local->prepare('SELECT remote_id AS id,station_id,time_on AS qso_date,call_sign AS `call`,freq_hz AS frequency_hz,freq_rx_hz AS frequency_rx_hz,band,mode,submode,rst_sent,rst_rcvd,gridsquare,qsl_rcvd_date AS confirmation_date'
+    $s = $local->prepare('SELECT remote_id AS id,station_id,time_on AS qso_date,call_sign AS `call`,freq_hz AS frequency_hz,freq_rx_hz AS frequency_rx_hz,band,mode,submode,rst_sent,rst_rcvd,gridsquare,qsl_rcvd_date AS confirmation_date,id AS local_id,sync_state,sync_error'
         . $from . ' ORDER BY time_on DESC,id DESC LIMIT ' . $perPage . ' OFFSET ' . $offset);
     $s->execute($params); $rows = $s->fetchAll(PDO::FETCH_ASSOC);
     foreach ($rows as &$row) {
-        $row['id'] = $row['id'] === null ? null : (int) $row['id']; $row['station_id'] = (int) $row['station_id'];
+        $row['id'] = $row['id'] === null ? null : (int) $row['id']; $row['station_id'] = (int) $row['station_id']; $row['local_id'] = (int) $row['local_id'];
+        if ($row['id'] !== null) unset($row['sync_error']);
         if ($resource === 'confirmation') { $row['qso_id'] = $row['id']; $row['type'] = 'qsl'; } else unset($row['confirmation_date']);
     }
     unset($row);

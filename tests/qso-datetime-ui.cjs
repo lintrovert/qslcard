@@ -47,7 +47,7 @@ const put=async(page,id,digits)=>{await clear(page,id);if(digits)await page.loca
    assert.equal(submits.length,2);assert.equal(submits[1].date,'2026-11-15');assert.equal(submits[1].time,'22:46');
    assert.equal(await value(page,'oqrsDateTime'),'');assert.equal(await page.locator('#oqrsDateTimeYear').inputValue(),'','Reset after submitting');
    // QSO log filters: minutes, a day alone, invalid blocked, cleared
-   await page.goto('http://127.0.0.1:8090/wavelog');await page.waitForFunction(()=>document.getElementById('wlRefresh')?.disabled===false);
+   await page.goto('http://127.0.0.1:8090/logbook');await page.waitForFunction(()=>document.getElementById('wlRefresh')?.disabled===false);
    await page.locator('#wlSinceYear').pressSequentially('202611152246');await put(page,'wlUntil','202611152247');await page.locator('#wlFilter [type=submit]').click();await page.waitForFunction(()=>!document.getElementById('wlRefresh').disabled);
    assert.equal(queries.at(-1).qso_since,'2026-11-15 22:46');assert.equal(queries.at(-1).qso_until,'2026-11-15 22:47');
    if(width<540)assert.ok(Math.abs((await page.locator('#wlSince').boundingBox()).width-(await page.locator('#wlUntil').boundingBox()).width)<1,'Mobile datetime fields must align');

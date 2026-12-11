@@ -67,19 +67,23 @@ function qso_log_import_adif(PDO $local, array $bridge, string $adif, int $stati
 }
 
 /** POST to Wavelog API v2. Returns [status, decoded body]. Never echoes the token. */
-function qso_log_api_post(string $path, array $body): array {
+function qso_log_api_post(string $path, array $body): array { return qso_log_api_request('POST', $path, $body); }
+
+/** One Wavelog API v2 request (POST / PATCH / DELETE). Returns [status, decoded body]; throws RuntimeException('WAVELOG_UNREACHABLE') when no answer. */
+function qso_log_api_request(string $method, string $path, ?array $body = null): array {
     $config = app_config()['wavelog'] ?? [];
     require_once __DIR__ . '/wavelog.php';
     $base = wavelog_urls()['base_url'];
-    if (parse_url($base, PHP_URL_SCHEME) !== 'https' || empty($config['token'])) throw new InvalidArgumentException('推送需要配置 Wavelog HTTPS 地址和具有 qso:write 权限的 API v2 密钥。');
+    if (parse_url($base, PHP_URL_SCHEME) !== 'https' || empty($config['token'])) throw new InvalidArgumentException($method === 'POST' ? '推送需要配置 Wavelog HTTPS 地址和具有 qso:write 权限的 API v2 密钥。' : '修改或删除 Wavelog 中的 QSO 需要配置 Wavelog HTTPS 地址和 API v2 密钥（修改需 qso:write，删除需 qso:delete 权限）。');
     $curl = curl_init($base . $path);
     if (!empty($config['managed']) && empty($config['trusted'])) {
         require_once __DIR__ . '/integration-settings.php'; $host = parse_url($base, PHP_URL_HOST); $ip = integration_public_ips($host)[0];
         curl_setopt($curl, CURLOPT_RESOLVE, [$host . ':' . (parse_url($base, PHP_URL_PORT) ?: 443) . ':' . (str_contains($ip, ':') ? '[' . $ip . ']' : $ip)]);
     }
-    curl_setopt_array($curl, [CURLOPT_RETURNTRANSFER => true, CURLOPT_POST => true, CURLOPT_POSTFIELDS => json_encode($body, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR),
+    curl_setopt_array($curl, [CURLOPT_RETURNTRANSFER => true, CURLOPT_CUSTOMREQUEST => $method,
         CURLOPT_CONNECTTIMEOUT => 8, CURLOPT_TIMEOUT => 60, CURLOPT_FOLLOWLOCATION => false, CURLOPT_SSL_VERIFYPEER => true, CURLOPT_SSL_VERIFYHOST => 2,
         CURLOPT_HTTPHEADER => ['Accept: application/json', 'Content-Type: application/json', 'Authorization: Bearer ' . $config['token']]]);
+    if ($body !== null) curl_setopt($curl, CURLOPT_POSTFIELDS, json_encode($body, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR));
     $raw = curl_exec($curl); $status = (int) curl_getinfo($curl, CURLINFO_HTTP_CODE); curl_close($curl);
     if ($raw === false) throw new RuntimeException('WAVELOG_UNREACHABLE');
     return [$status, json_decode((string) $raw, true)];
@@ -116,14 +120,16 @@ function qso_log_link(PDO $local, string $source, array $row, int $remoteId, str
 
 /**
  * Pushes pending local QSOs: link existing (±50 min) first, then create the rest in bulk and link by exact minute.
- * $post defaults to the real API; tests inject a fake. Returns counts.
+ * $post defaults to the real API; tests inject a fake. $only limits the push to these local row ids. Returns counts.
  */
-function qso_log_push(PDO $local, PDO $remote, array $bridge, ?callable $post = null, int $limit = 500): array {
+function qso_log_push(PDO $local, PDO $remote, array $bridge, ?callable $post = null, int $limit = 500, array $only = []): array {
     $post = $post ?? 'qso_log_api_post';
     $source = receipt_source($bridge); $table = qso_log_table($bridge); $stations = qso_log_stations($bridge);
     $stats = ['linked' => 0, 'created' => 0, 'failed' => 0];
-    $s = $local->prepare("SELECT * FROM qsl_log_qsos WHERE source=? AND origin='local' AND remote_id IS NULL AND sync_state IN ('pending_push','push_failed') ORDER BY id LIMIT " . max(1, $limit));
-    $s->execute([$source]); $pending = $s->fetchAll(PDO::FETCH_ASSOC);
+    $only = array_values(array_unique(array_map('intval', $only)));
+    $s = $local->prepare("SELECT * FROM qsl_log_qsos WHERE source=? AND origin='local' AND remote_id IS NULL AND sync_state IN ('pending_push','push_failed')"
+        . ($only ? ' AND id IN (' . implode(',', array_fill(0, count($only), '?')) . ')' : '') . ' ORDER BY id LIMIT ' . max(1, $limit));
+    $s->execute(array_merge([$source], $only)); $pending = $s->fetchAll(PDO::FETCH_ASSOC);
     $toCreate = [];
     foreach ($pending as $row) {
         if (!in_array((int) $row['station_id'], $stations, true)) { $local->prepare("UPDATE qsl_log_qsos SET sync_state='push_failed',sync_error=? WHERE id=?")->execute(['台站不在授权范围内', $row['id']]); $stats['failed']++; continue; }
@@ -168,12 +174,15 @@ function qso_log_sync(PDO $local, PDO $remote, array $bridge, ?callable $post = 
     try {
         // Receipt changes saved while Wavelog was offline are written back first (Wavelog wins on conflict).
         $receipts = qso_log_replay_receipts($local, $remote, $bridge);
-        if (!$push) return ['receipts' => $receipts] + qso_log_pull($local, $remote, $bridge);
+        // LogBook additions, edits and deletions saved while Wavelog was unreachable go next (same rule).
+        require_once __DIR__ . '/qso-log-edit.php';
+        $edits = qso_log_replay_edits($local, $remote, $bridge, null, $post);
+        if (!$push) return ['receipts' => $receipts, 'edits' => $edits] + qso_log_pull($local, $remote, $bridge);
         $pushed = ['linked' => 0, 'created' => 0, 'failed' => 0];
         $s = $local->prepare("SELECT COUNT(*) FROM qsl_log_qsos WHERE source=? AND origin='local' AND remote_id IS NULL AND sync_state IN ('pending_push','push_failed')");
         $s->execute([receipt_source($bridge)]);
         if ((int) $s->fetchColumn() > 0) $pushed = qso_log_push($local, $remote, $bridge, $post);
-        return ['push' => $pushed, 'receipts' => $receipts] + qso_log_pull($local, $remote, $bridge);
+        return ['push' => $pushed, 'receipts' => $receipts, 'edits' => $edits] + qso_log_pull($local, $remote, $bridge);
     } finally {
         try { $local->prepare('SELECT RELEASE_LOCK(?)')->execute([$lockName]); } catch (Throwable $ignored) {}
     }

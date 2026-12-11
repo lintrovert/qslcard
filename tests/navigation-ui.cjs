@@ -38,7 +38,7 @@ const {chromium}=require('./playwright.cjs');
    assert.equal(await page.locator('[role="menuitemradio"]').count(),0,'Escape closes the language menu');
    await page.locator('[name=wl_mode]').selectOption('own');
    await page.locator('[name=wl_site_url]').fill('https://draft.example.test');
-   assert.equal(await page.locator('#siteNavigation a:not([title])').count(),9);   // incl. DXCC 地图; 寄送记录 merged into 卡片寄送
+   assert.equal(await page.locator('#siteNavigation a:not([title])').count(),11);   // incl. the 地图 group's QSO / DXCC / card maps; 寄送记录 merged into 卡片寄送
    assert.equal(await page.locator('#siteNavigation a[title]').first().getAttribute('href'),'/');
    const shippingLabels=new Set();
    for(const language of ['zh','en','ja','fr','ru','zh']){
@@ -57,7 +57,7 @@ const {chromium}=require('./playwright.cjs');
    // records page is the Vue app: same entries, its own markup
    await page.goto('http://127.0.0.1:8090/index.html');await page.waitForURL('http://127.0.0.1:8090/shipments');   // old records address opens card shipping
    await page.waitForSelector('#siteNavigation a[aria-current="page"]',{state:'attached'});
-   assert.equal(await page.locator('#siteNavigation a:not([title])').count(),9);   // incl. DXCC 地图; 寄送记录 merged into 卡片寄送
+   assert.equal(await page.locator('#siteNavigation a:not([title])').count(),11);   // incl. the 地图 group's QSO / DXCC / card maps; 寄送记录 merged into 卡片寄送
    assert.equal(await page.locator('#siteNavigation a[aria-current="page"]').getAttribute('href'),'/shipments');
    await page.waitForFunction(()=>document.querySelector('#siteNavigation a[href^="/request"]').getAttribute('href').includes('tenant='));
    assert.equal(await page.locator('#siteNavigation a[href^="/request"]').getAttribute('href'),'/request?tenant='+'a'.repeat(32));
@@ -71,7 +71,7 @@ const {chromium}=require('./playwright.cjs');
    await page.locator('#siteNavigation a[href="/shipments"]').click();await page.waitForURL('http://127.0.0.1:8090/shipments');
    await page.waitForSelector('#shipmentRows',{state:'attached'});
    assert.equal(await page.locator('#siteNavigation a[aria-current="page"]').getAttribute('href'),'/shipments');
-   assert.equal(await page.locator('#siteNavigation a:not([title])').count(),9);   // incl. DXCC 地图; 寄送记录 merged into 卡片寄送
+   assert.equal(await page.locator('#siteNavigation a:not([title])').count(),11);   // incl. the 地图 group's QSO / DXCC / card maps; 寄送记录 merged into 卡片寄送
    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
    // and so is received cards
    if(width<1101)await page.locator('#navigationToggle').click();
@@ -81,9 +81,22 @@ const {chromium}=require('./playwright.cjs');
    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
    // and so is the Wavelog log
    if(width<1101)await page.locator('#navigationToggle').click();
-   await page.locator('#siteNavigation a[href="/wavelog"]').click();await page.waitForURL('http://127.0.0.1:8090/wavelog');
+   await page.locator('#siteNavigation a[href="/logbook"]').click();await page.waitForURL('http://127.0.0.1:8090/logbook');
    await page.waitForSelector('#wlRows',{state:'attached'});
-   assert.equal(await page.locator('#siteNavigation a[aria-current="page"]').getAttribute('href'),'/wavelog');
+   assert.equal(await page.locator('#siteNavigation a[aria-current="page"]').getAttribute('href'),'/logbook');
+   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+   // the 地图 group: opens and closes, remembered on this device; its pages are Vue routes too
+   if(width<1101)await page.locator('#navigationToggle').click();
+   const group=page.locator('#navGroup-maps');
+   assert.equal(await group.getAttribute('aria-expanded'),'true');assert.equal(await group.getAttribute('aria-controls'),'navGroupItems-maps');
+   await group.click();assert.equal(await group.getAttribute('aria-expanded'),'false');assert.ok(await page.locator('#navGroupItems-maps').isHidden());
+   assert.deepEqual(await page.evaluate(()=>JSON.parse(localStorage.getItem('qsl_nav_closed'))),['maps']);
+   await group.click();assert.equal(await group.getAttribute('aria-expanded'),'true');
+   assert.deepEqual(await page.locator('#navGroupItems-maps a').evaluateAll(links=>links.map(a=>a.getAttribute('href'))),['/qso-map','/dxcc','/card-map']);
+   await page.locator('#siteNavigation a[href="/qso-map"]').click();await page.waitForURL('http://127.0.0.1:8090/qso-map');
+   await page.waitForSelector('#qsoMapStatus',{state:'attached'});
+   assert.equal(await page.locator('#siteNavigation a[aria-current="page"]').getAttribute('href'),'/qso-map');
+   assert.equal(await group.getAttribute('data-current'),'','The group shows it holds the current page');
    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
    // and so are the eQSL proofs
    if(width<1101)await page.locator('#navigationToggle').click();
@@ -108,12 +121,12 @@ const {chromium}=require('./playwright.cjs');
    assert.equal(await page.locator('#siteNavigation a[aria-current="page"]').getAttribute('href'),'/platform');
     // the QSO receipt page (Vue) belongs to the QSO log entry in the sidebar
     await page.goto('http://127.0.0.1:8090/qso-receipt?qso_id=1');await page.waitForSelector('#receiptForm',{state:'attached'});
-    assert.equal(await page.locator('#siteNavigation a[aria-current="page"]').getAttribute('href'),'/wavelog');
+    assert.equal(await page.locator('#siteNavigation a[aria-current="page"]').getAttribute('href'),'/logbook');
      await page.waitForFunction(()=>document.querySelector('#siteNavigation a[href^="/request"]')?.getAttribute('href').includes('tenant='));
     assert.equal(await page.locator('#siteNavigation a[href^="/request"]').getAttribute('href'),'/request?tenant='+'a'.repeat(32));
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
     // optional features stay out of the menu when off, and also when the site settings cannot be read
-    const gated='#siteNavigation a[href="/wavelog"], #siteNavigation a[href="/eqsl"], #siteNavigation a[href^="/request"]';
+    const gated='#siteNavigation a[href="/logbook"], #siteNavigation a[href="/eqsl"], #siteNavigation a[href^="/request"]';
     features=false;await page.goto('http://127.0.0.1:8090/integration');await page.waitForFunction(()=>window.QSL_FEATURES?.wavelog_available===false);
     assert.equal(await page.locator(gated).count(),0);
     failSite=true;await page.reload();await page.waitForFunction(()=>document.getElementById('integrationFields')?.disabled===false);
