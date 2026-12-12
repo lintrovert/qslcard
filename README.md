@@ -1,6 +1,6 @@
 # QSL 卡片管理系统
 
-为业余无线电台管理 QSL 卡片的收发。QSL 卡用于确认一次无线电通联。系统记录每张寄出的卡片：打印带二维码的标签，对方扫码即可确认收到；同时登记收到的卡片和图片，接收访客的换卡申请，并可与第三方日志系统对接。接入日志系统后，还可以在本站管理通联日志（LogBook），查看 QSO / DXCC 地图，并向访客开放公开日志。一套安装可以供多个台站账号使用，每个账号的数据相互隔离。
+为业余无线电台管理 QSL 卡片的收发。QSL 卡用于确认一次无线电通联。系统记录每张寄出的卡片：打印带二维码的标签，对方扫码即可确认收到；同时登记收到的卡片和图片，接收访客的换卡申请，并可与第三方日志系统对接。接入日志系统后，还可以在本站管理通联日志（LogBook），查看 QSO / DXCC 地图，向访客开放公开日志，并把电台状态、来卡申请框等控件嵌入 QRZ.com 个人简介或其他网站。一套安装可以供多个台站账号使用，每个账号的数据相互隔离。
 
 - 后端为 PHP 8.2+ 原生实现的 JSON API，数据和图片存入 MySQL / MariaDB；不需要 Composer，也不需要系统级的定时任务或守护进程。
 - 前端为 Vue 3 + Tailwind CSS，源码在 `web/`，构建结果已包含在 `public/` 中，运行时不需要 Node.js。
@@ -16,7 +16,7 @@
 php -d extension=gd -d upload_max_filesize=8M -d post_max_size=10M -S 127.0.0.1:8090 -t . dev-router.php
 ```
 
-浏览器打开 [本机入口](http://127.0.0.1:8090/)。尚未安装时会自动进入安装页，填写站点名称、数据库连接、管理员账号和密码即可。密码至少 8 个字符、最多 72 字节，至少包含大写字母、小写字母、数字、符号中的两类。邮件和 Wavelog 都可以以后再配置。安装完成后在 `/login` 登录，在「设置」中填写默认回邮地址和台站网格。
+浏览器打开 [本机入口](http://127.0.0.1:8090/)。尚未安装时会自动进入安装页，填写站点名称、数据库连接、管理员账号和密码即可。密码至少 8 个字符、最多 72 字节，至少包含大写字母、小写字母、数字、符号中的两类。邮件和 Wavelog 都可以以后再配置。安装完成后在 `/login` 登录，在「设置 → 寄送」填写默认回邮地址，在「设置 → 账号与安全」填写台站网格。
 
 `dev-router.php` 与生产环境的 Nginx 规则一致，只开放 `public/`；PHP 内置服务器仅用于本机体验和开发。
 
@@ -39,7 +39,7 @@ php -d extension=gd -d upload_max_filesize=8M -d post_max_size=10M -S 127.0.0.1:
   - **统计**：总数、不同呼号、已确认 QSO，按波段、模式、年份、最近 24 个月、UTC 小时、大洲分布，通联最多的 DXCC 实体，以及纸质 QSL、eQSL、LoTW 的确认情况。
   - **导入与导出**：ADIF 导入和导出；当前筛选结果导出为 CSV、Excel（.xlsx），或生成最近若干条 QSO 的 PNG 图片。
 - **地图**（侧栏的「地图」分组）：
-  - QSO 地图（`/qso-map`）按网格汇总通联，可按呼号、波段、模式和台站筛选，显示到本台的连线，可切换为 3D 地球。
+  - QSO 地图（`/qso-map`）按网格汇总通联，可按呼号、波段、模式和台站筛选，用圆点、到本台的连线或热力图显示，可切换为 3D 地球。
   - DXCC 地图（`/dxcc`）显示通联过和已确认的 DXCC 实体。
   - 卡片地图（`/card-map`）显示收到的卡片。
   - 三张地图默认使用同一底图，也可以在「设置 → 地图」为每张地图单独选择。
@@ -55,6 +55,19 @@ php -d extension=gd -d upload_max_filesize=8M -d post_max_size=10M -S 127.0.0.1:
 | 访客 | 提交来卡申请，扫码签收，浏览公开收卡图库和公开日志；不需要账号 |
 
 主要页面：`/shipments` 卡片寄送，`/received` 收到的 QSL，`/logbook` LogBook，`/qso-map` QSO 地图，`/dxcc` DXCC 地图，`/card-map` 卡片地图，`/eqsl` eQSL 凭证，`/notifications` 邮件模板，`/account` 设置（含账号平台，旧地址 `/platform` 自动跳转）；访客页面为 `/request`、`/confirm`、`/gallery`、`/log`、`/login`、`/register`、`/password-reset`。旧的 `/<页面>.html` 地址和原来的日志地址 `/wavelog` 会跳转到新地址，已打印的二维码不受影响。
+
+「设置」分为八个栏目：
+
+| 栏目 | 内容 |
+| --- | --- |
+| 账号与安全 | 台站网格、管理员邮箱、修改密码、登录安全和账号安全记录 |
+| 站点 | 来卡申请与 eQSL 卡、Wavelog 对接、公开日志、页脚信息 |
+| 控件 | 电台状态、QSL 卡片申请、QSO 日志三个可嵌入控件的开关、外观、大小、链接和嵌入代码 |
+| 寄送 | 默认回邮地址、物流自动查询 |
+| 地图 | 默认底图和每张地图的底图 |
+| 邮件 | 签收提醒、发信服务器（仅系统管理员）、邮件模板与测试 |
+| 数据 | 整站备份（仅系统管理员）、业务操作记录 |
+| 账号平台 | 注册与邀请码、成员审核与授权、图片存储配额、平台操作记录；成员只能管理自己的邀请码 |
 
 更完整的功能说明见[功能清单与实现方式](docs/features-and-implementation.md)。
 
@@ -98,7 +111,7 @@ php -d memory_limit=256M backend/cli/backup.php verify --file=/srv/qsl-backups/s
 | 内容 | 位置 |
 | --- | --- |
 | 站点名称、数据库、管理员、时区、CORS | `backend/config.php`（参考 `backend/config.example.php`） |
-| 发信服务器（SMTP） | 安装器，或登录后在「邮件模板」修改（仅系统管理员） |
+| 发信服务器（SMTP） | 安装器，或登录后在「设置 → 邮件」修改（仅系统管理员） |
 | 前端接口地址、公开签收页地址 | `public/config.js`（参考 `public/config.example.js`） |
 | Wavelog 连接 | 登录后在「设置 → 站点」或 Wavelog 配置页填写，加密保存在数据库 |
 | 回邮地址、台站网格、地图底图（默认和每张地图）、公开日志、控件、页脚、物流查询 | 登录后在「设置」中修改，保存在数据库 |
@@ -137,7 +150,7 @@ node tests/i18n-coverage.cjs
 node tests/shipments-ui.cjs
 ```
 
-- **后端测试**（`tests/*-smoke.php`）：每个测试创建并删除自己的临时数据库，需要本机 MySQL/MariaDB（监听 127.0.0.1:3306）和建库权限，数据库账号由 `QSL_TEST_DB_USER`、`QSL_TEST_DB_PASSWORD` 指定。它们覆盖自动建表与迁移、安装与登录、多账号隔离、申请与回卡、邮件、物流、LogBook 的修改与离线写回、公开日志、备份恢复等流程；邮件和第三方接口都使用模拟实现。`php tests/run-backend.php` 依次运行全部后端测试并汇总结果，Windows、Linux 和 macOS 通用；在后面写上测试名可只运行其中几项，例如 `php tests/run-backend.php schema-smoke mail-smoke`。`tests/local-env.ps1` 是一个 Windows 本机测试环境示例，可按自己的环境修改。
+- **后端测试**（`tests/*-smoke.php`）：每个测试创建并删除自己的临时数据库，需要本机 MySQL/MariaDB（监听 127.0.0.1:3306）和建库权限，数据库账号由 `QSL_TEST_DB_USER`、`QSL_TEST_DB_PASSWORD` 指定。它们覆盖自动建表与迁移、安装与登录、多账号隔离、申请与回卡、邮件、物流、LogBook 的修改与离线写回、公开日志、控件、备份恢复等流程；邮件和第三方接口都使用模拟实现。`php tests/run-backend.php` 依次运行全部后端测试并汇总结果，Windows、Linux 和 macOS 通用；在后面写上测试名可只运行其中几项，例如 `php tests/run-backend.php schema-smoke mail-smoke`。`tests/local-env.ps1` 是一个 Windows 本机测试环境示例，可按自己的环境修改。
 - **浏览器测试**（`tests/*-ui.cjs`）：使用 Playwright 和 Chrome，多数模拟接口，先在 8090 端口运行本机服务；`QSL_NODE_MODULES` 指向包含 Playwright 的 `node_modules`。不需要安装，也不需要复制配置文件：测试经 `tests/playwright.cjs` 打开页面，尚未安装的目录也能直接运行。
 - **翻译检查**：`tests/i18n-coverage.cjs` 检查页面文字和服务器提示在五种语言词典中是否齐全。
 
