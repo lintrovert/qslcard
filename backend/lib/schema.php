@@ -38,6 +38,7 @@ function qsl_schema_manifest(): array
         'public-log.sql'=>['qsl_public_log_settings'=>'id,enabled,show_time,search_enabled,map_enabled,recent_count,updated_at'],
         'map-overrides.sql'=>['qsl_map_overrides'=>'map_key,map_type,tile_url,attribution,show_labels,updated_at'],
         'qso-log-edits.sql'=>['qsl_log_edit_queue'=>'id,source,kind,remote_id,local_id,station_id,call_sign,qso_time,base,changes,state,attempts,reason,created_at,updated_at,resolved_at'],
+        'widgets.sql'=>['qsl_widget_settings'=>'widget,enabled,options,updated_at'],
     ];
 }
 

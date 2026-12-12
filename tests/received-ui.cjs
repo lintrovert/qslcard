@@ -171,7 +171,7 @@ const mapSettings = {map_type: 'tianditu_c', tile_url: tianditu, origin_grid: or
       // map settings (Settings → Maps)
       await page.goto(`${base}/account#tab-maps`);
       await page.locator('#mapSettings summary').click();
-      await page.waitForFunction(() => !document.getElementById('mapSettingsFields').disabled);
+      await page.waitForFunction(() => document.getElementById('mapSettingsFields')?.disabled === false);
       assert.equal(await page.locator('#mapType').inputValue(), 'tianditu_c');
       assert.ok((await page.locator('#mapTileUrl').inputValue()).startsWith('https://t0.tianditu.gov.cn/img_c/'));
       assert.deepEqual(errors, []);

@@ -1,17 +1,22 @@
 <?php
 declare(strict_types=1);
-// Request box for other sites (a QRZ.com biography) in an iframe: /widgets/qcr/BA1TEST (QSL card request; same form as Wavelog's
+// Request box for other sites (a QRZ.com biography or any other site) in an iframe: /widgets/qcr/BA1TEST (QSL card request; same form as Wavelog's
 // widget address, nothing to encode), or /widget?station=BA1TEST; [?theme=light]. The visitor's call sign may be
 // left empty: the request page (/request?station=BA1TEST) then asks for it. The visitor picks a QSO card (looked up in
 // the log) or an Eyeball card (a physical card exchanged without a QSO): ?type=qso|eyeball. Fits a 240 px frame.
 // Rendered here, with no script at all: QRZ shows biographies in a sandbox without scripts, and frames inside it
 // inherit that. The visitor's call sign opens this site's request page in a new tab (dark by default) with the
-// station and call sign. The only page other sites may frame (qrz.com): nginx `location = /widget` and the
-// headers below. Reads nothing but the station call sign; stores nothing.
+// station and call sign. Other sites may frame it (nginx `location = /widget` and the headers below), like the other
+// widgets; the owner can switch it off (设置 → 控件). Reads nothing but the station call sign and that switch; stores nothing.
 require __DIR__ . '/../../backend/lib/bootstrap.php';
+require __DIR__ . '/../../backend/lib/widgets.php';
 qsl_widget_frame_headers();
 header('Content-Type: text/html; charset=utf-8');
-header('Cache-Control: public, max-age=300');
+// switched off: a short notice instead of the form; when the switch cannot be read the box stays on, as before
+try { $open = widget_enabled(db(), 'qcr'); }
+catch (Throwable $error) { error_log('Request widget switch unreadable: ' . get_class($error)); $open = true; }
+header('Cache-Control: ' . ($open ? 'public, max-age=60' : 'no-store'));
+if (!$open) http_response_code(404);
 
 $valid = static fn($value) => is_string($value) && preg_match('/^[A-Z0-9][A-Z0-9\/]{1,31}$/D', $value);
 $asked = strtoupper(trim((string) ($_GET['station'] ?? '')));
@@ -62,6 +67,9 @@ $whoZh = $station !== '' ? '<strong>' . $e($station) . '</strong>' : '本台';
   <img class="logo" src="/assets/qsl-logo.svg" alt="">
   <main>
     <h1>QSL Card Request</h1>
+<?php if (!$open): ?>
+    <p id="widgetClosed">This widget is switched off. / 控件已关闭。</p>
+<?php else: ?>
     <p>Request a QSL card for your QSO with <span id="widgetStation"><?= $who ?></span>.<br>申请与 <span id="widgetStationZh"><?= $whoZh ?></span> 通联的 QSL 卡片。</p>
     <form id="widgetForm" action="/request" method="get" target="_blank">
 <?php if ($station !== ''): ?>
@@ -79,6 +87,7 @@ $whoZh = $station !== '' ? '<strong>' . $e($station) . '</strong>' : '本台';
         <button type="submit">Submit / 提交</button>
       </div>
     </form>
+<?php endif; ?>
   </main>
 </body>
 </html>

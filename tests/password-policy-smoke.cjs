@@ -12,7 +12,7 @@ const ts = fs.readFileSync(path.join(__dirname, '../web/src/lib/password.ts'), '
 const port = {TextEncoder}; vm.runInNewContext(ts + '\nthis.valid = passwordValid; this.message = passwordMessage;', port);
 assert.equal(port.message, context.window.QslPasswordPolicy.message, 'Same policy message');
 cases.forEach(([value, expected], index) => assert.equal(port.valid(value), expected, 'Vue case '+index));
-for (const file of ['components/settings/AccountTab.vue', 'public/PasswordResetPage.vue', 'public/RegisterPage.vue', 'pages/PlatformPage.vue']) {
+for (const file of ['components/settings/AccountTab.vue', 'public/PasswordResetPage.vue', 'public/RegisterPage.vue', 'components/settings/PlatformTab.vue']) {
   const source = fs.readFileSync(path.join(__dirname, '../web/src/'+file), 'utf8');
   assert.match(source, /from '@\/lib\/password'/, 'Uses the shared rule: '+file);
   assert(!/12[–-]72|minlength="12"/.test(source), 'Old password limit: '+file);

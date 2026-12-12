@@ -17,7 +17,7 @@ const item={name:'qsl-20261117-010203-abcdef.qslbackup',size:1454755,created_at:
     if(b.action==='delete'){state={...state,items:[]};return r.fulfill({json:{data:state}});}}
    if(u.includes('account.php'))return r.fulfill({json:{data:{username:'Root',station_grid:'OM89XP',credentials_editable:true}}});
    return r.fulfill({json:{data:{site_name:'T',account_login:true}}});});
-  await page.goto('http://127.0.0.1:8090/account#tab-data');await page.waitForFunction(()=>!document.getElementById('backupSection').hidden);
+  await page.goto('http://127.0.0.1:8090/account#tab-data');await page.waitForFunction(()=>document.getElementById('backupSection')?.hidden===false);
   await page.click('#backupDetails summary');await page.waitForFunction(()=>/尚未生成备份密钥/.test(document.getElementById('backupKeyState').textContent));
   assert.ok(await page.locator('#backupCreate').isDisabled());await page.click('#backupInitKey');
   await page.waitForFunction(()=>/密钥已就绪/.test(document.getElementById('backupKeyState').textContent)&&!document.getElementById('backupCreate').disabled);

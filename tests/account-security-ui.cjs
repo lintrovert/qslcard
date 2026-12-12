@@ -52,7 +52,7 @@ const {chromium} = require('./playwright.cjs');
       await page.waitForFunction(()=>document.querySelectorAll('.account-session-row').length===1);
       assert.match(await page.locator('#sessionList').textContent(),/本次登录/);assert.equal(await page.locator('#sessionList button').count(),0);
       assert.equal(await page.locator('#sessionsCurrentPassword').inputValue(),'');
-      listFailure=true;await page.locator('#sessionsRefresh').click();await page.waitForFunction(()=>document.getElementById('sessionListStatus').textContent==='会话读取失败');assert.equal(await page.locator('.account-session-row').count(),0);
+      listFailure=true;await page.locator('#sessionsRefresh').click();await page.waitForFunction(()=>document.getElementById('sessionListStatus')?.textContent==='会话读取失败');assert.equal(await page.locator('.account-session-row').count(),0);
       listFailure=false;await page.locator('#sessionsRefresh').click();await page.waitForFunction(()=>document.querySelectorAll('.account-session-row').length===1);
       const sessionsButton = page.locator('#accountSessionsForm button.primary-button');
       const priorSessionsCalls = calls;

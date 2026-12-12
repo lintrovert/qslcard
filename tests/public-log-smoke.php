@@ -6,7 +6,8 @@ declare(strict_types=1);
 // allowed, nothing private (names, QTH, comments, full grids), ?station= must be the account's own call sign; the
 // exact call-sign search (band × mode, confirmations, no caching, invalid input, rate limit), the map's squares
 // without call signs, the activity calendar; search / map closed when switched off; the QRZ box rendered without
-// scripts, framable by qrz.com only, with paging and search inside the frame, and closed with the log.
+// scripts, framable by any site, with paging and search inside the frame, and closed with the log (its own switch,
+// unsaved, follows the Public Log page's; tests/widgets-smoke.php covers it saved).
 $checks = 0;
 function check(bool $ok, string $message): void { global $checks; $checks++; if (!$ok) throw new RuntimeException($message); }
 $suffix = bin2hex(random_bytes(5)); $localName = 'qsl_publog_local_' . $suffix; $remoteName = 'qsl_publog_remote_' . $suffix;
@@ -129,7 +130,7 @@ try {
 
     // ---- the QRZ box
     [$status, , $html, $headers] = http('widget-log.php?station=BA1TEST&qso_count=5&theme=light');
-    check($status === 200 && !preg_match('/<script/i', $html) && !isset($headers['x-frame-options']) && str_contains($headers['content-security-policy'] ?? '', 'frame-ancestors https://www.qrz.com'), 'Box: no script, framable by QRZ');
+    check($status === 200 && !preg_match('/<script/i', $html) && !isset($headers['x-frame-options']) && str_contains($headers['content-security-policy'] ?? '', 'frame-ancestors *;'), 'Box: no script, framable by any site');
     check(str_contains($html, 'BA1TEST Logbook') && substr_count($html, '<td class="call">') === 5 && str_contains($html, 'data-theme="light"') && str_contains($html, 'href="?theme=light&amp;qso_count=5&amp;page=2"'), 'Box rows and paging link keep theme and size');
     check(!str_contains($html, 'id="logSearch"') && !str_contains($html, 'Secretname') && !str_contains($html, 'Hiddentown') && preg_match('/<td>\d{2}:\d{2}<\/td>/', $html) === 1, 'Box follows the owner: no search, time shown, nothing private');
     check(http('public-log-settings.php', $on, true, 'PUT')[0] === 200, 'Search back on');

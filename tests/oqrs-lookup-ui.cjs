@@ -80,17 +80,15 @@ const qsos=[{id:12,station_id:1,station_callsign:'BA1TEST',band:'15m',mode:'SSB'
   await page.screenshot({path:path.join(os.tmpdir(),`qsl-oqrs-lookup-${lang}-${width}.png`),fullPage:true});
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'No horizontal scroll');assert.deepEqual(errors,[]);await page.close();
  }
- // Settings -> Site: the QRZ snippet
+ // Settings -> Site: the request box code now lives under 控件 (tests/widgets-ui.cjs); the site tab links there
  {const page=await browser.newPage({locale:'zh-CN',viewport:{width:1280,height:900}});await page.addInitScript(()=>sessionStorage.setItem('qsl_admin_token','fixture'));
   await page.route('**/api/**',r=>{const e=new URL(r.request().url()).pathname.split('/').pop();
    if(e==='request-options.php')return r.fulfill({json:{data:{eqsl_enabled:false,eqsl_notice:'x',eqsl_notices:{zh:'x',en:'y',ja:'z',fr:'w',ru:'v'},eqsl_notices_written:{zh:'x',en:'',ja:'',fr:'',ru:''}}}});
    return r.fulfill({json:{data:e==='site.php'?{site_name:'T',requests_available:true,wavelog_available:true}:e==='oqrs.php'?{stations:[{station_id:1,station_callsign:'BA1TEST'}]}:{}}})});
-  await page.goto('http://127.0.0.1:8090/account#tab-site');await page.waitForSelector('#qrzSnippet');
-  const code=await page.inputValue('#qrzSnippet');
-  // the iframe at the Wavelog-style address with this site's station call sign, 240 px tall
-  await page.waitForFunction(()=>document.querySelector('#qrzSnippet')?.value.includes('/widgets/qcr/'));
-  assert.equal(await page.inputValue('#qrzSnippet'),'<iframe class="oqrs-iframe" name="iframe" scrolling="no" src="http://127.0.0.1:8090/widgets/qcr/BA1TEST" width="100%" height="240" frameborder="0"></iframe>');
-  assert.equal(await page.getAttribute('#qrzSnippetPreview','href'),'http://127.0.0.1:8090/widgets/qcr/BA1TEST','Preview link opens the widget');
+  await page.goto('http://127.0.0.1:8090/account#tab-site');await page.waitForSelector('#qrzWidgetLink');
+  assert.equal(await page.locator('#qrzSnippet').count(),0,'No code on the site tab any more');
+  assert.ok((await page.getAttribute('#qrzWidgetLink','href')).endsWith('#tab-widgets'),'Links to Settings → 控件');
+  await page.waitForFunction(()=>document.getElementById('eqslNoticeText')?.value==='x');
   // five-language notice fields, blanks show the built-in text as a hint
   assert.equal(await page.inputValue('#eqslNoticeText'),'x');assert.equal(await page.getAttribute('#eqslNotice_en','placeholder'),'y');await page.close();}
  // the widget's ?theme=dark: dark for that tab, the saved light preference untouched

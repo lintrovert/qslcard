@@ -2,7 +2,7 @@
 // `feature` hides an entry while the site reports that feature as unavailable; a section whose entries are all hidden
 // is left out with its title. `children` makes a collapsible group (its own href is only a key); the group is shown while
 // one of its entries is.
-import { FileText, Globe2, Image, Inbox, Mail, Map, MapPin, MapPinned, Radio, Send, Settings, Users, type LucideIcon } from 'lucide-vue-next'
+import { FileText, Globe2, Image, Inbox, Mail, Map, MapPin, MapPinned, Radio, Send, Settings, type LucideIcon } from 'lucide-vue-next'
 
 export interface NavEntry { href: string; label: string; icon: LucideIcon; feature?: 'wavelog' | 'requests'; spa?: boolean; also?: string[]; children?: NavEntry[] }
 export type NavSectionKey = 'cards' | 'log' | 'requests' | 'system'
@@ -26,9 +26,8 @@ const sections: NavSection[] = [
     { href: '/eqsl', label: 'eQSL卡申请凭证', icon: Inbox, feature: 'requests', spa: true },
   ] },
   { key: 'system', title: '系统管理', entries: [
-    { href: '/account', label: '设置', icon: Settings, spa: true, also: ['/integration'] },
+    { href: '/account', label: '设置', icon: Settings, spa: true, also: ['/integration', '/platform'] },
     { href: '/notifications', label: '邮件模板', icon: Mail, spa: true },
-    { href: '/platform', label: '账号平台', icon: Users, spa: true },
   ] },
 ]
 export const navSections = sections

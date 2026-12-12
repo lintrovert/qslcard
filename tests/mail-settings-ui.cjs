@@ -30,25 +30,25 @@ async function open(browser,{width,theme,role}){
 (async()=>{const browser=await chromium.launch({headless:true,channel:'chrome'});try{
   {const {page,errors,calls}=await open(browser,{width:1280,theme:'light',role:'member'});
    await page.waitForTimeout(800);assert.ok(await page.locator('#mailServerSection').isHidden(),'Hidden for member accounts');assert.equal(calls.filter(c=>!c.alert).length,1);
-   await page.waitForFunction(()=>!document.getElementById('receiptAlertSection').hidden);assert.match(await page.textContent('#receiptAlertRecipient'),/尚未验证/,'Member sees why alerts cannot be sent');
+   await page.waitForFunction(()=>document.getElementById('receiptAlertSection')?.hidden===false);assert.match(await page.textContent('#receiptAlertRecipient'),/尚未验证/,'Member sees why alerts cannot be sent');
    assert.deepEqual(errors,[]);await page.close();}
   for(const theme of ['light','dark'])for(const width of [1280,390,320]){
    const {page,errors,calls}=await open(browser,{width,theme,role:'root'});
-   await page.waitForFunction(()=>!document.getElementById('mailServerSection').hidden);
-   await page.waitForFunction(()=>document.getElementById('mailServerDetails').open); // the Settings tab opens it
+   await page.waitForFunction(()=>document.getElementById('mailServerSection')?.hidden===false);
+   await page.waitForFunction(()=>document.getElementById('mailServerDetails')?.open); // the Settings tab opens it
    assert.equal(await page.inputValue('#mailHost'),'smtp.office365.com');assert.equal(await page.inputValue('#mailPassword'),'','Password never prefilled');
    assert.match(await page.textContent('#mailPasswordState'),/已设置/);
    await page.fill('#mailHost','smtp.new.example.test');assert.match(await page.textContent('#mailPasswordState'),/须重新填写密码/);
    await page.click('#mailServerSave');await page.waitForFunction(()=>/须重新填写密码或授权码/.test(document.getElementById('mailServerStatus').textContent));
    await page.fill('#mailHost','smtp.office365.com');await page.fill('#mailFromName','New Name');await page.click('#mailServerSave');
-   await page.waitForFunction(()=>document.getElementById('mailServerStatus').textContent.includes('已保存'));
+   await page.waitForFunction(()=>document.getElementById('mailServerStatus')?.textContent.includes('已保存'));
    const put=calls.filter(c=>c.method==='PUT').at(-1).body;assert.equal(put.password,'');assert.equal(put.from_name,'New Name');assert.equal(put.port,587);assert.equal(put.auth,true);
-   await page.click('#mailServerTest');await page.waitForFunction(()=>document.getElementById('mailServerStatus').textContent.includes('未发送邮件'));
+   await page.click('#mailServerTest');await page.waitForFunction(()=>document.getElementById('mailServerStatus')?.textContent.includes('未发送邮件'));
    assert.equal(calls.filter(c=>c.method==='POST').at(-1).body.action,'test');
-   await page.waitForFunction(()=>!document.getElementById('receiptAlertSection').hidden);
+   await page.waitForFunction(()=>document.getElementById('receiptAlertSection')?.hidden===false);
    assert.match(await page.textContent('#receiptAlertRecipient'),/owner@example\.test/);assert.ok(await page.locator('#receiptAlertMessage').isDisabled(),'Message option disabled while alerts off');
    await page.check('#receiptAlertEnabled');assert.ok(await page.locator('#receiptAlertMessage').isEnabled());await page.uncheck('#receiptAlertMessage');await page.click('#receiptAlertSave');
-   await page.waitForFunction(()=>document.getElementById('receiptAlertStatus').textContent.includes('已保存'));
+   await page.waitForFunction(()=>document.getElementById('receiptAlertStatus')?.textContent.includes('已保存'));
    assert.deepEqual(calls.filter(c=>c.alert&&c.method==='PUT').at(-1).body,{enabled:true,include_message:false});
    await page.uncheck('#mailAuth');assert.ok(await page.locator('#mailAuthFields').isHidden());await page.selectOption('#mailTransport','mail');assert.ok(await page.locator('#mailSmtpFields').isHidden());
    await page.locator('#mailServerDetails').scrollIntoViewIfNeeded();await page.screenshot({path:path.join(os.tmpdir(),`qsl-mail-settings-${theme}-${width}.png`),fullPage:true});

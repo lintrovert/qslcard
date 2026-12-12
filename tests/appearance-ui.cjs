@@ -90,13 +90,13 @@ async function setTheme(page,theme){if(await page.locator('html').getAttribute('
    }
    await page.goto('http://127.0.0.1:8090/account#tab-site');await page.waitForFunction(()=>document.getElementById('appearanceFields')?.disabled===false); // Vue page renders after its script loads
    await page.locator('#copyrightText').fill('<img src=x onerror=alert(1)> Custom owner');await page.locator('#icpNumber').fill('自定义备案号');await page.locator('#appearanceForm button').click();
-   await page.waitForFunction(()=>document.getElementById('appearanceStatus').textContent==='页脚信息已保存');
+   await page.waitForFunction(()=>document.getElementById('appearanceStatus')?.textContent==='页脚信息已保存');
    // settings is a Vue page: the shell footer updates at once, as text, with only official record links
    assert.equal(saves,1);assert.equal(await page.locator('#siteFooter img').count(),0);assert.match(await page.locator('#siteFooter').textContent(),/<img src=x onerror=alert\(1\)> Custom owner/);
    assert.match(await page.locator('#siteFooter').textContent(),/Powered By NPCTeam/);
    assert.equal(await page.locator('#siteFooter a').first().getAttribute('href'),'https://beian.miit.gov.cn/');
    await page.locator('#policeNumber').fill('Unsafe link');await page.locator('#policeUrl').fill('https://evil.example.test/');await page.locator('#appearanceForm button').click();
-   await page.waitForFunction(()=>document.getElementById('siteFooter').textContent.includes('Unsafe link'));
+   await page.waitForFunction(()=>document.getElementById('siteFooter')?.textContent.includes('Unsafe link'));
    assert.equal(await page.locator('#siteFooter a[href^="https://evil"]').count(),0,'Unofficial record link not linked');
    assert.equal(await page.locator('#siteFooter a[href="https://www.npcteam.com"]').count(),1);
    await page.locator(width>=1024?'#siteNavigation a[href="/"]':'header a[href="/"]').first().click(); // Vue shell: sidebar from 1024pxawait page.waitForURL('**/');

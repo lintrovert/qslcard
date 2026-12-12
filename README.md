@@ -43,7 +43,8 @@ php -d extension=gd -d upload_max_filesize=8M -d post_max_size=10M -S 127.0.0.1:
   - DXCC 地图（`/dxcc`）显示通联过和已确认的 DXCC 实体。
   - 卡片地图（`/card-map`）显示收到的卡片。
   - 三张地图默认使用同一底图，也可以在「设置 → 地图」为每张地图单独选择。
-- **公开日志**（`/log?station=呼号`）：系统管理员在「账号平台」允许后，各账号可以在「设置 → 站点」开放自己的公开日志。访客可以看到通联统计、最近 QSO（可翻页）、通联日历和网格地图，并查询自己的呼号是否在日志中，再直接申请 QSL 卡片。公开日志不显示对方姓名、QTH、备注和完整网格，通联时间默认只显示日期。设置中还提供一段嵌入代码，可以把公开日志放进 QRZ.com 个人简介（`/widgets/log/呼号`）。这个控件不需要脚本，翻页和查询都在框内完成。
+- **公开日志**（`/log?station=呼号`）：系统管理员在「设置 → 账号平台」允许后，各账号可以在「设置 → 站点」开放自己的公开日志。访客可以看到通联统计、最近 QSO（可翻页）、通联日历和网格地图，并查询自己的呼号是否在日志中，再直接申请 QSL 卡片。公开日志不显示对方姓名、QTH、备注和完整网格，通联时间默认只显示日期。
+- **控件**（「设置 → 控件」）：电台状态、QSL 卡片申请和 QSO 日志三个控件，可以嵌入 QRZ.com 个人简介或任何网站。每个控件可以单独开关，选择深色或浅色、大小，并一键复制链接和嵌入代码。电台状态（`/widgets/on_air/呼号`）参考 Wavelog 的 On-Air 控件，显示本台是否在线以及电台的频率、模式和波段，数据来自 Wavelog 的电台（CAT）记录。控件不需要脚本，日志框的翻页和查询都在框内完成。
 
 ## 账号与页面
 
@@ -53,7 +54,7 @@ php -d extension=gd -d upload_max_filesize=8M -d post_max_size=10M -S 127.0.0.1:
 | 成员账号 | 拥有独立的业务数据库，管理自己台站的寄送、收卡、申请、邮件模板和 Wavelog 对接；可用的功能由系统管理员授权 |
 | 访客 | 提交来卡申请，扫码签收，浏览公开收卡图库和公开日志；不需要账号 |
 
-主要页面：`/shipments` 卡片寄送，`/received` 收到的 QSL，`/logbook` LogBook，`/qso-map` QSO 地图，`/dxcc` DXCC 地图，`/card-map` 卡片地图，`/eqsl` eQSL 凭证，`/notifications` 邮件模板，`/account` 设置，`/platform` 账号平台；访客页面为 `/request`、`/confirm`、`/gallery`、`/log`、`/login`、`/register`、`/password-reset`。旧的 `/<页面>.html` 地址和原来的日志地址 `/wavelog` 会跳转到新地址，已打印的二维码不受影响。
+主要页面：`/shipments` 卡片寄送，`/received` 收到的 QSL，`/logbook` LogBook，`/qso-map` QSO 地图，`/dxcc` DXCC 地图，`/card-map` 卡片地图，`/eqsl` eQSL 凭证，`/notifications` 邮件模板，`/account` 设置（含账号平台，旧地址 `/platform` 自动跳转）；访客页面为 `/request`、`/confirm`、`/gallery`、`/log`、`/login`、`/register`、`/password-reset`。旧的 `/<页面>.html` 地址和原来的日志地址 `/wavelog` 会跳转到新地址，已打印的二维码不受影响。
 
 更完整的功能说明见[功能清单与实现方式](docs/features-and-implementation.md)。
 
@@ -62,7 +63,7 @@ php -d extension=gd -d upload_max_filesize=8M -d post_max_size=10M -S 127.0.0.1:
 部署为正式站点时，把 `public/`、`backend/`、`database/` 上传到服务器，将 Web 服务器的文档根目录设为 **`public/`**，并启用 HTTPS。
 
 - Apache：启用 `public/.htaccess`（需要 `mod_rewrite`、`mod_headers`）。
-- Nginx：参照 [nginx.example.conf](docs/nginx.example.conf)，修改域名、证书和 PHP-FPM socket。示例中单独配置了可以被 QRZ.com 嵌入的两个控件地址：来卡申请框（`/widget`、`/widgets/qcr/呼号`）和公开日志框（`/widgets/log/呼号`）。
+- Nginx：参照 [nginx.example.conf](docs/nginx.example.conf)，修改域名、证书和 PHP-FPM socket。示例中单独配置了可以被其他网站嵌入的控件地址：来卡申请框（`/widget`、`/widgets/qcr/呼号`）、公开日志框（`/widgets/log/呼号`）和电台状态（`/widgets/on_air/呼号`）。
 
 开放安装页之前，先按[上线安全检查](docs/security-release.md)确认配置、测试、日志等路径无法从网络访问，并限制只有自己能打开安装页。推荐 PHP 配置 `upload_max_filesize=8M`、`post_max_size=10M`、`memory_limit=128M`，MySQL `max_allowed_packet` 至少 16MB。
 
@@ -100,8 +101,8 @@ php -d memory_limit=256M backend/cli/backup.php verify --file=/srv/qsl-backups/s
 | 发信服务器（SMTP） | 安装器，或登录后在「邮件模板」修改（仅系统管理员） |
 | 前端接口地址、公开签收页地址 | `public/config.js`（参考 `public/config.example.js`） |
 | Wavelog 连接 | 登录后在「设置 → 站点」或 Wavelog 配置页填写，加密保存在数据库 |
-| 回邮地址、台站网格、地图底图（默认和每张地图）、公开日志、页脚、物流查询 | 登录后在「设置」中修改，保存在数据库 |
-| 是否允许开放公开日志 | 系统管理员在「账号平台」设置，默认关闭 |
+| 回邮地址、台站网格、地图底图（默认和每张地图）、公开日志、控件、页脚、物流查询 | 登录后在「设置」中修改，保存在数据库 |
+| 是否允许开放公开日志 | 系统管理员在「设置 → 账号平台」设置，默认关闭 |
 
 **前后端分域部署：** 在 `public/config.js` 中覆盖默认值，并在 `backend/config.php` 的 `app.cors_allowed_origins` 中填写准确的前端来源。未配置时只允许同域访问。
 
@@ -148,7 +149,7 @@ node tests/shipments-ui.cjs
 - [统一卡片寄送](docs/unified-shipments.md)、[QSL 申请与回卡](docs/reply-plans.md)
 - [寄卡通知](docs/shipping-notifications.md)、[标签与信封打印](docs/label-printing.md)
 - [QSO 频率与申请输入](docs/frequency-and-request-inputs.md)
-- [收卡图片与地图](docs/received-gallery.md)、[公开日志](docs/public-log.md)
+- [收卡图片与地图](docs/received-gallery.md)、[公开日志](docs/public-log.md)、[控件](docs/widgets.md)
 - [多账号平台](docs/multi-account.md)、[平台操作记录](docs/platform-audit.md)
 - [账号管理与恢复](docs/account-security.md)、[忘记密码与自动发信](docs/password-recovery.md)
 - [备份与恢复](docs/backup-and-restore.md)、[上线安全检查](docs/security-release.md)
@@ -158,7 +159,7 @@ node tests/shipments-ui.cjs
 
 - 网站根目录必须是 `public/`；`backend/`、`database/`、`tests/`、`docs/` 不能从网络访问。
 - 扫码签收链接包含签收凭据，不要公开发布。
-- 只有来卡申请框和公开日志框可以被其他网站嵌入，且只允许 QRZ.com；其余页面禁止被嵌入。
+- 只有三个控件地址（来卡申请框、公开日志框、电台状态）可以被其他网站嵌入，它们只读、不含脚本；其余页面禁止被嵌入。
 - 会话 Token 存在浏览器 sessionStorage；CORS 不能代替鉴权。
 - 普通账号的 Wavelog 自定义连接只允许公网地址，服务器仍应设置出口防火墙。
 - 标签打印使用浏览器打印，打印机驱动的纸张必须与标签尺寸一致，缩放设为 100%。

@@ -1,11 +1,13 @@
 <script setup lang="ts">
 // "Site": whether eQSL card requests are accepted (and the public notice when not), the Wavelog connection, the
-// Public Log, the footer (copyright and record numbers) and links to the other admin pages.
-import { computed, onMounted, reactive, ref } from 'vue'
+// Public Log, the footer (copyright and record numbers) and links to the other admin pages. The request box for other
+// sites (QRZ.com) is set up under 控件.
+import { onMounted, reactive } from 'vue'
 import { ArrowUpRight, Inbox, Link2, PanelBottom } from 'lucide-vue-next'
-import { api, apiBase } from '@/lib/api'
+import { api } from '@/lib/api'
 import { t } from '@/lib/i18n'
 import { site, siteLoaded } from '@/lib/site'
+import { RouterLink } from 'vue-router'
 import Button from '@/components/ui/Button.vue'
 import Field from '@/components/ui/Field.vue'
 import Input from '@/components/ui/Input.vue'
@@ -61,23 +63,6 @@ async function saveFooter() {
   } catch (error) { footer.status = (error as Error).message; footer.error = true }
   finally { footer.busy = false }
 }
-// Code to paste into a QRZ.com biography: the request box (public/api/widget.php) in an iframe at the Wavelog-style
-// address /widgets/qcr/<CALL> — nothing to encode in QRZ's editor; QSO card or Eyeball; opens this site's (dark)
-// request page in a new tab. Only qrz.com may frame it, so this page links to it instead of showing it inline.
-const stationCall = ref('')
-const widgetUrl = computed(() => `${location.origin}${stationCall.value ? '/widgets/qcr/' + encodeURIComponent(stationCall.value) : '/widget'}`)
-const snippet = computed(() => `<iframe class="oqrs-iframe" name="iframe" scrolling="no" src="${widgetUrl.value}" width="100%" height="240" frameborder="0"></iframe>`)
-onMounted(() => {
-  // the station call sign for the widget text (public station list, same as the request page)
-  fetch(`${apiBase}/oqrs.php${site.tenant_id ? '?tenant=' + site.tenant_id : ''}`, { credentials: 'omit' }).then(r => r.json())
-    .then(body => { stationCall.value = body?.data?.stations?.[0]?.station_callsign || '' }).catch(() => {})
-})
-const copied = ref('')
-async function copySnippet() {
-  try { await navigator.clipboard.writeText(snippet.value); copied.value = t('已复制') }
-  catch { copied.value = t('复制失败，请手动选中复制') }
-  setTimeout(() => { copied.value = '' }, 3000)
-}
 const link = 'inline-flex items-center gap-1.5 rounded-lg border bg-card px-3.5 py-2 text-sm font-medium transition-colors hover:bg-accent hover:text-accent-foreground'
 </script>
 
@@ -105,17 +90,7 @@ const link = 'inline-flex items-center gap-1.5 rounded-lg border bg-card px-3.5 
         </fieldset>
       </form>
       <StatusLine id="eqslSettingsStatus" :text="eqsl.status" :error="eqsl.error" />
-      <div class="grid gap-2 border-t pt-4">
-        <p class="text-sm font-medium">{{ t('在 QRZ 页面上放置来卡申请框') }}</p>
-        <p class="text-xs leading-relaxed text-muted-foreground">{{ t('把下面的代码粘贴到 QRZ.com 个人简介（Biography）的 HTML 中：访客输入呼号后会在新标签页打开本站的来卡申请，并自动列出与你的 QSO。') }}</p>
-        <Textarea id="qrzSnippet" :model-value="snippet" rows="3" readonly class="font-mono text-xs" @focus="($event.target as HTMLTextAreaElement).select()" />
-        <p class="text-xs leading-relaxed text-muted-foreground">{{ t('请在 QRZ 编辑器的“源代码”模式中粘贴，并以纯文本复制（不要从会把网址变成链接的地方复制）。') }}</p>
-        <div class="flex flex-wrap items-center gap-3">
-          <Button id="qrzSnippetCopy" type="button" variant="outline" size="sm" @click="copySnippet">{{ t('复制代码') }}</Button>
-          <a id="qrzSnippetPreview" :href="widgetUrl" target="_blank" rel="noopener" class="text-xs font-medium text-primary hover:underline">{{ t('在新标签页预览控件') }}</a>
-          <span class="text-xs text-muted-foreground" role="status">{{ copied }}</span>
-        </div>
-      </div>
+      <p class="border-t pt-4 text-sm text-muted-foreground">{{ t('在 QRZ.com 或其他网站放置来卡申请框：') }}<RouterLink id="qrzWidgetLink" :to="{ hash: '#tab-widgets' }" class="font-medium text-primary hover:underline">{{ t('设置 → 控件') }}</RouterLink></p>
     </SettingsCard>
 
     <SettingsCard :title="t('Wavelog 对接')" :icon="Link2">
@@ -141,7 +116,6 @@ const link = 'inline-flex items-center gap-1.5 rounded-lg border bg-card px-3.5 
     <SettingsCard :title="t('更多')">
       <div class="flex flex-wrap gap-2">
         <a href="/notifications" :class="link">{{ t('邮件模板') }}<ArrowUpRight class="size-4" /></a>
-        <a href="/platform" :class="link">{{ t('账号平台与邀请码') }}<ArrowUpRight class="size-4" /></a>
       </div>
     </SettingsCard>
   </div>

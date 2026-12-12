@@ -28,8 +28,9 @@ export const router = createRouter({
     { path: '/account.html', redirect: to => ({ path: '/account', query: to.query, hash: to.hash }) },
     { path: '/notifications', name: 'notifications', component: () => import('./pages/NotificationsPage.vue'), meta: { title: '邮件模板' } },
     { path: '/notifications.html', redirect: to => ({ path: '/notifications', query: to.query }) },
-    { path: '/platform', name: 'platform', component: () => import('./pages/PlatformPage.vue'), meta: { title: '账号平台' } },
-    { path: '/platform.html', redirect: to => ({ path: '/platform', query: to.query }) },
+    // the account platform is a tab of Settings now; old links and bookmarks open that tab
+    { path: '/platform', redirect: to => ({ path: '/account', query: to.query, hash: '#tab-platform' }) },
+    { path: '/platform.html', redirect: to => ({ path: '/account', query: to.query, hash: '#tab-platform' }) },
     { path: '/qso-receipt', name: 'qso-receipt', component: () => import('./pages/QsoReceiptPage.vue'), meta: { title: 'QSO 收卡状态' } },
     { path: '/qso-receipt.html', redirect: to => ({ path: '/qso-receipt', query: to.query }) },
     { path: '/integration', name: 'integration', component: () => import('./pages/IntegrationPage.vue'), meta: { title: 'Wavelog 配置' } },

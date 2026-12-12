@@ -114,7 +114,7 @@ onMounted(async () => {
         </div>
         <p id="backupStatus" role="status" aria-live="polite" :class="['text-sm empty:hidden', backup.error ? 'text-destructive' : 'text-muted-foreground']">{{ backup.status }}</p>
         <div id="backupList" class="grid gap-2">
-          <p v-if="backup.state && !backup.state.items.length" class="text-xs text-muted-foreground">{{ t('还没有网页创建的备份。') }}</p>
+          <p v-if="backup.state && !backup.state.items?.length" class="text-xs text-muted-foreground">{{ t('还没有网页创建的备份。') }}</p>
           <div v-for="item in backup.state?.items || []" :key="item.name" class="grid gap-2 rounded-lg border px-3.5 py-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
             <div class="grid min-w-0 gap-1">
               <strong class="font-mono text-sm [overflow-wrap:anywhere]">{{ item.name }}</strong>

@@ -1,12 +1,14 @@
 <?php
 declare(strict_types=1);
-// Public Log box for other sites (a QRZ.com biography) in an iframe: /widgets/log/BA1TEST [?theme=light][&qso_count=10].
+// Public Log box for other sites (a QRZ.com biography or any other site) in an iframe: /widgets/log/BA1TEST [?theme=light][&qso_count=10].
 // Rendered here with no script at all (QRZ shows biographies in a sandbox without scripts, and frames inside it inherit
 // that): totals, band / mode / year panels, a call-sign search and the latest QSOs, with paging and search answered
-// inside the frame by plain links and a GET form. Same rules as the Public Log page (public-log.php): closed unless the
-// system administrator allows public logs and the account has its own switched on; nothing private is shown.
+// inside the frame by plain links and a GET form. Closed unless the system administrator allows public logs and the
+// account has switched this box on (设置 → 控件; independent of the Public Log page's own switch). What it shows follows
+// the Public Log settings (time of day, search, page size); nothing private is shown.
 require __DIR__ . '/../../backend/lib/bootstrap.php';
 require __DIR__ . '/../../backend/lib/public-log.php';
+require __DIR__ . '/../../backend/lib/widgets.php';
 qsl_widget_frame_headers();
 header('Content-Type: text/html; charset=utf-8');
 header('Referrer-Policy: no-referrer');
@@ -23,7 +25,7 @@ try {
     $matches = !isset($_GET['station']) || (is_string($_GET['station']) && strtoupper(trim($_GET['station'])) === $station);
     if ($permitted && $matches) {
         $pdo = db(); $settings = public_log_settings($pdo); $bridge = oqrs_config();
-        $open = $settings['enabled'] && public_log_allowed() && !empty($bridge['enabled']) && ($bridge['station_ids'] ?? []);
+        $open = widget_enabled($pdo, 'log') && public_log_allowed() && !empty($bridge['enabled']) && ($bridge['station_ids'] ?? []);
     }
     if ($open) {
         $showTime = $settings['show_time'] === 1;

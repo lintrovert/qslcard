@@ -1,14 +1,14 @@
 # 公开日志（Public Log）
 
-访客可以查看某个账号的通联日志：统计、最近 QSO、呼号查询、通联日历和网格地图。另有一个给 QRZ.com 个人简介用的嵌入控件。数据只来自该账号本地的日志镜像（`qsl_log_qsos`），不直接查询 Wavelog。
+访客可以查看某个账号的通联日志：统计、最近 QSO、呼号查询、通联日历和网格地图。另有一个可以嵌入 QRZ.com 个人简介或其他网站的控件（见[控件](widgets.md)）。数据只来自该账号本地的日志镜像（`qsl_log_qsos`），不直接查询 Wavelog。
 
 ## 开关
 
-两个开关都打开时才公开；任何一个关闭，公开页和控件立即返回 404，访客页的缓存也一并作废。
+两个开关都打开时公开页才开放；任何一个关闭，公开页立即返回 404，访客页的缓存也一并作废。嵌入控件另有自己的开关（「设置 → 控件」），同样需要总开关打开。
 
 | 开关 | 位置 | 存储 | 审计 |
 | --- | --- | --- | --- |
-| 总开关（默认关） | 账号平台 → 注册与邀请码卡片下方 `#publicLogAllowed`，仅系统管理员 | 平台根库 `qsl_platform_settings.public_log_allowed` | 平台审计 `public_log` |
+| 总开关（默认关） | 设置 → 账号平台 → 注册与邀请码卡片下方 `#publicLogAllowed`，仅系统管理员 | 平台根库 `qsl_platform_settings.public_log_allowed` | 平台审计 `public_log` |
 | 账号自己的开关（默认关） | 设置 → 站点 → 公开日志 `#publicLogSettings` | 账号业务库 `qsl_public_log_settings`（`database/public-log.sql`） | 业务审计 `settings_public_log` |
 
 账号设置还包括：显示通联时间（时:分，默认不显示）、允许访客查询呼号（默认开）、显示网格地图（默认开）、每页 QSO 数（10 / 25 / 50，默认 25）。总开关关闭时卡片显示提示，开放开关不可用。成员还需要平台授予的 `wavelog` 权限。
@@ -37,17 +37,17 @@
 
 不输出对方姓名、QTH、备注、邮箱、地址或完整网格；网格只截到 4 位并且只在地图接口里按格计数。只读取该账号授权台站的 QSO。
 
-## QRZ 嵌入控件
+## 嵌入控件
 
-`public/api/widget-log.php`，由 PHP 直接输出、不含任何脚本（QRZ 的个人简介在不运行脚本的沙箱中显示）。翻页是普通链接，呼号查询是 GET 表单，结果都在框内显示，并保留 `theme=light` 与 `qso_count`（5–50）。只允许 qrz.com 嵌入（`qsl_widget_frame_headers()`）。打开时缓存 5 分钟，查询和关闭时不缓存。
+`public/api/widget-log.php`，由 PHP 直接输出、不含任何脚本（QRZ 的个人简介在不运行脚本的沙箱中显示）。翻页是普通链接，呼号查询是 GET 表单，结果都在框内显示，并保留 `theme=light` 与 `qso_count`（5–50）。任何网站都可以嵌入（`qsl_widget_frame_headers()`）。打开时缓存 5 分钟，查询和关闭时不缓存。
 
-设置卡片会生成 iframe 代码：外观深色 / 浅色、控件每页 QSO 数 5–25；建议高度 = 250 + 50（开放查询时）+ 每行 31 像素，内容更高时框内滚动。
+开关和 iframe 代码在「设置 → 控件」：外观深色 / 浅色、控件每页 QSO 数 5–50；建议高度 = 250 + 50（开放查询时）+ 每行 31 像素，内容更高时框内滚动。
 
 ## 路由
 
 - 本地：`dev-router.php`。
 - Apache：`public/.htaccess`（同时补上了 `/widget`、`/widgets/qcr/<呼号>`）。
-- 服务器 nginx：需要新增与 `/widgets/qcr/` 相同写法的 `location ~ "^/widgets/log/([A-Za-z0-9][A-Za-z0-9/]{1,31})$"`，参考 `deploy/qsl-cloud-nginx.conf`。上线时修改 nginx 须先经同意。`/log` 页面与 `api/public-log*.php` 走现有规则，不需要改。
+- Nginx：`/widgets/log/` 与 `/widgets/qcr/` 写法相同，各有一个 `location ~ "^/widgets/log/([A-Za-z0-9][A-Za-z0-9/]{1,31})$"`，参照 `docs/nginx.example.conf`。`/log` 页面与 `api/public-log*.php` 走现有规则。
 
 ## 测试
 

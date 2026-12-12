@@ -44,13 +44,13 @@ const { chromium } = require('./playwright.cjs');
       // the default address is edited in Settings → Shipping
       await page.goto(`${base}/account#tab-shipping`);
       // the section is open by default on the Settings page
-      await page.waitForFunction(() => document.getElementById('ownerSettings').open);
-      await page.waitForFunction(() => !document.getElementById('defaultReturnAddress').disabled);
+      await page.waitForFunction(() => document.getElementById('ownerSettings')?.open);
+      await page.waitForFunction(() => document.getElementById('defaultReturnAddress')?.disabled === false);
       assert.equal(await page.locator('#defaultReturnAddress').inputValue(), ownerAddress);
       ownerAddress = 'Owner <img src=x onerror=alert(1)>\n' + 'LongAddress'.repeat(35);
       await page.locator('#defaultReturnAddress').fill(ownerAddress);
       await page.locator('#saveOwnerSettings').click();
-      await page.waitForFunction(() => document.getElementById('ownerSettingsStatus').textContent === '默认地址已保存');
+      await page.waitForFunction(() => document.getElementById('ownerSettingsStatus')?.textContent === '默认地址已保存');
       // the records editor (Vue) previews it, as text
       await page.goto(`${base}/`);
       await page.click('#newBtn');

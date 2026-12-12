@@ -15,7 +15,7 @@ const {chromium}=require('./playwright.cjs');
   await page.goto('http://127.0.0.1:8090/account');assert.equal(reads,0);
   await page.locator('#securityEventsDetails summary').click();await page.waitForFunction(()=>document.querySelectorAll('#securityEventsList > div').length===2);
   assert.match(await page.locator('#securityEventsList').textContent(),/登录成功/);assert.equal(await page.locator('#securityEventsList img').count(),0);
-  fail=true;await page.locator('#securityEventsMore').click();await page.waitForFunction(()=>document.getElementById('securityEventsStatus').textContent==='测试读取失败');assert.equal(await page.locator('#securityEventsList > div').count(),2);
+  fail=true;await page.locator('#securityEventsMore').click();await page.waitForFunction(()=>document.getElementById('securityEventsStatus')?.textContent==='测试读取失败');assert.equal(await page.locator('#securityEventsList > div').count(),2);
   fail=false;await page.locator('#securityEventsMore').click();await page.waitForFunction(()=>document.querySelectorAll('#securityEventsList > div').length===4);assert.ok(await page.locator('#securityEventsMore').isHidden());
   await page.locator('#securityEventsRefresh').click();await page.waitForFunction(()=>document.querySelectorAll('#securityEventsList > div').length===2);
   await page.locator('#securityEventsDetails').scrollIntoViewIfNeeded();await page.screenshot({path:path.join(os.tmpdir(),`qsl-security-events-${theme}-${width}.png`),fullPage:true});

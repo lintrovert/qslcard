@@ -1,8 +1,10 @@
 <script setup lang="ts">
-// Settings → Site: this account's Public Log (/log?station=CALL) — on / off and what visitors see — and the code for a
-// QRZ.com biography: the Public Log box (/widgets/log/CALL, rendered by the server without scripts) in an iframe.
-// It can only be switched on while the system administrator allows public logs.
-import { computed, onMounted, reactive, ref } from 'vue'
+// Settings → Site: this account's Public Log (/log?station=CALL) — on / off and what visitors see. The Public Log box
+// for other sites (/widgets/log/CALL) has its own switch, size and code under 控件 and shows what is set here.
+// It can only be switched on while public logs are allowed site-wide; the system administrator has that switch here
+// too (the same one as in 账号平台), so both are set in one place.
+import { computed, onMounted, reactive } from 'vue'
+import { RouterLink } from 'vue-router'
 import { BookOpenText } from 'lucide-vue-next'
 import { api } from '@/lib/api'
 import { t } from '@/lib/i18n'
@@ -11,7 +13,6 @@ import Button from '@/components/ui/Button.vue'
 import Field from '@/components/ui/Field.vue'
 import NativeSelect from '@/components/ui/NativeSelect.vue'
 import Switch from '@/components/ui/Switch.vue'
-import Textarea from '@/components/ui/Textarea.vue'
 import SettingsCard from './SettingsCard.vue'
 import StatusLine from './StatusLine.vue'
 
@@ -36,32 +37,29 @@ async function save() {
   finally { state.busy = false }
 }
 onMounted(load)
+// site-wide switch (system administrator only; the server refuses anyone else)
+const global = reactive({ busy: false })
+async function allowAll(on: boolean) {
+  if (global.busy) return
+  global.busy = true
+  try {
+    await api('/platform.php', { method: 'POST', body: JSON.stringify({ action: 'public_log', enabled: on }) })
+    await load()
+    state.status = t(on ? '已允许开放公开日志' : '已关闭全站公开日志'); state.error = false
+  } catch (error) { state.status = (error as Error).message; state.error = true; await load().catch(() => {}) }
+  finally { global.busy = false }
+}
 
 const pageUrl = computed(() => `${location.origin}/log?${state.tenant && !state.station ? 'tenant=' + state.tenant : 'station=' + encodeURIComponent(state.station)}`)
-// QRZ box: dark (like the request box) or light, 5–25 QSOs per page; the height follows what the box shows
-const embed = reactive({ theme: 'dark', rows: 10 })
-const boxUrl = computed(() => {
-  const query = new URLSearchParams()
-  if (embed.theme === 'light') query.set('theme', 'light')
-  if (Number(embed.rows) !== state.count) query.set('qso_count', String(embed.rows))
-  const search = query.toString()
-  return `${location.origin}/widgets/log/${encodeURIComponent(state.station)}${search ? '?' + search : ''}`
-})
-const height = computed(() => 250 + (state.search ? 50 : 0) + Number(embed.rows) * 31)
-const snippet = computed(() => `<iframe src="${boxUrl.value}" width="100%" height="${height.value}" frameborder="0" scrolling="auto"></iframe>`)
-const copied = ref('')
-async function copy() {
-  try { await navigator.clipboard.writeText(snippet.value); copied.value = t('已复制') }
-  catch { copied.value = t('复制失败，请手动选中复制') }
-  setTimeout(() => { copied.value = '' }, 3000)
-}
 </script>
 
 <template>
   <SettingsCard id="publicLogSettings" :hidden="site.wavelog_available === false" :title="t('公开日志')" :description="t('让访客查看你的通联日志：统计、最近 QSO、呼号查询和网格地图。不会公开对方姓名、QTH、备注或完整网格。')" :icon="BookOpenText">
-    <p v-if="state.ready && !state.allowed" id="publicLogNotAllowed" class="rounded-lg border border-dashed px-3 py-2 text-sm text-muted-foreground">
-      {{ t('系统管理员尚未允许公开日志，暂时不能开启。') }}<a v-if="!site.tenant_id" href="/platform" class="ml-1 font-medium text-primary hover:underline">{{ t('前往账号平台开启') }}</a>
-    </p>
+    <div v-if="state.ready && !site.tenant_id" id="publicLogGlobal" class="grid gap-1 rounded-lg border border-dashed px-3 py-2.5">
+      <label class="flex items-center gap-3 text-sm font-medium"><Switch id="publicLogAllowAll" :model-value="state.allowed" :disabled="global.busy" @update:model-value="allowAll" />{{ t('允许开放公开日志') }}</label>
+      <p class="text-xs leading-relaxed text-muted-foreground">{{ t('全站开关，本站和所有成员共用：关闭会立即关闭所有公开日志。') }}</p>
+    </div>
+    <p v-else-if="state.ready && !state.allowed" id="publicLogNotAllowed" class="rounded-lg border border-dashed px-3 py-2 text-sm text-muted-foreground">{{ t('系统管理员尚未允许公开日志，暂时不能开启。') }}</p>
     <p v-if="state.ready && !state.configured" class="text-sm text-muted-foreground">{{ t('尚未连接 Wavelog，公开日志暂无数据。') }}</p>
     <form id="publicLogForm" @submit.prevent="save">
       <fieldset :disabled="!state.ready || state.busy" class="grid gap-4">
@@ -81,20 +79,6 @@ async function copy() {
       </fieldset>
     </form>
     <StatusLine id="publicLogStatus" :text="state.status" :error="state.error" />
-    <div v-if="state.enabled && state.allowed && state.station" class="grid gap-3 border-t pt-4">
-      <p class="text-sm font-medium">{{ t('在 QRZ 页面上嵌入公开日志') }}</p>
-      <p class="text-xs leading-relaxed text-muted-foreground">{{ t('把下面的代码粘贴到 QRZ.com 个人简介（Biography）的 HTML 中。控件不运行脚本，翻页和呼号查询都在框内完成。') }}</p>
-      <div class="grid gap-3 sm:grid-cols-2">
-        <Field :label="t('外观')" for="publicLogTheme"><NativeSelect id="publicLogTheme" v-model="embed.theme"><option value="dark">{{ t('深色') }}</option><option value="light">{{ t('浅色') }}</option></NativeSelect></Field>
-        <Field :label="t('控件每页 QSO 数')" for="publicLogRows"><NativeSelect id="publicLogRows" v-model.number="embed.rows"><option v-for="n in [5, 10, 15, 20, 25]" :key="n" :value="n">{{ n }}</option></NativeSelect></Field>
-      </div>
-      <Textarea id="publicLogSnippet" :model-value="snippet" rows="3" readonly class="font-mono text-xs" @focus="($event.target as HTMLTextAreaElement).select()" />
-      <p class="text-xs leading-relaxed text-muted-foreground">{{ t('建议高度 {0} 像素；内容超出时框内可滚动。', [height]) }}</p>
-      <div class="flex flex-wrap items-center gap-3">
-        <Button id="publicLogCopy" type="button" variant="outline" size="sm" @click="copy">{{ t('复制代码') }}</Button>
-        <a id="publicLogPreview" :href="boxUrl" target="_blank" rel="noopener" class="text-xs font-medium text-primary hover:underline">{{ t('在新标签页预览控件') }}</a>
-        <span class="text-xs text-muted-foreground" role="status">{{ copied }}</span>
-      </div>
-    </div>
+    <p class="border-t pt-4 text-sm text-muted-foreground">{{ t('在 QRZ.com 或其他网站嵌入日志控件：') }}<RouterLink id="publicLogWidgetLink" :to="{ hash: '#tab-widgets' }" class="font-medium text-primary hover:underline">{{ t('设置 → 控件') }}</RouterLink></p>
   </SettingsCard>
 </template>

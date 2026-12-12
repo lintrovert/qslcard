@@ -61,10 +61,10 @@ async function visitorPage(browser,{theme='light',width=1280,settings={show_time
       assert.equal(await page.getAttribute('#logRecent tbody tr:first-child [role=img]','aria-label'),'纸质 QSL 卡: 已寄出，已收到');
       assert.equal(await page.textContent('#logRecent tbody tr:first-child td:nth-child(5)'),'59 / —');
       assert.ok(await page.locator('#logNewer').isDisabled());
-      await page.click('#logOlder');await page.waitForFunction(()=>document.getElementById('logPageInfo').textContent.includes('第 2 / 3 页'));
+      await page.click('#logOlder');await page.waitForFunction(()=>document.getElementById('logPageInfo')?.textContent.includes('第 2 / 3 页'));
       assert.equal(await page.textContent('#logRecent tbody tr:first-child td:nth-child(2)'),'K10XY');
       await page.click('#logOlder');await page.waitForFunction(()=>document.querySelectorAll('#logRecent tbody tr').length===3);assert.ok(await page.locator('#logOlder').isDisabled());
-      await page.click('#logNewer');await page.waitForFunction(()=>document.getElementById('logPageInfo').textContent.includes('第 2 / 3 页'));
+      await page.click('#logNewer');await page.waitForFunction(()=>document.getElementById('logPageInfo')?.textContent.includes('第 2 / 3 页'));
       assert.deepEqual(requests.filter(r=>r.query.page).map(r=>r.query.page),['2','3','2']);
       // search: grid of modes × bands (longest wavelength first), ✓ / W, request link
       await page.fill('#logCall','ja1aaa');await page.press('#logCall','Enter');await page.waitForSelector('#logFoundGrid');
@@ -82,7 +82,7 @@ async function visitorPage(browser,{theme='light',width=1280,settings={show_time
       assert.match(await page.textContent('#logCalendar'),/2026 年有 3 天通联，共 17 条 QSO/);
       assert.equal(await page.getAttribute('#logCalendar [data-count="12"]','title'),'2026-03-28: 12 条 QSO');
       assert.match(await page.getAttribute('#logCalendar [data-count="12"]','class'),/bg-primary(\s|$)/);assert.match(await page.getAttribute('#logCalendar [data-count="1"]','class'),/bg-primary\/25/);
-      await page.selectOption('#logYear','2025');await page.waitForFunction(()=>document.getElementById('logCalendar').textContent.includes('2025 年有 2 天通联，共 5 条 QSO'));
+      await page.selectOption('#logYear','2025');await page.waitForFunction(()=>document.getElementById('logCalendar')?.textContent.includes('2025 年有 2 天通联，共 5 条 QSO'));
       // map of grid squares
       await page.waitForFunction(()=>window.publicLogMap);
       assert.equal(await page.evaluate(()=>{let n=0;window.publicLogMap.eachLayer(l=>{if(l instanceof window.L.CircleMarker&&l.getTooltip())n++;});return n;}),3);
@@ -110,48 +110,59 @@ async function visitorPage(browser,{theme='light',width=1280,settings={show_time
   // the owner's card (Settings → 站点)
   for(const width of [1280,320]){
     const context=await browser.newContext({locale:'zh-CN',viewport:{width,height:1000},permissions:['clipboard-read','clipboard-write']});
-    const page=await context.newPage(),errors=[],puts=[];page.on('pageerror',e=>errors.push(e.message));
+    const page=await context.newPage(),errors=[],puts=[],posts=[];page.on('pageerror',e=>errors.push(e.message));
     await page.addInitScript(()=>sessionStorage.setItem('qsl_admin_token','fixture'));
     const stored={enabled:0,show_time:0,search_enabled:1,map_enabled:1,recent_count:25,allowed:false,station:'BA1TEST',tenant:null,configured:true};
     await page.route(url=>url.pathname.includes('/api/'),r=>{const url=new URL(r.request().url()),name=url.pathname.split('/').pop();
       const json=data=>r.fulfill({json:{data}});
       if(name==='site.php')return json({site_name:'T',account_login:true,authenticated:true,wavelog_available:true});
+      if(name==='platform.php'&&r.request().method()==='POST'){const body=r.request().postDataJSON();posts.push(body);if(body.action==='public_log')stored.allowed=!!body.enabled;return json({ok:true});}
       if(name==='public-log-settings.php'){if(r.request().method()==='PUT'){const body=r.request().postDataJSON();puts.push(body);
         Object.assign(stored,{enabled:+body.enabled,show_time:+body.show_time,search_enabled:+body.search_enabled,map_enabled:+body.map_enabled,recent_count:body.recent_count});}return json(stored);}
       return json({});});   // other Settings reads are not part of this test
-    await page.goto(`${base}/account#tab-site`);await page.waitForSelector('#publicLogNotAllowed');
+    // the system administrator turns the site-wide switch on right here (the same one as in 账号平台)
+    await page.goto(`${base}/account#tab-site`);await page.waitForSelector('#publicLogGlobal');
     assert.ok(await page.locator('#publicLogEnabled').isDisabled(),'Locked while not allowed');
-    assert.equal(await page.getAttribute('#publicLogNotAllowed a','href'),'/platform');assert.equal(await page.locator('#publicLogSnippet').count(),0);
-    stored.allowed=true;await page.reload();await page.waitForFunction(()=>document.querySelector('#publicLogForm fieldset')?.disabled===false);
-    assert.equal(await page.locator('#publicLogNotAllowed').count(),0);
+    assert.equal(await page.getAttribute('#publicLogAllowAll','aria-checked'),'false');assert.equal(await page.locator('#publicLogNotAllowed').count(),0);
+    await page.click('#publicLogAllowAll');await page.waitForFunction(()=>document.getElementById('publicLogStatus')?.textContent.includes('已允许开放公开日志'));
+    assert.deepEqual(posts.at(-1),{action:'public_log',enabled:true});assert.equal(await page.getAttribute('#publicLogAllowAll','aria-checked'),'true','Redrawn from the answer');
+    await page.waitForFunction(()=>document.querySelector('#publicLogForm fieldset')?.disabled===false);
+    assert.equal(await page.locator('#publicLogEnabled').isDisabled(),false,'Unlocked once allowed');
     await page.click('#publicLogEnabled');await page.click('#publicLogTime');await page.selectOption('#publicLogCount','50');
-    await page.click('#publicLogForm button[type=submit]');await page.waitForFunction(()=>document.getElementById('publicLogStatus').textContent.includes('公开日志设置已保存'));
+    await page.click('#publicLogForm button[type=submit]');await page.waitForFunction(()=>document.getElementById('publicLogStatus')?.textContent.includes('公开日志设置已保存'));
     assert.deepEqual(puts.at(-1),{enabled:true,show_time:true,search_enabled:true,map_enabled:true,recent_count:50});
     assert.equal(await page.getAttribute('#publicLogLink','href'),`${base}/log?station=BA1TEST`);
-    // QRZ code: dark, 10 rows by default; light and 25 rows; height follows the rows (and the search)
-    assert.equal(await page.inputValue('#publicLogSnippet'),`<iframe src="${base}/widgets/log/BA1TEST?qso_count=10" width="100%" height="610" frameborder="0" scrolling="auto"></iframe>`);
-    await page.selectOption('#publicLogTheme','light');await page.selectOption('#publicLogRows','25');
-    assert.match(await page.inputValue('#publicLogSnippet'),/src="[^"]+\/widgets\/log\/BA1TEST\?theme=light&qso_count=25" width="100%" height="1075"/);
-    assert.match(await page.textContent('#publicLogSettings'),/建议高度 1075 像素/);
-    assert.equal(await page.getAttribute('#publicLogPreview','href'),`${base}/widgets/log/BA1TEST?theme=light&qso_count=25`);
-    await page.click('#publicLogCopy');await page.waitForFunction(()=>document.getElementById('publicLogSettings').textContent.includes('已复制'));
-    assert.equal(await page.evaluate(()=>navigator.clipboard.readText()),await page.inputValue('#publicLogSnippet'));
+    // the box for other sites has its own switch and code under 控件 (tests/widgets-ui.cjs); this card links there
+    assert.equal(await page.locator('#publicLogSnippet').count(),0);
+    assert.ok((await page.getAttribute('#publicLogWidgetLink','href')).endsWith('#tab-widgets'));
     await page.locator('#publicLogSettings').screenshot({path:path.join(os.tmpdir(),`qsl-public-log-settings-${width}.png`)});
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'No sideways scrolling in Settings at '+width);
     assert.deepEqual(errors,[]);await context.close();
   }
 
-  // the system administrator's switch (account platform)
+  // a member: no site-wide switch, only the note while it is not allowed
+  {const page=await browser.newPage({locale:'zh-CN',viewport:{width:1280,height:900}}),errors=[];page.on('pageerror',e=>errors.push(e.message));
+   await page.addInitScript(()=>sessionStorage.setItem('qsl_admin_token','0123456789abcdef0123456789abcdef.fixture'));
+   await page.route(url=>url.pathname.includes('/api/'),r=>{const name=new URL(r.request().url()).pathname.split('/').pop(),json=data=>r.fulfill({json:{data}});
+     if(name==='site.php')return json({site_name:'T',account_login:true,authenticated:true,wavelog_available:true,tenant_id:'0123456789abcdef0123456789abcdef'});
+     if(name==='public-log-settings.php')return json({enabled:0,show_time:0,search_enabled:1,map_enabled:1,recent_count:25,allowed:false,station:'BA1AA',tenant:'0123456789abcdef0123456789abcdef',configured:true});
+     return json({});});
+   await page.goto(`${base}/account#tab-site`);await page.waitForSelector('#publicLogNotAllowed');
+   assert.match(await page.textContent('#publicLogNotAllowed'),/系统管理员尚未允许公开日志/);assert.equal(await page.locator('#publicLogGlobal, #publicLogNotAllowed a').count(),0,'No site-wide switch for members');
+   assert.ok(await page.locator('#publicLogEnabled').isDisabled());assert.deepEqual(errors,[]);await page.close();}
+
+  // the system administrator's switch (Settings → 账号平台; /platform opens that tab)
   {const page=await browser.newPage({locale:'zh-CN',viewport:{width:1280,height:1000}}),writes=[],errors=[];page.on('pageerror',e=>errors.push(e.message));
    const data={is_admin:true,can_invite:true,registration_open:0,public_log_allowed:0,invites_enabled:1,invite_days:7,features:{},users:[],invites:[]};
    await page.route('**/api/**',async r=>{if(r.request().url().includes('site.php'))return r.fulfill({json:{data:{site_name:'QSL',account_login:false}}});
      if(r.request().method()==='POST'){const body=r.request().postDataJSON();writes.push(body);if(body.action==='public_log')data.public_log_allowed=body.enabled?1:0;return r.fulfill({json:{data:{ok:true}}});}
      return r.fulfill({json:{data}});});
    await page.goto(`${base}/platform`);await page.waitForSelector('#publicLogAllowed');
+   assert.equal(new URL(page.url()).pathname+new URL(page.url()).hash,'/account#tab-platform','Old address opens the tab');
    assert.equal(await page.isChecked('#publicLogAllowed'),false);
-   await page.click('#publicLogAllowed');await page.waitForFunction(()=>document.getElementById('platformStatus').textContent==='');
+   await page.click('#publicLogAllowed');await page.waitForFunction(()=>document.getElementById('platformStatus')?.textContent==='');
    assert.deepEqual(writes.at(-1),{action:'public_log',enabled:true});assert.equal(await page.isChecked('#publicLogAllowed'),true,'Redrawn from the answer');
-   await page.click('#publicLogAllowed');await page.waitForFunction(()=>document.getElementById('platformStatus').textContent==='');
+   await page.click('#publicLogAllowed');await page.waitForFunction(()=>document.getElementById('platformStatus')?.textContent==='');
    assert.deepEqual(writes.at(-1),{action:'public_log',enabled:false});assert.deepEqual(errors,[]);await page.close();}
   console.log('PASS: Public Log page (closed message, totals, paging with labelled QSL marks, time only when allowed, exact search grid with ✓ / W and request link, not found, refusals, calendar and year switch, grid-square map, bars / 24 months / top DXCC, public endpoint only, no admin token, 1280 / 390 / 320 light and dark without sideways scrolling, search / map switched off); owner card (locked until allowed, save, page link, QRZ code with theme / rows / height, copy); administrator switch. Mock APIs only.');
 }finally{await browser.close();}})().catch(e=>{console.error(e);process.exit(1);});

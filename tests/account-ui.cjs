@@ -29,7 +29,7 @@ const {chromium} = require('./playwright.cjs');
       for (const value of ['om89', 'om89xp', 'om89xp12']) {
         await page.locator('#stationGrid').fill(value);
         await page.getByRole('button', {name: '保存', exact: true}).click();
-        await page.waitForFunction(() => document.getElementById('accountStatus').textContent === '台站位置已保存');
+        await page.waitForFunction(() => document.getElementById('accountStatus')?.textContent === '台站位置已保存');
         assert.equal(await page.locator('#stationGrid').inputValue(), value.toUpperCase());
       }
       assert.equal(writes, 3);

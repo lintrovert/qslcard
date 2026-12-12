@@ -42,6 +42,8 @@ async function sandbox(){
   "$GLOBALS['config']=['wavelog'=>['callsign'=>'BA1TEST']];",
   "function db() { return null; }","function oqrs_config(): array { return ['enabled'=>true,'station_ids'=>[1]]; }",''].join('\n'));
  fs.writeFileSync(path.join(root,'backend/lib/public-log.php'),STANDIN);
+ // the box's own switch (设置 → 控件) stands in as fixture.json's "enabled"
+ fs.writeFileSync(path.join(root,'backend/lib/widgets.php'),"<?php\nfunction widget_enabled($pdo, string $name): bool { return !empty(public_log_fixture()['enabled']); }\n");
  const fixture=state=>fs.writeFileSync(path.join(root,'fixture.json'),JSON.stringify({enabled:1,show_time:0,search:1,...state}));
  fixture({});
  const port=await new Promise(r=>{const s=net.createServer();s.listen(0,'127.0.0.1',()=>{const p=s.address().port;s.close(()=>r(p));});});
@@ -51,7 +53,7 @@ async function sandbox(){
  return {base,fixture,async stop(){await new Promise(r=>{if(server.exitCode!==null)return r();server.once('exit',r);server.kill();});fs.rmSync(root,{recursive:true,force:true,maxRetries:10,retryDelay:100});}};
 }
 // Public Log box for QRZ.com biographies (/widgets/log/<CALL>): QRZ runs no scripts, so everything is tested with
-// JavaScript switched off — no script in the page, framable by qrz.com only; totals and the three panels (two on a
+// JavaScript switched off — no script in the page, framable by any site; totals and the three panels (two on a
 // phone, RST hidden there); no sideways scrolling at phone and desktop widths; the height the Settings card suggests
 // (250 + 50 for the search + 31 per row) holds the box at QRZ's width; paging links and the search form answer inside
 // the frame and keep theme and size; the request link carries station and call sign; bad input is refused; the time
@@ -60,7 +62,7 @@ async function sandbox(){
  const context=await browser.newContext({locale:'en-US',javaScriptEnabled:false});
  const first=await context.request.get(site.base+'/widgets/log/BA1TEST');
  assert.equal(first.status(),200);assert.equal(first.headers()['x-frame-options'],undefined);
- assert.match(first.headers()['content-security-policy'],/frame-ancestors https:\/\/www\.qrz\.com https:\/\/qrz\.com;/);
+ assert.match(first.headers()['content-security-policy'],/frame-ancestors \*;/);
  assert.ok(!/<script/i.test(await first.text()),'No script in the box');
  assert.equal(first.headers()['cache-control'],'public, max-age=300');
 
@@ -121,5 +123,5 @@ async function sandbox(){
  assert.equal(closed.status(),404);assert.equal(closed.headers()['cache-control'],'no-store');
  await page.goto(site.base+'/widgets/log/BA1TEST');assert.match(await page.textContent('#logClosed'),/not available/);
  assert.equal(await page.locator('#logRecent').count(),0);
- console.log('PASS: QRZ Public Log box — no script (works in QRZ\'s no-script sandbox), framable by qrz.com only, totals and panels (two on a phone, RST hidden), no sideways scrolling, the suggested frame height holds 5 / 10 / 25 rows, paging and search inside the frame keep theme and size, request link with station and call sign, search answers not cached, bad input refused and escaped, time of day only when allowed, no search when switched off, other call signs and closed log → 404.');
+ console.log('PASS: QRZ Public Log box — no script (works in QRZ\'s no-script sandbox), framable by any site, totals and panels (two on a phone, RST hidden), no sideways scrolling, the suggested frame height holds 5 / 10 / 25 rows, paging and search inside the frame keep theme and size, request link with station and call sign, search answers not cached, bad input refused and escaped, time of day only when allowed, no search when switched off, other call signs and closed log → 404.');
 }finally{await browser.close();await site.stop();}})().catch(e=>{console.error(e);process.exit(1);});

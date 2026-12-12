@@ -22,7 +22,7 @@ const actions={card_update:'编辑寄送记录',card_receipt:'访客扫码签收
   const text=await page.locator('#businessAuditList').textContent();
   assert.match(text,/编辑寄送记录/);assert.match(text,/QSL-1 K1ABC/);assert.match(text,/修改：地址、寄出日期/);assert.match(text,/访客/);
   assert.equal(await page.locator('#businessAuditList img').count(),0,'Audit text must not render HTML');
-  fail=true;await page.locator('#businessAuditMore').click();await page.waitForFunction(()=>document.getElementById('businessAuditStatus').textContent==='测试读取失败');assert.equal(await page.locator('#businessAuditList > div').count(),2);
+  fail=true;await page.locator('#businessAuditMore').click();await page.waitForFunction(()=>document.getElementById('businessAuditStatus')?.textContent==='测试读取失败');assert.equal(await page.locator('#businessAuditList > div').count(),2);
   fail=false;await page.locator('#businessAuditMore').click();await page.waitForFunction(()=>document.querySelectorAll('#businessAuditList > div').length===3);
   assert.match(await page.locator('#businessAuditList').textContent(),/确认实际寄出.*寄出 2026-11-10/);assert.ok(await page.locator('#businessAuditMore').isHidden());
   await page.locator('#businessAuditEntity').selectOption('plan');await page.waitForFunction(()=>document.querySelectorAll('#businessAuditList > div').length===2);

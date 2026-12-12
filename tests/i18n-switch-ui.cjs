@@ -81,7 +81,7 @@ const switchTo = async (page, code) => { await page.click('#languageToggle'); aw
     await page.waitForFunction(() => document.getElementById('registerCodeRow')?.hidden===false);
     await page.locator('#registerEmail').fill('new@example.test');
     await page.locator('#registerSendCode').click();
-    await page.waitForFunction(() => document.getElementById('registerStatus').textContent.includes('验证码已发送'));
+    await page.waitForFunction(() => document.getElementById('registerStatus')?.textContent.includes('验证码已发送'));
     await switchTo(page, 'fr');
     const status = await page.locator('#registerStatus').textContent(), button = await page.locator('#registerSendCode').textContent();
     assert.ok(!chinese.test(status) && status.includes('new@example.test'), 'status in French: ' + status);
