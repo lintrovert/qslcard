@@ -52,7 +52,7 @@ const { chromium } = require('./playwright.cjs');
       await page.locator('#saveOwnerSettings').click();
       await page.waitForFunction(() => document.getElementById('ownerSettingsStatus')?.textContent === '默认地址已保存');
       // the records editor (Vue) previews it, as text
-      await page.goto(`${base}/`);
+      await page.goto(`${base}/shipments`);   // "/" is the home page now
       await page.click('#newBtn');
       await page.waitForFunction(owner => document.getElementById('returnAddressPreview')?.textContent.includes(owner), ownerAddress);
       assert.equal(await page.locator('#returnAddressPreview img').count(), 0);

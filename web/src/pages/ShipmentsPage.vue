@@ -3,7 +3,7 @@
 // filters, selection across pages, batch label / envelope printing, CSV export and the request actions. Also the
 // former "shipping records" page: new record (or from a Wavelog QSO), CSV import, edit / delete in a side panel.
 import { computed, onMounted, ref, watch } from 'vue'
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import {
   ArrowLeft, ArrowRight, BellOff, Check, CheckCheck, Download, Ellipsis, Filter, Inbox, ListChecks, Mail, MessageSquareText, Plus, Printer, RefreshCw, RotateCcw, Search, Send, Truck, Upload, X,
 } from 'lucide-vue-next'
@@ -30,7 +30,7 @@ import CsvImport from '@/components/records/CsvImport.vue'
 import Modal from '@/components/ui/Modal.vue'
 import { DropdownMenuContent, DropdownMenuItem, DropdownMenuPortal, DropdownMenuRoot, DropdownMenuTrigger } from 'reka-ui'
 
-const route = useRoute()
+const route = useRoute(), router = useRouter()
 const printer = ref<InstanceType<typeof PrintDialog>>()
 const planner = ref<InstanceType<typeof PlanDialog>>()
 const shipper = ref<InstanceType<typeof ShipDialog>>()
@@ -49,7 +49,8 @@ function editPlan(planId: number | string) {
 }
 const fromField = ref<InstanceType<typeof DateParts>>(), toField = ref<InstanceType<typeof DateParts>>()
 
-const status = ref('')
+// ?status=review etc. (links from the home page) opens on that stage
+const status = ref(['review', 'pending', 'sent', 'received', 'declined'].includes(String(route.query.status)) ? String(route.query.status) : '')
 const search = ref('')
 const from = ref(''), to = ref(''), fromBad = ref(false), toBad = ref(false)
 const incoming = ref('')
@@ -161,6 +162,8 @@ onMounted(async () => {
     try { records.value?.open(null, JSON.parse(picked)) } catch { store.message = () => t('关联信息无效，请重新选择 QSO。') }
   }
   if (!(await load())) return
+  // ?new=1 (home page shortcut): the new-record panel
+  if (route.query.new === '1') { void router.replace({ query: { ...route.query, new: undefined } }); records.value?.open(null); return }
   // old "shipping records" links (/?card=…) arrive as ?record=…
   const recordId = String(route.query.record || '')
   if (recordId) { void records.value?.openId(recordId); return }

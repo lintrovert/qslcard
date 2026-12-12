@@ -104,7 +104,7 @@ const visibleText = page => page.evaluate(() => {
         if (name === 'platform-audit.php') return route.fulfill({json: {data: {items: [], next_before: null, actions: {}}}});
         return route.fulfill({json: {data: {site_name: 'T', account_login: true}}});
       });
-      await page.goto('http://127.0.0.1:8090/platform');
+      await page.goto('http://127.0.0.1:8090/system#tab-features');   // 系统设置 → 系统功能 holds the default quota
       await page.waitForFunction(() => document.getElementById('defaultQuota')?.value === '200');
       await page.locator('#defaultQuota').fill('300');
       await page.locator('#defaultQuota').locator('xpath=ancestor::form//button').first().click();
@@ -114,6 +114,7 @@ const visibleText = page => page.evaluate(() => {
       if (language === 'fr') assert.ok(!chinese.test(await page.locator('#platformStatus').textContent()), 'French admin error still Chinese');
       else assert.equal(await page.locator('#platformStatus').textContent(), message);
       // script-rendered member and invite rows (statuses, buttons, usage, labels) follow the page language
+      await page.click('#tab-users-button');await page.locator('#platformUsers').waitFor();
       const adminText = () => page.evaluate(() => {
         const parts = []; for (const id of ['platformUsers', 'inviteList', 'platformAdmin']) { const root = document.getElementById(id); if (!root) continue;
           const walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT); while (walk.nextNode()) { const el = walk.currentNode.parentElement; if (el && el.offsetParent !== null) parts.push(walk.currentNode.textContent); }

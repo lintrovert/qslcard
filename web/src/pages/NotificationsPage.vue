@@ -4,9 +4,10 @@
 // switch per type (codes needed to sign up, verify or recover are always sent), "restore defaults" (a draft until
 // saved), an unsaved-changes guard when switching type, the ending every mail gets, and a test mail.
 import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
+import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { BellRing, Braces, Inbox, KeyRound, Mail, MailCheck, RefreshCw, RotateCcw, Send, Settings2 } from 'lucide-vue-next'
 import { api, apiBase, token } from '@/lib/api'
+import { systemAdmin } from '@/lib/site'
 import { t } from '@/lib/i18n'
 import Button from '@/components/ui/Button.vue'
 import Field from '@/components/ui/Field.vue'
@@ -80,7 +81,7 @@ function switchKind(next: Kind) {
   if (busy.value || next === kind.value) return
   if (dirty.value && !confirm(t('当前模板尚未保存，确认切换并放弃修改？'))) return
   kind.value = next
-  void router.replace({ query: { ...route.query, kind: next } })
+  void router.replace({ query: { ...route.query, kind: next }, hash: route.hash })   // keep #tab-templates (the page is a Settings tab)
   void load()
 }
 // on phones the types are one row to swipe: keep the chosen one in view
@@ -130,7 +131,7 @@ async function sendTest() {
   finally { testBusy.value = false }
 }
 
-onMounted(() => { if (route.query.kind !== kind.value) void router.replace({ query: { ...route.query, kind: kind.value } }); void load() })
+onMounted(() => { if (route.query.kind !== kind.value) void router.replace({ query: { ...route.query, kind: kind.value }, hash: route.hash }); void load() })
 const tab = 'inline-flex flex-1 items-center justify-center gap-2 rounded-lg px-3 py-2 text-sm font-medium whitespace-nowrap max-sm:gap-1.5 max-sm:px-2 max-sm:text-[13px] text-muted-foreground transition-colors hover:text-foreground aria-selected:bg-primary aria-selected:text-primary-foreground aria-selected:shadow-sm disabled:opacity-60'
 </script>
 
@@ -203,7 +204,7 @@ const tab = 'inline-flex flex-1 items-center justify-center gap-2 rounded-lg px-
           <p id="notificationMailStatus" role="status" :class="['text-xs [overflow-wrap:anywhere]', mailReady ? 'text-muted-foreground' : 'text-warning']">{{ ready ? (mailReady ? t('发件人：{0}', [fromAddress]) : t('邮件服务尚未启用')) : '' }}</p>
           <Button id="notificationMailTest" variant="outline" :disabled="!ready || !mailReady || testBusy" @click="sendTest"><Mail />{{ t('发送测试邮件') }}</Button>
           <p id="notificationMailTestStatus" role="status" aria-live="polite" class="text-xs text-muted-foreground empty:hidden">{{ testStatus }}</p>
-          <a href="/account#tab-mail" class="text-xs font-medium text-primary hover:underline">{{ t('发信服务器与签收提醒已移到“设置 → 邮件”') }}</a>
+          <RouterLink v-if="systemAdmin" id="notificationMailServer" to="/system#tab-mail" class="text-xs font-medium text-primary hover:underline">{{ t('发信服务器在“系统设置 → 发信服务器”') }}</RouterLink>
         </section>
       </aside>
     </form>

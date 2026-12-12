@@ -5,7 +5,7 @@ import { RouterLink, useRoute } from 'vue-router'
 import { Toaster, toast } from 'vue-sonner'
 import { ChevronDown, LogOut, Menu, X } from 'lucide-vue-next'
 import { t } from '@/lib/i18n'
-import { loadSite, logout, site, siteLoaded, siteName, theme } from '@/lib/site'
+import { loadSite, logout, site, siteLoaded, siteName, systemAdmin, theme } from '@/lib/site'
 import { navSections, type NavEntry } from '@/lib/nav'
 import { watchSession } from '@/lib/session'
 import Button from '@/components/ui/Button.vue'
@@ -30,7 +30,7 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey))
 
 // Optional features appear only once the site confirms them (never by default when the settings cannot be read).
 const visible = (feature?: string) => !feature || (siteLoaded.value && site[`${feature}_available` as 'wavelog_available'] !== false)
-const shown = (entry: NavEntry) => visible(entry.feature)
+const shown = (entry: NavEntry) => visible(entry.feature) && (!entry.admin || systemAdmin.value)
 // sections with something to show, each with its title
 // a group (the maps) keeps the entries it may show, and is left out when none is left
 const withChildren = (entry: NavEntry): NavEntry => (entry.children ? { ...entry, children: entry.children.filter(shown) } : entry)
@@ -78,8 +78,8 @@ onBeforeUnmount(() => stopWatch())
         <span class="truncate" data-site-name>{{ siteName }}</span>
       </a>
       <div class="flex-1 space-y-5 overflow-y-auto px-3 pt-2 pb-4">
-        <div v-for="section in sections" :key="section.key" class="space-y-0.5" role="group" :aria-labelledby="`navSection-${section.key}`" :data-nav-section="section.key">
-          <p :id="`navSection-${section.key}`" class="px-3 pb-1 text-[11px] font-medium tracking-wide text-muted-foreground/75 uppercase">{{ t(section.title) }}</p>
+        <div v-for="section in sections" :key="section.key" class="space-y-0.5" role="group" :aria-labelledby="section.title ? `navSection-${section.key}` : undefined" :aria-label="section.title ? undefined : t(section.entries[0].label)" :data-nav-section="section.key">
+          <p v-if="section.title" :id="`navSection-${section.key}`" class="px-3 pb-1 text-[11px] font-medium tracking-wide text-muted-foreground/75 uppercase">{{ t(section.title) }}</p>
           <template v-for="entry in section.entries" :key="entry.href">
             <div v-if="entry.children" :data-nav-group="groupKey(entry)">
               <button

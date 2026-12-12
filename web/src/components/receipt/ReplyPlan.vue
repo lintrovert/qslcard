@@ -71,7 +71,7 @@ function openTemplate(event: Event) { if (!confirm(t('打开回卡邮件模板�
       <label v-show="mailShown" :id="`${prefix}MailLabel`" class="flex items-center gap-2.5 text-sm">
         <input :id="`${prefix}Mail`" v-model="mail" type="checkbox" class="size-4 accent-primary" :disabled="mailDisabled">{{ t('发送 QSL 妥收邮件，并告知将安排回卡') }}
       </label>
-      <a v-show="mailAllowed" :id="`${prefix}MailTemplate`" href="/notifications?kind=receipt" class="text-xs font-medium text-primary hover:underline" @click="openTemplate">{{ t('回卡邮件模板设置') }}</a>
+      <a v-show="mailAllowed" :id="`${prefix}MailTemplate`" href="/account?kind=receipt#tab-templates" class="text-xs font-medium text-primary hover:underline" @click="openTemplate">{{ t('回卡邮件模板设置') }}</a>
     </fieldset>
     <p :id="`${prefix}Notice`" role="status" class="text-sm text-muted-foreground empty:hidden">{{ notice }}</p>
   </div>

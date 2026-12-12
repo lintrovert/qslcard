@@ -31,7 +31,7 @@ async function visitorPage(browser,{theme='light',width=1280,settings={show_time
     const json=(data,status=200)=>r.fulfill({status,json:status===200?{data}:{error:data}});
     if(url.pathname.endsWith('/site.php'))return json({site_name:'Fixture Station',account_login:true});
     if(!url.pathname.endsWith('/public-log.php'))return json('unexpected',404);
-    if(closed)return json('公开日志未开放。',404);
+    if(closed)return json('通联日志未开放。',404);
     if(q.get('call')){const call=q.get('call');if(call==='BAD1/X/Y')return json('请输入有效的呼号。',422);if(call==='SLOW1')return json('请求过于频繁，请稍后再试。',429);
       return json(call==='JA1AAA'?found:{call,qsos:0,first:null,last:null,cells:[]});}
     if(q.get('map'))return json(squares);
@@ -45,12 +45,12 @@ async function visitorPage(browser,{theme='light',width=1280,settings={show_time
 (async()=>{const browser=await chromium.launch({headless:true,channel:'chrome'});try{
   // closed
   {const {page,errors}=await visitorPage(browser,{closed:true});await page.waitForSelector('#logError');
-   assert.equal(await page.textContent('#logError'),'公开日志未开放。');assert.equal(await page.locator('#logRecent').count(),0);assert.deepEqual(errors,[]);await page.close();}
+   assert.equal(await page.textContent('#logError'),'通联日志未开放。');assert.equal(await page.locator('#logRecent').count(),0);assert.deepEqual(errors,[]);await page.close();}
 
   for(const theme of ['light','dark'])for(const width of [1280,390,320]){
     const {page,errors,requests}=await visitorPage(browser,{theme,width});
     await page.waitForSelector('#logRecent tbody tr');
-    assert.equal(await page.textContent('#logTitle'),'BA1TEST 公开日志');
+    assert.equal(await page.textContent('#logTitle'),'BA1TEST 通联日志');
     assert.equal(await page.textContent('[data-stat="qsos"] strong'),'1,234');assert.equal(await page.textContent('[data-stat="dxcc"] strong'),'88 (41)');
     assert.equal(await page.textContent('[data-stat="confirmed"] strong'),'321 · 26%');
     assert.equal(requests[0].query.station,'BA1TEST','Station from the address, upper case');
@@ -83,9 +83,15 @@ async function visitorPage(browser,{theme='light',width=1280,settings={show_time
       assert.equal(await page.getAttribute('#logCalendar [data-count="12"]','title'),'2026-03-28: 12 条 QSO');
       assert.match(await page.getAttribute('#logCalendar [data-count="12"]','class'),/bg-primary(\s|$)/);assert.match(await page.getAttribute('#logCalendar [data-count="1"]','class'),/bg-primary\/25/);
       await page.selectOption('#logYear','2025');await page.waitForFunction(()=>document.getElementById('logCalendar')?.textContent.includes('2025 年有 2 天通联，共 5 条 QSO'));
-      // map of grid squares
+      // heat map of grid squares: the heat canvas is painted, small dots carry the labels, a density legend
       await page.waitForFunction(()=>window.publicLogMap);
       assert.equal(await page.evaluate(()=>{let n=0;window.publicLogMap.eachLayer(l=>{if(l instanceof window.L.CircleMarker&&l.getTooltip())n++;});return n;}),3);
+      assert.equal(await page.evaluate(()=>{let r=0;window.publicLogMap.eachLayer(l=>{if(l instanceof window.L.CircleMarker)r=Math.max(r,l.getRadius());});return r;}),2,'small dots over the heat');
+      await page.waitForSelector('#logMap canvas.qso-heat');
+      assert.ok(await page.evaluate(()=>{const c=document.querySelector('#logMap canvas.qso-heat'),d=c.getContext('2d').getImageData(0,0,c.width,c.height).data;let n=0;for(let i=3;i<d.length;i+=4)if(d[i]>0)n++;return n;})>500,'heat painted');
+      assert.match(await page.textContent('#logMapLegend'),/QSO 密度\s*少\s*多/);
+      assert.equal(await page.textContent('section[aria-label="通联热力图"] h2'),'通联热力图');
+      await page.locator('#logMap').screenshot({path:require('node:path').join(require('node:os').tmpdir(),'qsl-public-log-heat.png')});
       // bars, months, DXCC
       assert.deepEqual(await page.locator('[data-chart="band"] .truncate').allInnerTexts(),['20m','40m','15m']);
       assert.deepEqual(await page.locator('[data-chart="year"] .truncate').allInnerTexts(),['2026','2025','2024'],'Newest year first');
@@ -151,18 +157,17 @@ async function visitorPage(browser,{theme='light',width=1280,settings={show_time
    assert.match(await page.textContent('#publicLogNotAllowed'),/系统管理员尚未允许公开日志/);assert.equal(await page.locator('#publicLogGlobal, #publicLogNotAllowed a').count(),0,'No site-wide switch for members');
    assert.ok(await page.locator('#publicLogEnabled').isDisabled());assert.deepEqual(errors,[]);await page.close();}
 
-  // the system administrator's switch (Settings → 账号平台; /platform opens that tab)
+  // the system administrator's switch (系统设置 → 系统功能)
   {const page=await browser.newPage({locale:'zh-CN',viewport:{width:1280,height:1000}}),writes=[],errors=[];page.on('pageerror',e=>errors.push(e.message));
    const data={is_admin:true,can_invite:true,registration_open:0,public_log_allowed:0,invites_enabled:1,invite_days:7,features:{},users:[],invites:[]};
    await page.route('**/api/**',async r=>{if(r.request().url().includes('site.php'))return r.fulfill({json:{data:{site_name:'QSL',account_login:false}}});
      if(r.request().method()==='POST'){const body=r.request().postDataJSON();writes.push(body);if(body.action==='public_log')data.public_log_allowed=body.enabled?1:0;return r.fulfill({json:{data:{ok:true}}});}
      return r.fulfill({json:{data}});});
-   await page.goto(`${base}/platform`);await page.waitForSelector('#publicLogAllowed');
-   assert.equal(new URL(page.url()).pathname+new URL(page.url()).hash,'/account#tab-platform','Old address opens the tab');
+   await page.goto(`${base}/system#tab-features`);await page.waitForSelector('#publicLogAllowed',{state:'visible'});
    assert.equal(await page.isChecked('#publicLogAllowed'),false);
    await page.click('#publicLogAllowed');await page.waitForFunction(()=>document.getElementById('platformStatus')?.textContent==='');
    assert.deepEqual(writes.at(-1),{action:'public_log',enabled:true});assert.equal(await page.isChecked('#publicLogAllowed'),true,'Redrawn from the answer');
    await page.click('#publicLogAllowed');await page.waitForFunction(()=>document.getElementById('platformStatus')?.textContent==='');
    assert.deepEqual(writes.at(-1),{action:'public_log',enabled:false});assert.deepEqual(errors,[]);await page.close();}
-  console.log('PASS: Public Log page (closed message, totals, paging with labelled QSL marks, time only when allowed, exact search grid with ✓ / W and request link, not found, refusals, calendar and year switch, grid-square map, bars / 24 months / top DXCC, public endpoint only, no admin token, 1280 / 390 / 320 light and dark without sideways scrolling, search / map switched off); owner card (locked until allowed, save, page link, QRZ code with theme / rows / height, copy); administrator switch. Mock APIs only.');
+  console.log('PASS: Public Log page (closed message, totals, paging with labelled QSL marks, time only when allowed, exact search grid with ✓ / W and request link, not found, refusals, calendar and year switch, grid-square heat map, bars / 24 months / top DXCC, public endpoint only, no admin token, 1280 / 390 / 320 light and dark without sideways scrolling, search / map switched off); owner card (locked until allowed, save, page link, QRZ code with theme / rows / height, copy); administrator switch. Mock APIs only.');
 }finally{await browser.close();}})().catch(e=>{console.error(e);process.exit(1);});

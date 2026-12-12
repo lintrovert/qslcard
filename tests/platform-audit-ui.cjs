@@ -20,7 +20,7 @@ const {chromium}=require('./playwright.cjs');
    if(request.method()==='POST')return route.fulfill({status:422,json:{error:'模拟保存失败'}});
    return route.fulfill({json:{data:platform}});
   });
-  await page.goto('http://127.0.0.1:8090/platform');await page.locator('#platformAudit:not([hidden])').waitFor();
+  await page.goto('http://127.0.0.1:8090/system#tab-audit');await page.locator('#platformAudit').waitFor();
   assert.equal(reads.length,0);
   await page.locator('#platformAudit summary').click();await page.locator('#auditRows li').waitFor();
   assert.equal(await page.locator('#auditRows img').count(),0);assert.match(await page.locator('#auditRows').innerText(),/<img src=x/);
@@ -30,13 +30,15 @@ const {chromium}=require('./playwright.cjs');
   await page.locator('#auditAction').selectOption('ban');await page.getByText('暂无操作记录',{exact:true}).waitFor();
   failRead=true;await page.locator('#platformAudit button[type=submit]').click();await page.getByText('无法读取操作记录，请检查本站数据库连接和审计表读取权限。',{exact:true}).waitFor();assert.equal(await page.locator('#auditRows li').count(),0);
   failRead=false;await page.locator('#auditAction').selectOption('permissions');await page.locator('#auditRows li').waitFor();
+  await page.click('#tab-users-button');   // member permissions are in 用户管理; the log keeps its state meanwhile
   await page.locator('#platformUsers fieldset input').uncheck();await page.getByText('模拟保存失败',{exact:true}).waitFor();assert.equal(await page.locator('#platformUsers fieldset input').isChecked(),true);
+  await page.click('#tab-audit-button');
   await page.locator('#auditRows li').waitFor();
   await page.locator('#platformAudit').scrollIntoViewIfNeeded();
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
   await page.screenshot({path:path.join(os.tmpdir(),`qsl-audit-${theme}-${width}.png`)});
   platform.is_admin=false;platform.users=[];await page.reload();await page.getByText('尚未获得邀请权限。').waitFor({state:'hidden'});
-  await page.waitForFunction(()=>document.getElementById('platformAdmin')?.hidden===true);assert.equal(await page.locator('#platformAudit').isVisible(),false);
+  await page.waitForFunction(()=>document.getElementById('platformAdmin')?.hidden===true);assert.equal(await page.locator('#platformAudit').count(),0);
   assert.deepEqual(errors,[]);await page.close();
  }
  console.log('PASS: audit role visibility, lazy loading, filtering, pagination, errors/retry, XSS-safe text, failed permission rollback; light/dark at 1440/390/320. Mock APIs only.');

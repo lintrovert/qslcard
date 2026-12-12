@@ -2,7 +2,7 @@
 // Settings → Site: this account's Public Log (/log?station=CALL) — on / off and what visitors see. The Public Log box
 // for other sites (/widgets/log/CALL) has its own switch, size and code under 控件 and shows what is set here.
 // It can only be switched on while public logs are allowed site-wide; the system administrator has that switch here
-// too (the same one as in 账号平台), so both are set in one place.
+// too (the same one as in 系统设置 → 系统功能), so both are set in one place.
 import { computed, onMounted, reactive } from 'vue'
 import { RouterLink } from 'vue-router'
 import { BookOpenText } from 'lucide-vue-next'
@@ -67,7 +67,7 @@ const pageUrl = computed(() => `${location.origin}/log?${state.tenant && !state.
         <div class="grid gap-3 sm:grid-cols-2">
           <label class="flex items-center gap-3 text-sm"><Switch id="publicLogTime" v-model="state.showTime" />{{ t('显示通联时间（时:分）') }}</label>
           <label class="flex items-center gap-3 text-sm"><Switch id="publicLogSearch" v-model="state.search" />{{ t('允许访客查询呼号') }}</label>
-          <label class="flex items-center gap-3 text-sm"><Switch id="publicLogMap" v-model="state.map" />{{ t('显示通联网格地图') }}</label>
+          <label class="flex items-center gap-3 text-sm"><Switch id="publicLogMap" v-model="state.map" />{{ t('显示通联热力图') }}</label>
           <Field :label="t('每页 QSO 数')" for="publicLogCount">
             <NativeSelect id="publicLogCount" v-model.number="state.count"><option v-for="n in [10, 25, 50]" :key="n" :value="n">{{ n }}</option></NativeSelect>
           </Field>

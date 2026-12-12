@@ -2,15 +2,18 @@
 // `feature` hides an entry while the site reports that feature as unavailable; a section whose entries are all hidden
 // is left out with its title. `children` makes a collapsible group (its own href is only a key); the group is shown while
 // one of its entries is.
-import { FileText, Globe2, Image, Inbox, Mail, Map, MapPin, MapPinned, Radio, Send, Settings, type LucideIcon } from 'lucide-vue-next'
+import { FileText, Globe2, House, Image, Inbox, Map, MapPin, MapPinned, Radio, Send, ServerCog, UserCog, type LucideIcon } from 'lucide-vue-next'
 
-export interface NavEntry { href: string; label: string; icon: LucideIcon; feature?: 'wavelog' | 'requests'; spa?: boolean; also?: string[]; children?: NavEntry[] }
-export type NavSectionKey = 'cards' | 'log' | 'requests' | 'system'
+// `admin`: only for the system administrator (系统设置)
+export interface NavEntry { href: string; label: string; icon: LucideIcon; feature?: 'wavelog' | 'requests'; spa?: boolean; also?: string[]; admin?: boolean; children?: NavEntry[] }
+export type NavSectionKey = 'home' | 'cards' | 'log' | 'requests' | 'system'
 export interface NavSection { key: NavSectionKey; title: string; entries: NavEntry[] }
 
 const sections: NavSection[] = [
+  // the home page stands alone above the titled sections
+  { key: 'home', title: '', entries: [{ href: '/', label: '首页', icon: House, spa: true, also: ['/index.html'] }] },
   { key: 'cards', title: 'QSL 卡片', entries: [
-    { href: '/shipments', label: '卡片寄送', icon: Send, spa: true, also: ['/reply-plans', '/'] },
+    { href: '/shipments', label: '卡片寄送', icon: Send, spa: true, also: ['/reply-plans'] },
     { href: '/received', label: '收到的 QSL', icon: Image, spa: true },
   ] },
   { key: 'log', title: '通联日志', entries: [
@@ -25,9 +28,10 @@ const sections: NavSection[] = [
     { href: '/request', label: '来卡申请', icon: FileText, feature: 'requests' },
     { href: '/eqsl', label: 'eQSL卡申请凭证', icon: Inbox, feature: 'requests', spa: true },
   ] },
-  { key: 'system', title: '系统管理', entries: [
-    { href: '/account', label: '设置', icon: Settings, spa: true, also: ['/integration', '/platform'] },
-    { href: '/notifications', label: '邮件模板', icon: Mail, spa: true },
+  // 用户设置: this account's own settings (mail templates included); 系统设置: accounts, permissions and site-wide matters
+  { key: 'system', title: '设置', entries: [
+    { href: '/account', label: '用户设置', icon: UserCog, spa: true, also: ['/integration', '/notifications'] },
+    { href: '/system', label: '系统设置', icon: ServerCog, spa: true, admin: true, also: ['/platform'] },
   ] },
 ]
 export const navSections = sections

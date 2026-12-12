@@ -113,10 +113,5 @@ const link = 'inline-flex items-center gap-1.5 rounded-lg border bg-card px-3.5 
       <StatusLine id="appearanceStatus" :text="footer.status" :error="footer.error" />
     </SettingsCard>
 
-    <SettingsCard :title="t('更多')">
-      <div class="flex flex-wrap gap-2">
-        <a href="/notifications" :class="link">{{ t('邮件模板') }}<ArrowUpRight class="size-4" /></a>
-      </div>
-    </SettingsCard>
   </div>
 </template>

@@ -20,7 +20,7 @@ async function signIn(context,choice){
  assert.match(await page.textContent('#rememberPrompt'),/保存登录信息？.*30 天.*一小时/s);
  assert.equal(await page.evaluate(()=>sessionStorage.getItem('qsl_admin_token')),null,'Nothing stored before the answer');
  await page.click(choice?'#rememberYes':'#rememberNo');
- await page.waitForURL(u=>new URL(u).pathname==='/shipments');
+ await page.waitForURL(u=>new URL(u).pathname==='/');   // the home page
  return {page,calls};
 }
 const cookie=async context=>(await context.cookies('http://127.0.0.1:8090')).find(c=>c.name==='qsl_session');
@@ -34,10 +34,10 @@ const cookie=async context=>(await context.cookies('http://127.0.0.1:8090')).fin
   const tab=await context.newPage();const headers=[];
   await tab.route('**/api/**',r=>{headers.push(r.request().headers()['x-admin-token']||'');const e=new URL(r.request().url()).pathname.split('/').pop();return r.fulfill({json:{data:e==='site.php'?site:e==='cards.php'?[]:{}}})});
   await tab.goto('http://127.0.0.1:8090/');await tab.waitForTimeout(800);
-  assert.ok(headers.includes(TOKEN),'New tab uses the saved sign-in');assert.equal(new URL(tab.url()).pathname,'/shipments','Home (/) opens card shipping');
+  assert.ok(headers.includes(TOKEN),'New tab uses the saved sign-in');assert.equal(new URL(tab.url()).pathname,'/','Home (/) stays on the home page');
   // a saved sign-in is not signed out for being idle
   await tab.evaluate(()=>sessionStorage.setItem('qsl_last_activity',String(Date.now()-3*3600000)));await tab.reload();await tab.waitForTimeout(800);
-  assert.equal(new URL(tab.url()).pathname,'/shipments','Saved sign-in survives idle time');
+  assert.equal(new URL(tab.url()).pathname,'/','Saved sign-in survives idle time');
   // sign out: server told, cookie and tab copy gone
   let out=false;await tab.route('**/api/auth.php*',r=>{out=true;return r.fulfill({json:{data:{logged_out:true}}})});
   if(await tab.locator('#navigationToggle').isVisible())await tab.click('#navigationToggle');
@@ -60,7 +60,7 @@ const cookie=async context=>(await context.cookies('http://127.0.0.1:8090')).fin
   // recent activity keeps it
   await page.evaluate(t=>{sessionStorage.setItem('qsl_admin_token',t);sessionStorage.setItem('qsl_session_mode','idle');sessionStorage.setItem('qsl_last_activity',String(Date.now()-50*60000));},TOKEN);
   await page.goto('http://127.0.0.1:8090/');await page.waitForTimeout(800);await page.mouse.click(5,5);await page.waitForTimeout(300);
-  assert.equal(new URL(page.url()).pathname,'/shipments','50 minutes idle: still signed in');
+  assert.equal(new URL(page.url()).pathname,'/','50 minutes idle: still signed in');
   assert.ok(Date.now()-Number(await page.evaluate(()=>sessionStorage.getItem('qsl_last_activity')))<60000,'Activity recorded');
   await context.close();}
  // ---- saving fails: stays on the question with a message
@@ -73,6 +73,6 @@ const cookie=async context=>(await context.cookies('http://127.0.0.1:8090')).fin
   await page.waitForSelector('#rememberPrompt');assert.match(await page.textContent('#rememberTitle'),/Save your sign-in\?/,'Translated');
   await page.click('#rememberYes');await page.waitForFunction(()=>document.getElementById('rememberError').textContent.length>0);
   assert.equal(new URL(page.url()).pathname,'/login');assert.equal(await cookie(context),undefined);
-  await page.click('#rememberNo');await page.waitForURL(u=>new URL(u).pathname==='/shipments');await context.close();}
+  await page.click('#rememberNo');await page.waitForURL(u=>new URL(u).pathname==='/');await context.close();}
  console.log('PASS: sign-in asks every time whether to save it; saved = server asked for 30 days + 30-day SameSite=Strict cookie (new tabs signed in, idle time ignored, token still sent as the header, sign-out clears it); not saved = this tab only, signed out after an hour without activity with a notice (server session ended too), activity keeps it; failed save keeps the question; translated. Mock APIs only.');
 }finally{await browser.close();}})().catch(e=>{console.error(e);process.exit(1);});

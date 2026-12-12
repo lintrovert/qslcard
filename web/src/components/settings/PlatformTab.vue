@@ -1,9 +1,11 @@
 <script setup lang="ts">
-// Settings → 账号平台: registration and invite policy, the public-log switch, default image quota and new accounts
-// (system administrator), member stations, invite codes (anyone allowed to invite), and the platform log. Read each
-// time the tab is opened (other tabs can change the same switches); every action reloads the data afterwards.
+// The account platform, shown in parts (`section`): in 系统设置 (system administrator) 用户管理 = new accounts and
+// every member with their permissions and quota, 注册与邀请 = registration / invite policy, invite codes and the sign-up
+// address, 系统功能 = the public-log switch and the default image quota, 操作记录 = the platform
+// log; in 用户设置 a member's own invite codes. All parts stay built (only shown or hidden), so drafts survive switching. Read each time it is shown or switches part (other tabs can change the
+// same switches); every action reloads the data afterwards.
 import { computed, reactive, ref, watch } from 'vue'
-import { Check, Copy, ExternalLink, HardDrive, KeyRound, Ticket, UserPlus, Users } from 'lucide-vue-next'
+import { BookOpen, Check, Copy, ExternalLink, HardDrive, KeyRound, Ticket, UserPlus, Users } from 'lucide-vue-next'
 import { api } from '@/lib/api'
 import { t } from '@/lib/i18n'
 import { passwordMessage, passwordValid } from '@/lib/password'
@@ -17,7 +19,8 @@ import DateTimeParts from '@/components/DateTimeParts.vue'
 interface Invite { token_hash: string; code?: string; issuer?: string; issuer_name?: string; issuer_callsign?: string; recipient_callsign?: string; used_by?: string | null; expires_at: string; revoked: number | string; banned: number | string; deleted: number | string }
 interface Platform { is_admin: boolean; can_invite: boolean; registration_open: number | string; public_log_allowed?: number | string; invites_enabled: number | string; invite_days: number; default_quota_mb?: number; features?: Record<string, string>; users: Member[]; invites: Invite[] }
 
-const props = defineProps<{ active: boolean }>()
+export type PlatformSection = 'users' | 'registration' | 'features' | 'audit' | 'invites'
+const props = withDefaults(defineProps<{ active: boolean; section?: PlatformSection }>(), { section: 'invites' })
 const data = ref<Platform | null>(null), busy = ref(false), status = ref(''), version = ref(0)
 const policy = reactive({ enabled: false, days: '7' }), defaultQuota = ref('200')
 const newUser = reactive({ callsign: '', username: '', password: '', email: '' })
@@ -62,7 +65,9 @@ async function copyRegister() {
   catch { status.value = t('无法复制，请手动选择地址。') }
 }
 const showInvites = computed(() => !!data.value && (data.value.can_invite || (data.value.invites?.length ?? 0) > 0))
-watch(() => props.active, active => { if (active && !busy.value) load().catch(error => { status.value = (error as Error).message }) }, { immediate: true })
+watch(() => [props.active, props.section] as const, ([active]) => { if (active && !busy.value) load().catch(error => { status.value = (error as Error).message }) }, { immediate: true })
+const admin = computed(() => !!data.value?.is_admin)
+const inviteSection = computed(() => props.section === 'registration' || props.section === 'invites')
 const card = 'grid gap-4 rounded-xl border bg-card p-4 shadow-xs sm:p-5'
 const heading = 'flex items-center gap-2 text-sm font-semibold'
 </script>
@@ -72,19 +77,23 @@ const heading = 'flex items-center gap-2 text-sm font-semibold'
     <p id="platformStatus" role="status" class="text-sm text-muted-foreground empty:hidden">{{ status }}</p>
 
     <fieldset :disabled="busy" class="grid min-w-0 gap-5">
-      <section id="platformAdmin" :hidden="!data?.is_admin" class="grid gap-5">
+      <section v-show="section === 'registration'" id="platformRegistration" :hidden="!admin" class="grid gap-5">
+        <form :class="card" @submit.prevent="act({ action: 'invite_policy', enabled: policy.enabled, days: Number(policy.days) })">
+          <h2 :class="heading"><KeyRound class="size-4 text-muted-foreground" />{{ t('注册与邀请码') }}</h2>
+          <label class="flex items-center gap-2.5 text-sm"><input id="registrationOpen" :key="version" type="checkbox" class="size-4 accent-primary" :checked="!!Number(data?.registration_open)" @change="toggleRegistration">{{ t('开放注册（需审核）') }}</label>
+          <label class="flex items-center gap-2.5 text-sm"><input id="invitesEnabled" v-model="policy.enabled" type="checkbox" class="size-4 accent-primary">{{ t('允许使用邀请码注册') }}</label>
+          <Field :label="t('新邀请码有效天数')" for="inviteDays"><Input id="inviteDays" v-model="policy.days" type="number" min="1" max="3650" required /></Field>
+          <div><Button type="submit">{{ t('保存策略') }}</Button></div>
+        </form>
+      </section>
+
+      <section v-show="section === 'features'" id="platformFeatures" :hidden="!admin" class="grid gap-5">
         <div class="grid gap-5 md:grid-cols-2">
-          <form :class="card" @submit.prevent="act({ action: 'invite_policy', enabled: policy.enabled, days: Number(policy.days) })">
-            <h2 :class="heading"><KeyRound class="size-4 text-muted-foreground" />{{ t('注册与邀请码') }}</h2>
-            <label class="flex items-center gap-2.5 text-sm"><input id="registrationOpen" :key="version" type="checkbox" class="size-4 accent-primary" :checked="!!Number(data?.registration_open)" @change="toggleRegistration">{{ t('开放注册（需审核）') }}</label>
-            <label class="flex items-center gap-2.5 text-sm"><input id="invitesEnabled" v-model="policy.enabled" type="checkbox" class="size-4 accent-primary">{{ t('允许使用邀请码注册') }}</label>
-            <Field :label="t('新邀请码有效天数')" for="inviteDays"><Input id="inviteDays" v-model="policy.days" type="number" min="1" max="3650" required /></Field>
-            <div><Button type="submit">{{ t('保存策略') }}</Button></div>
-            <div class="grid gap-1.5 border-t pt-4">
-              <label class="flex items-center gap-2.5 text-sm"><input id="publicLogAllowed" :key="version" type="checkbox" class="size-4 accent-primary" :checked="!!Number(data?.public_log_allowed)" @change="togglePublicLog">{{ t('允许开放公开日志') }}</label>
-              <p class="text-xs leading-relaxed text-muted-foreground">{{ t('开启后，本站和各成员可在“设置 → 站点”中开放自己的公开日志；关闭会立即关闭所有公开日志。') }}</p>
-            </div>
-          </form>
+          <div :class="card">
+            <h2 :class="heading"><BookOpen class="size-4 text-muted-foreground" />{{ t('公开日志') }}</h2>
+            <label class="flex items-center gap-2.5 text-sm"><input id="publicLogAllowed" :key="version" type="checkbox" class="size-4 accent-primary" :checked="!!Number(data?.public_log_allowed)" @change="togglePublicLog">{{ t('允许开放公开日志') }}</label>
+            <p class="text-xs leading-relaxed text-muted-foreground">{{ t('开启后，本站和各成员可在“用户设置 → 站点”中开放自己的公开日志；关闭会立即关闭所有公开日志。') }}</p>
+          </div>
           <form :class="card" @submit.prevent="act({ action: 'quota_default', mb: Number(defaultQuota) })">
             <h2 :class="heading"><HardDrive class="size-4 text-muted-foreground" />{{ t('图片存储配额') }}</h2>
             <Field :label="t('成员默认配额（MB，0 表示不限）')" for="defaultQuota"><Input id="defaultQuota" v-model="defaultQuota" type="number" min="0" max="1048576" step="1" required /></Field>
@@ -92,7 +101,9 @@ const heading = 'flex items-center gap-2 text-sm font-semibold'
             <div><Button type="submit">{{ t('保存默认配额') }}</Button></div>
           </form>
         </div>
+      </section>
 
+      <section v-show="section === 'users'" id="platformAdmin" :hidden="!admin" class="grid gap-5">
         <form id="createUser" :class="card" @submit.prevent="createUser">
           <h2 :class="heading"><UserPlus class="size-4 text-muted-foreground" />{{ t('创建账号') }}</h2>
           <div class="grid gap-4 sm:grid-cols-2">
@@ -112,7 +123,7 @@ const heading = 'flex items-center gap-2 text-sm font-semibold'
         </div>
       </section>
 
-      <section id="platformInvites" :hidden="!showInvites" :class="card">
+      <section v-show="inviteSection" id="platformInvites" :hidden="!showInvites" :class="card">
         <div class="flex flex-wrap items-center gap-3">
           <h2 :class="[heading, 'flex-1']"><Ticket class="size-4 text-muted-foreground" />{{ t('邀请码') }}</h2>
           <Button id="createInvite" :disabled="!data?.can_invite || !Number(data?.invites_enabled)" @click="createInvite"><Ticket />{{ t('生成邀请码') }}</Button>
@@ -142,10 +153,10 @@ const heading = 'flex items-center gap-2 text-sm font-semibold'
         </div>
       </section>
     </fieldset>
-    <p id="inviteUnavailable" :hidden="!data || data.can_invite" class="text-sm text-muted-foreground">{{ t('尚未获得邀请权限。') }}</p>
+    <p v-show="inviteSection" id="inviteUnavailable" :hidden="!data || data.can_invite" class="text-sm text-muted-foreground">{{ t('尚未获得邀请权限。') }}</p>
 
-    <PlatformAudit :hidden="!data?.is_admin" :users="data?.users || []" />
-    <section id="registerEntry" :class="card">
+    <PlatformAudit v-if="admin" v-show="section === 'audit'" :users="data?.users || []" />
+    <section v-show="inviteSection" id="registerEntry" :class="card">
       <div class="flex flex-wrap items-start gap-3">
         <span class="grid size-10 shrink-0 place-items-center rounded-xl bg-primary/10 text-primary"><UserPlus class="size-5" /></span>
         <div class="min-w-0 flex-1">

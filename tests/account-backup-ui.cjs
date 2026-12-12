@@ -4,7 +4,7 @@ const item={name:'qsl-20261117-010203-abcdef.qslbackup',size:1454755,created_at:
 (async()=>{const browser=await chromium.launch({headless:true,channel:'chrome'});try{
  {const page=await browser.newPage({locale:'zh-CN'});await page.addInitScript(()=>sessionStorage.setItem('qsl_admin_token','member'));
   await page.route('**/api/**',r=>{const u=r.request().url();if(u.includes('backups.php'))return r.fulfill({status:403,json:{error:'仅系统管理员可操作。'}});if(u.includes('account.php'))return r.fulfill({json:{data:{username:'M',station_grid:'OM89XP',credentials_editable:true}}});return r.fulfill({json:{data:{site_name:'T',account_login:true}}});});
-  await page.goto('http://127.0.0.1:8090/account#tab-data');await page.waitForTimeout(700);assert.ok(await page.locator('#backupSection').isHidden(),'Members do not see backups');await page.close();}
+  await page.goto('http://127.0.0.1:8090/account#tab-data');await page.waitForTimeout(700);assert.equal(await page.locator('#backupSection').count(),0,'No backups in 用户设置');await page.close();}
  for(const theme of ['light','dark'])for(const width of [1280,390,320]){
   const page=await browser.newPage({locale:'zh-CN',viewport:{width,height:1000}});const errors=[],posts=[];let state={directory_ready:true,key_ready:false,free_bytes:5e10,items:[]};
   await page.addInitScript(t=>{localStorage.setItem('qsl_theme',t);sessionStorage.setItem('qsl_admin_token','root');},theme);page.on('pageerror',e=>errors.push(e.message));
@@ -17,8 +17,8 @@ const item={name:'qsl-20261117-010203-abcdef.qslbackup',size:1454755,created_at:
     if(b.action==='delete'){state={...state,items:[]};return r.fulfill({json:{data:state}});}}
    if(u.includes('account.php'))return r.fulfill({json:{data:{username:'Root',station_grid:'OM89XP',credentials_editable:true}}});
    return r.fulfill({json:{data:{site_name:'T',account_login:true}}});});
-  await page.goto('http://127.0.0.1:8090/account#tab-data');await page.waitForFunction(()=>document.getElementById('backupSection')?.hidden===false);
-  await page.click('#backupDetails summary');await page.waitForFunction(()=>/尚未生成备份密钥/.test(document.getElementById('backupKeyState').textContent));
+  await page.goto('http://127.0.0.1:8090/system#tab-backup');await page.waitForFunction(()=>document.getElementById('backupSection')?.hidden===false);
+  assert.equal(await page.locator('#backupDetails').getAttribute('open'),'','The 数据备份 tab shows the card opened');await page.waitForFunction(()=>/尚未生成备份密钥/.test(document.getElementById('backupKeyState').textContent));
   assert.ok(await page.locator('#backupCreate').isDisabled());await page.click('#backupInitKey');
   await page.waitForFunction(()=>/密钥已就绪/.test(document.getElementById('backupKeyState').textContent)&&!document.getElementById('backupCreate').disabled);
   assert.ok(await page.locator('#backupInitKey').isHidden());

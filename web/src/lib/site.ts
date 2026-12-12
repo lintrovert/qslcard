@@ -20,6 +20,8 @@ export const siteName = computed(() => {
   return !name || name === DEFAULT_SITE_NAME ? t(DEFAULT_SITE_NAME) : name
 })
 export const siteLoaded = ref(false)
+// the system administrator (the site's own account, not a member station): sees 系统设置 (the server checks again)
+export const systemAdmin = computed(() => siteLoaded.value && !site.tenant_id)
 
 // Visitor pages (sign-in, sign-up, request, confirmation, gallery) are marked <html data-public>: they read the
 // site of the station in ?tenant= and never send the admin token.

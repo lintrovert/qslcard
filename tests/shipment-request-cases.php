@@ -8,6 +8,10 @@ $response=notice_http('shipments.php?refresh=1');verify_notice($response[0]===20
 $getPlan=function()use($pdo){return $pdo->query("SELECT * FROM qsl_reply_plans WHERE call_sign='JA3FIX'")->fetch();};
 $plan=$getPlan();verify_notice($plan&&$plan['approval']==='pending','New request auto-imported without approval');
 $rows=array_values(array_filter($response[1]['data']['cards'],fn($r)=>$r['call_sign']==='JA3FIX'));verify_notice(count($rows)===1&&$rows[0]['flow_status']==='review','Request appears directly in shipment list');
+// the home page counts every stage exactly as the card shipping tabs do (it reads only narrow columns, never Wavelog)
+$homeMatches=function(string $label){$rows=notice_http('shipments.php')[1]['data']['cards'];$expected=['review'=>0,'pending'=>0,'sent'=>0,'received'=>0,'declined'=>0];foreach($rows as $r){$f=$r['flow_status']??$r['status'];$expected[$f]=($expected[$f]??0)+1;}$home=notice_http('home.php');verify_notice($home[0]===200&&$home[1]['data']['shipments']==$expected,'Home counts match card shipping ('.$label.'): '.json_encode($home[1]['data']['shipments']??$home[2]).' vs '.json_encode($expected));return $home[1]['data'];};
+verify_notice(notice_http('home.php',null,'GET',false)[0]===401,'Home requires authentication');
+$homeMatches('new request');
 $messages=count(notice_messages());$items=[['id'=>(int)$plan['id'],'revision'=>(int)$plan['revision']]];
 $prepare=notice_http('shipments.php',['action'=>'prepare','plans'=>$items],'POST');verify_notice($prepare[0]===200,'Preview reservation: '.$prepare[2]);$card=$prepare[1]['data'][0];$id=(int)$card['id'];
 verify_notice($card['status']==='pending'&&$card['sent_date']===null&&$card['notification_status']==='draft','Reservation is unmailed and mail draft');
@@ -18,6 +22,7 @@ verify_notice($getPlan()['approval']==='pending'&&count(notice_messages())===$me
 verify_notice($card['notification_language']==='ja'&&$card['notification_email']==='fixture@example.test','Visitor language/email preserved');
 verify_notice(notice_http('notifications.php',['action'=>'send','card_id'=>$id],'POST')[0]===422,'Unapproved reserved card cannot manually mail');
 $again=notice_http('shipments.php',['action'=>'prepare','plans'=>$items],'POST');verify_notice((int)$again[1]['data'][0]['id']===$id,'Repeated preview reuses card');
+$homeMatches('preview card');
 verify_notice((int)$pdo->query('SELECT COUNT(*) FROM wavelog_qsos WHERE qso_id=301')->fetchColumn()===1,'Missing QSO cache row safely seeded for FK');
 $jaSettings=$settings;$jaSettings['body_ja']="{callsign} {card_id} Mailed {sent_date}.";verify_notice(notice_http('notification-settings.php',$jaSettings,'PUT')[0]===200,'Template with {sent_date} saved');
 $printed=notice_http('shipments.php',['action'=>'print','qr'=>true,'plans'=>$items],'POST');verify_notice($printed[0]===200,'Formal print auto approves: '.$printed[2]);
@@ -28,6 +33,7 @@ verify_notice(notice_http('notification-settings.php',$settings,'PUT')[0]===200,
 $plan=$getPlan();verify_notice($plan['approval']==='approved'&&(int)$plan['scheduled']===1&&!$plan['replied'],'Print is approval, not dispatch');
 $native=$pdo->query('SELECT COL_QSL_SENT FROM `'.$remoteName.'`.TABLE_HRD_CONTACTS_V01 WHERE COL_PRIMARY_KEY=301')->fetchColumn();verify_notice($native==='R','Native status remains request after printing');
 $items=[['id'=>(int)$plan['id'],'revision'=>(int)$plan['revision']]];
+$homeMatches('printed');
 verify_notice(notice_http('shipments.php',['action'=>'print','qr'=>true,'plans'=>$items],'POST')[0]===200,'Repeated print allowed');verify_notice(count(notice_messages())===$messages+1,'Repeated print does not duplicate email');
 $rows=notice_http('shipments.php')[1]['data']['cards'];verify_notice(count(array_filter($rows,fn($r)=>$r['call_sign']==='JA3FIX'))===1,'No duplicate card/request row');
 $stale=$items;$stale[0]['revision']--;verify_notice(notice_http('shipments.php',['action'=>'print','qr'=>true,'plans'=>$stale],'POST')[0]===409,'Stale revisions rejected');
@@ -86,6 +92,7 @@ verify_notice($pdo->query('SELECT status FROM qsl_cards WHERE id='.(int)$endCard
 // Business change audit
 $temp=notice_http('cards.php',['call_sign'=>'K9DEL','sent_date'=>'2026-01-05','address'=>'Delete me street'],'POST');verify_notice($temp[0]===201,'Audit fixture card created');
 verify_notice(notice_http('cards.php?id='.(int)$temp[1]['data']['id'],null,'DELETE')[0]===200,'Unmanaged card deletable');
+$home=$homeMatches('end');verify_notice($home['recent']&&$home['recent'][0]['label']!==''&&count($home['recent'])<=8&&preg_match('/Z$/',$home['recent'][0]['created_at']),'Home lists the latest business actions with labels');
 $audit=$pdo->query('SELECT action,actor,entity,entity_id,details FROM qsl_business_audit ORDER BY id')->fetchAll();$acts=array_column($audit,'action');
 foreach(['card_create','card_update','card_delete','card_receipt','shipment_prepare','shipment_print','shipment_edit','plan_ship','notice_print','notice_send','template_shipping'] as $a)verify_notice(in_array($a,$acts,true),'Audit records '.$a);
 $receipt=array_values(array_filter($audit,fn($r)=>$r['action']==='card_receipt'));verify_notice($receipt&&$receipt[0]['actor']==='visitor'&&$receipt[0]['entity']==='card','QR receipt audited as visitor');

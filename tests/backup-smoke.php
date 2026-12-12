@@ -12,8 +12,8 @@ function backup_test_rewrite(string $source,string $target,string $password,call
     $writer=new QslBackupWriter($target,$password);
     foreach(backup_records($source,$password) as $record){$record=$change($record);$writer->record($record,$record['type']==='end');}
 }
-function backup_test_http(int $port,string $path,string $method='GET',?array $body=null): array {
-    $curl=curl_init('http://127.0.0.1:'.$port.'/public/api/'.$path);curl_setopt_array($curl,[CURLOPT_RETURNTRANSFER=>true,CURLOPT_TIMEOUT=>5,CURLOPT_CUSTOMREQUEST=>$method,CURLOPT_HTTPHEADER=>['X-Admin-Token: root-fixture','Content-Type: application/json']]);
+function backup_test_http(int $port,string $path,string $method='GET',?array $body=null,string $token='root-fixture'): array {
+    $curl=curl_init('http://127.0.0.1:'.$port.'/public/api/'.$path);curl_setopt_array($curl,[CURLOPT_RETURNTRANSFER=>true,CURLOPT_TIMEOUT=>5,CURLOPT_CUSTOMREQUEST=>$method,CURLOPT_HTTPHEADER=>['X-Admin-Token: '.$token,'Content-Type: application/json']]);
     if($body!==null)curl_setopt($curl,CURLOPT_POSTFIELDS,json_encode($body));$result=curl_exec($curl);$code=curl_getinfo($curl,CURLINFO_HTTP_CODE);curl_close($curl);return [$code,json_decode((string)$result,true)];
 }
 function backup_test_cli(string $root,array $arguments): array {
@@ -21,8 +21,21 @@ function backup_test_cli(string $root,array $arguments): array {
     $process=proc_open(array_merge([PHP_BINARY],$flags,[$root.'/backend/cli/backup.php'],$arguments),[['pipe','r'],['pipe','w'],['pipe','w']],$pipes);
     fclose($pipes[0]);$out=stream_get_contents($pipes[1]);$err=stream_get_contents($pipes[2]);fclose($pipes[1]);fclose($pipes[2]);return [proc_close($process),$out,$err];
 }
+// Every table of every schema: its row count and an order-independent hash of its rows (each row serialized with
+// its columns sorted, so binary data and column order are handled), to compare a restore with its source table by table.
+function backup_test_snapshot(PDO $pdo,array $databases): array {
+    $snapshot=[];
+    foreach($databases as $database){
+        $s=$pdo->prepare("SELECT TABLE_NAME FROM information_schema.TABLES WHERE TABLE_SCHEMA=? AND TABLE_TYPE='BASE TABLE' ORDER BY TABLE_NAME");$s->execute([$database]);
+        foreach($s->fetchAll(PDO::FETCH_COLUMN) as $table){
+            $hashes=[];foreach($pdo->query('SELECT * FROM '.backup_identifier($database).'.'.backup_identifier($table))->fetchAll(PDO::FETCH_ASSOC) as $row){ksort($row);$hashes[]=hash('sha256',serialize($row));}
+            sort($hashes);$snapshot[$database.'.'.$table]=['rows'=>count($hashes),'hash'=>hash('sha256',implode("\n",$hashes))];
+        }
+    }
+    return $snapshot;
+}
 try {
-    foreach(['backend/lib','public/api','backend/cli','public','database'] as $dir)mkdir($root.'/'.$dir,0700,true);
+    foreach(['backend/lib','public/api','backend/cli','database'] as $dir)mkdir($root.'/'.$dir,0700,true);
     foreach(['backend/lib','public/api','backend/cli','database'] as $dir)foreach(glob(__DIR__.'/../'.$dir.'/*') as $file)if(is_file($file))copy($file,$root.'/'.$dir.'/'.basename($file));
     require __DIR__.'/vault-fixture.php';copy_vault_fixture($root);
     $runtime=random_bytes(32);$inviteKey=random_bytes(32);
@@ -34,7 +47,8 @@ try {
     foreach($databases as $database){$pdo->exec('CREATE DATABASE '.backup_identifier($database).' CHARACTER SET utf8mb4');$pdo->exec('USE '.backup_identifier($database));ensure_qsl_schema($pdo,$root);}
     $pdo->exec('USE '.backup_identifier($name));
     $insert=$pdo->prepare('INSERT INTO qsl_platform_users (id,username,password_hash,callsign,status,database_name,install_version,created_at) VALUES (?,?,?,?,?,?,?,UTC_TIMESTAMP())');
-    $insert->execute([$a,'fixture_active',password_hash('FixtureUserPassword',PASSWORD_DEFAULT),'BG5TEST','active','qsl_u_'.$a,str_repeat('a',64)]);
+    $memberHash=password_hash('FixtureUserPassword',PASSWORD_DEFAULT);$sessionToken=bin2hex(random_bytes(32));
+    $insert->execute([$a,'fixture_active',$memberHash,'BG5TEST','active','qsl_u_'.$a,str_repeat('a',64)]);
     $insert->execute([$b,'fixture_deleted',password_hash('FixtureUserPassword',PASSWORD_DEFAULT),'JA1TEST','deleted','qsl_u_'.$b,str_repeat('b',64)]);
     $insert->execute([bin2hex(random_bytes(16)),'fixture_pending',password_hash('FixtureUserPassword',PASSWORD_DEFAULT),'F1TEST','pending',null,str_repeat('c',64)]);
     $envelope=vault_seal($a,['wavelog'=>['token'=>'private_fixture_api_key'],'oqrs'=>['database'=>['password'=>'private_fixture_db_password']]],$root);
@@ -42,12 +56,18 @@ try {
     $code=bin2hex(random_bytes(24));$iv=random_bytes(12);$tag='';$cipher=openssl_encrypt($code,'aes-256-gcm',$inviteKey,OPENSSL_RAW_DATA,$iv,$tag,'qsl-invitation');
     $pdo->prepare('INSERT INTO qsl_platform_invites (token_hash,issuer,expires_at,created_at,code_cipher) VALUES (?,?,DATE_ADD(UTC_TIMESTAMP(),INTERVAL 7 DAY),UTC_TIMESTAMP(),?)')->execute([hash('sha256',$code),$a,base64_encode($iv.$tag.$cipher)]);
     $binary=random_bytes(2*1024*1024)."\x00\xff\r\n'\\";$text="测试地址\nLine 2 ' quotes \\ and UTF-8";
+    $noticeBody="{callsign} 友台您好！\n卡片已寄出 ' \\ 。";$jaBody="{callsign} 様\nカードを発送しました。";$mailTexts=['subject_zh'=>'已收到申请：{callsign}','body_zh'=>"{callsign}，您好！\n申请已收到。"];
     foreach($databases as $database){
         $pdo->exec('USE '.backup_identifier($database));
+        // mail templates of every schema: the card-sent notice, a translation, per-type template settings and a queued notice
+        $pdo->prepare('INSERT INTO qsl_notification_settings (id,enabled,subject_zh,body_zh,subject_en,body_en) VALUES (1,1,?,?,?,?)')->execute(['卡片已寄出：{callsign}',$noticeBody,'Card sent: {callsign}',"Hello {callsign},\nyour card is on its way."]);
+        $pdo->prepare('INSERT INTO qsl_notification_translations (language,subject,body) VALUES (?,?,?)')->execute(['ja','カード発送：{callsign}',$jaBody]);
+        $pdo->prepare('INSERT INTO qsl_mail_template_options (kind,bilingual,mail_enabled,mail_texts,mail_delay_days) VALUES (?,1,0,?,3)')->execute(['request_received',json_encode($mailTexts,JSON_UNESCAPED_UNICODE|JSON_THROW_ON_ERROR)]);
         $pdo->prepare('INSERT INTO qsl_cards (id,record_no,call_sign,sent_date,address,status,public_token) VALUES (1,?,?,?,?,?,?)')->execute(['QSL-TEST-1','BG5TEST','2026-11-08',$text,'sent',bin2hex(random_bytes(16))]);
         $pdo->prepare("INSERT INTO qsl_cards(id,record_no,call_sign,sent_date,address,status,public_token) VALUES(2,'PENDING-2','JA1TEST',NULL,?,'pending',?)")->execute([$text,bin2hex(random_bytes(16))]);
         $pdo->exec("INSERT INTO qsl_reply_plans(id,source,remote_source,call_sign,qso_time,station_id,origin,approval,received,replied,scheduled,address,notes,notice_body) VALUES(1,REPEAT('c',64),REPEAT('d',64),'JA1TEST','2026-01-01',1,'request','approved',0,0,1,'Fixture','','')");
         $pdo->exec('INSERT INTO qsl_reply_cards(plan_id,card_id) VALUES(1,2)');
+        $pdo->prepare("INSERT INTO qsl_card_notifications (card_id,email,language,subject,body,status,created_at) VALUES (1,'fixture@example.test','zh',?,?,'draft',UTC_TIMESTAMP())")->execute(['卡片已寄出：BG5TEST',$text]);
         $pdo->prepare('INSERT INTO qsl_card_images (card_id,image_data,thumbnail,width,height) VALUES (1,?,?,400,300)')->execute([$binary,substr($binary,0,256)]);
         $pdo->exec("INSERT INTO qsl_qso_receipts(source,remote_source,qso_id,call_sign,qso_time,station_id,received,incoming_received_at,incoming_grid) VALUES(REPEAT('a',64),REPEAT('b',64),123,'JA1TEST','2026-01-01',1,1,'2026-11-13','PM95')");
         $pdo->prepare('INSERT INTO qsl_qso_images(receipt_id,image_data,thumbnail,width,height) VALUES(1,?,?,400,300)')->execute([substr($binary,0,256),substr($binary,0,128)]);
@@ -57,12 +77,20 @@ try {
         $pdo->prepare('INSERT INTO admin_email_verifications (install_version,verified_email_hash,verified_at,challenge_hash,expires_at) VALUES (?,?,UTC_TIMESTAMP(),?,?)')->execute([str_repeat('a',64),str_repeat('b',64),str_repeat('c',64),time()+600]);
         $pdo->prepare('INSERT INTO qsl_password_resets (owner,install_version,auth_version,email_hash,token_hash,expires_at,requests) VALUES (?,?,?,?,?,?,3)')->execute(['root',str_repeat('a',64),str_repeat('a',64),str_repeat('b',64),str_repeat('c',64),time()+900]);
         $pdo->prepare('INSERT INTO qsl_recovery_mail (owner,kind,install_version,auth_version,email_hash,envelope,expires_at,next_attempt) VALUES (?,?,?,?,?,?,?,0)')->execute(['root','reset',str_repeat('a',64),str_repeat('a',64),str_repeat('b',64),'Fixture encrypted mail',time()+900]);
+        if($database==='qsl_u_'.$a){
+            // a real sign-in of the active member (password mode): it must work before the backup and be refused after the restore
+            $pdo->prepare('INSERT INTO qsl_admin_accounts (install_version,password_hash,email,auth_version) VALUES (?,?,?,?)')->execute([str_repeat('a',64),$memberHash,'',str_repeat('a',64)]);
+            $pdo->prepare('INSERT INTO admin_sessions (token_hash,auth_version,expires_at) VALUES (?,?,DATE_ADD(UTC_TIMESTAMP(),INTERVAL 1 DAY))')->execute([hash('sha256',$sessionToken),str_repeat('a',64)]);
+            $pdo->prepare('INSERT INTO admin_session_details (token_hash,created_at,last_seen_at,user_agent) VALUES (?,UTC_TIMESTAMP(),UTC_TIMESTAMP(),?)')->execute([hash('sha256',$sessionToken),'Backup Fixture Member']);
+        }
         $pdo->exec('ALTER TABLE qsl_cards AUTO_INCREMENT=1000');
         if($database==='qsl_u_'.$a)$pdo->exec('ALTER TABLE qsl_cards MODIFY incoming_card_received TINYINT(1) NOT NULL DEFAULT 0 AFTER updated_at');
     }
     $socket=stream_socket_server('tcp://127.0.0.1:0');$port=(int)substr(strrchr(stream_socket_get_name($socket,false),':'),1);fclose($socket);
     $server=proc_open([PHP_BINARY,'-S','127.0.0.1:'.$port,'-t',$root],[['pipe','r'],['file',$temp.'/server.log','a'],['file',$temp.'/server.log','a']],$pipes,$root);
     for($i=0;$i<30;$i++){if(backup_test_http($port,'site.php')[0]===200)break;usleep(100000);}
+    $signedIn=backup_test_http($port,'account-sessions.php','GET',null,$a.'.'.$sessionToken);
+    backup_check($signedIn[0]===200&&in_array(true,array_column($signedIn[1]['data']['sessions']??[],'current'),true),'Member sign-in works before the backup');
     $lock=new QslOperationsLock($root,true);
     $maintenance=backup_test_http($port,'platform.php','POST',['action'=>'registration','enabled'=>true]);
     backup_check($maintenance[0]===503&&$maintenance[1]['code']==='QSL_MAINTENANCE_BUSY','HTTP maintenance rejects writes');
@@ -78,6 +106,7 @@ try {
     $keyFile=$temp.'/backup-secret.txt';$cli=backup_test_cli($root,['keygen','--password-file='.$keyFile]);backup_check($cli[0]===0&&is_file($keyFile),'CLI password generation');
     $generated=backup_password($keyFile,$root);backup_check(strlen($generated)===64&&!str_contains($cli[1].$cli[2],$generated),'CLI password not exposed');
     $cli=backup_test_cli($root,['keygen','--password-file='.$keyFile]);backup_check($cli[0]===1&&str_contains($cli[2],'BACKUP_DESTINATION_EXISTS'),'CLI key overwrite refused');
+    $before=backup_test_snapshot($pdo,$databases);
     $cliArchive=$temp.'/cli.qslbackup';$cli=backup_test_cli($root,['create','--file='.$cliArchive,'--password-file='.$keyFile]);backup_check($cli[0]===0,'CLI create: '.$cli[2]);
     $cli=backup_test_cli($root,['verify','--file='.$cliArchive,'--password-file='.$keyFile]);backup_check($cli[0]===0&&json_decode($cli[1],true)['databases']===3,'CLI verify');
     $cli=backup_test_cli($root,['restore','--file='.$cliArchive,'--password-file='.$keyFile]);backup_check($cli[0]===1&&str_contains($cli[2],'RESTORE_CONFIRMATION_AND_TARGET_REQUIRED'),'CLI restore requires explicit target/apply');
@@ -100,6 +129,12 @@ try {
     $targetFile=$temp.'/restore-target.json';file_put_contents($targetFile,json_encode($db,JSON_THROW_ON_ERROR));
     $cli=backup_test_cli($root,['restore','--file='.$cliArchive,'--password-file='.$keyFile,'--target-config='.$targetFile,'--files-dir='.$output,'--apply']);
     backup_check($cli[0]===0,'CLI restore: '.$cli[2]);$result=json_decode($cli[1],true);backup_check($result['databases']===3&&$result['sessions']==='cleared','Restore report');
+    // Restore deliberately drops sign-ins (their details follow by cascade), one-time verification/reset codes and queued
+    // recovery mail (checked below); every other table of every schema must come back row for row.
+    $after=backup_test_snapshot($pdo,$databases);$resetTables=['admin_sessions','admin_session_details','admin_email_verifications','qsl_password_resets','qsl_recovery_mail'];
+    backup_check(array_keys($after)===array_keys($before)&&count($before)>=3*20,'Restored schemas have the same tables');
+    $compared=0;foreach($before as $key=>$state)if(!in_array(substr($key,strpos($key,'.')+1),$resetTables,true)){backup_check($after[$key]===$state,'Table restored exactly: '.$key);$compared+=$state['rows'];}
+    backup_check($compared>=3*12,'Compared tables hold the fixture rows');
     foreach($databases as $database){
         $pdo->exec('USE '.backup_identifier($database));
         backup_check($pdo->query('SELECT address FROM qsl_cards WHERE id=1')->fetchColumn()===$text,'UTF-8 address preserved');
@@ -108,6 +143,11 @@ try {
         backup_check($pdo->query('SELECT image_data FROM qsl_qso_images WHERE receipt_id=1')->fetchColumn()===substr($binary,0,256),'QSO receipt image preserved');
         backup_check($pdo->query('SELECT incoming_grid FROM qsl_qso_receipts WHERE id=1')->fetchColumn()==='PM95','QSO receipt grid preserved');
         backup_check(hash('sha256',$pdo->query('SELECT image_data FROM qsl_card_images LIMIT 1')->fetchColumn())===hash('sha256',$binary),'Binary image preserved');
+        backup_check($pdo->query('SELECT body_zh FROM qsl_notification_settings WHERE id=1 AND enabled=1')->fetchColumn()===$noticeBody,'Notification template preserved');
+        backup_check($pdo->query("SELECT body FROM qsl_notification_translations WHERE language='ja'")->fetchColumn()===$jaBody,'Template translation preserved');
+        $options=$pdo->query("SELECT bilingual,mail_enabled,mail_texts,mail_delay_days FROM qsl_mail_template_options WHERE kind='request_received'")->fetch(PDO::FETCH_ASSOC);
+        backup_check((int)$options['bilingual']===1&&(int)$options['mail_enabled']===0&&(int)$options['mail_delay_days']===3&&json_decode($options['mail_texts'],true)===$mailTexts,'Mail template settings preserved');
+        backup_check($pdo->query("SELECT body FROM qsl_card_notifications WHERE card_id=1 AND status='draft'")->fetchColumn()===$text,'Queued card notice preserved');
         backup_check((int)$pdo->query('SELECT COUNT(*) FROM admin_sessions')->fetchColumn()===0,'Sessions invalidated');
         backup_check((int)$pdo->query('SELECT COUNT(*) FROM admin_session_details')->fetchColumn()===0,'Session metadata not cleared');
         backup_check((int)$pdo->query('SELECT COUNT(*) FROM admin_security_events')->fetchColumn()===1,'Security history not restored');
@@ -120,11 +160,18 @@ try {
         $s=$pdo->prepare("SELECT AUTO_INCREMENT FROM information_schema.TABLES WHERE TABLE_SCHEMA=? AND TABLE_NAME='qsl_cards'");$s->execute([$database]);backup_check((int)$s->fetchColumn()===1000,'Auto increment preserved');
     }
     $pdo->exec('USE '.backup_identifier($name));$restored=$pdo->query('SELECT owner,envelope FROM qsl_integrations')->fetch();
-    backup_check(vault_open($restored['owner'],$restored['envelope'],$output)['oqrs']['database']['password']==='private_fixture_db_password','Restored credentials decrypt');
+    $opened=vault_open($restored['owner'],$restored['envelope'],$output);
+    backup_check($opened['oqrs']['database']['password']==='private_fixture_db_password'&&$opened['wavelog']['token']==='private_fixture_api_key','Restored credentials decrypt');
+    // the running site now reads the restored schemas: the sign-in from before the backup is refused, a new one works
+    backup_check(backup_test_http($port,'account-sessions.php','GET',null,$a.'.'.$sessionToken)[0]===401,'Sign-in from before the backup refused after restore');
+    $pdo->exec('USE '.backup_identifier('qsl_u_'.$a));$freshToken=bin2hex(random_bytes(32));
+    $pdo->prepare('INSERT INTO admin_sessions (token_hash,auth_version,expires_at) VALUES (?,?,DATE_ADD(UTC_TIMESTAMP(),INTERVAL 1 DAY))')->execute([hash('sha256',$freshToken),str_repeat('a',64)]);
+    backup_check(backup_test_http($port,'account-sessions.php','GET',null,$a.'.'.$freshToken)[0]===200,'New sign-in works after restore');
+    $pdo->exec('USE '.backup_identifier($name));
     foreach(backup_files($root) as $file=>$bytes)backup_check(file_get_contents($output.'/'.$file)===$bytes,'Configuration exact round trip');
     backup_check((int)$pdo->query("SELECT COUNT(*) FROM qsl_platform_users WHERE status='deleted'")->fetchColumn()===1,'Deleted account retained');
     backup_reject(fn()=>backup_restore($root,$archive,$password,$db,$output),'BACKUP_DESTINATION_EXISTS');
-    echo "PASS: 3 schemas including deleted/pending accounts, multi-MB binary images, UTF-8, encrypted config/invites, independent encryption, passwords/tamper/truncation/path rejection, maintenance write exclusion, existing-target refusal, failed-restore cleanup, counters, session invalidation and credential recovery. Local fixtures only.\n";
+    echo "PASS: 3 schemas including deleted/pending accounts, multi-MB binary images, UTF-8, encrypted config/invites, independent encryption, passwords/tamper/truncation/path rejection, maintenance write exclusion, existing-target refusal, failed-restore cleanup, counters, mail templates, table-by-table equality of every schema, session invalidation (old sign-in refused over HTTP) and credential recovery. Local fixtures only.\n";
 } finally {
     if(is_resource($server)){proc_terminate($server);proc_close($server);}
     foreach($databases as $database)if($database===$name||preg_match('/^qsl_u_[a-f0-9]{32}$/D',$database))$pdo->exec('DROP DATABASE IF EXISTS '.backup_identifier($database));

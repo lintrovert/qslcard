@@ -75,18 +75,39 @@ function shipment_prepare(PDO $pdo,array $items,bool $approve): array {
     }catch(Throwable $e){$pdo->rollBack();throw $e;}
     return $ids;
 }
+/** WHERE part and parameters for the reply plans this account sees on the card shipping page, or null when none. */
+function shipment_plan_scope(): ?array {
+    $permissions=shipment_request_permissions();
+    if(!$permissions['wavelog']||empty($GLOBALS['integration_ready']))return null;
+    $bridge=oqrs_config();$stations=array_map('intval',$bridge['station_ids']);if(!$stations)return null;
+    $sql='p.source=? AND p.remote_source=? AND p.station_id IN ('.implode(',',array_fill(0,count($stations),'?')).')';
+    if(!$permissions['requests'])$sql.=" AND p.origin='receipt'";
+    return [$sql,array_merge([wavelog_source(),receipt_source($bridge)],$stations)];
+}
+/** Stage of a shipping row that carries a reply plan; the card shipping page and the home page count by this rule. */
+function shipment_flow(string $cardStatus,array $plan): string {
+    return $cardStatus==='received'?'received':($plan['replied']?'sent':($plan['approval']==='pending'?'review':($plan['approval']==='declined'?'declined':'pending')));
+}
+/** Rows per stage exactly as shipment_rows() builds them, read from a few narrow columns (for the home page). */
+function shipment_stage_counts(PDO $pdo): array {
+    $counts=['review'=>0,'pending'=>0,'sent'=>0,'received'=>0,'declined'=>0];
+    foreach($pdo->query('SELECT status,COUNT(*) AS n FROM qsl_cards GROUP BY status')->fetchAll() as $row)$counts[$row['status']]=($counts[$row['status']]??0)+(int)$row['n'];
+    $scope=shipment_plan_scope();if(!$scope)return $counts;
+    $s=$pdo->prepare('SELECT p.id,p.replied,p.approval,COALESCE(rc.card_id,wl.card_id) AS linked_card_id,c.status AS card_status FROM qsl_reply_plans p LEFT JOIN qsl_reply_cards rc ON rc.plan_id=p.id LEFT JOIN qsl_wavelog_links wl ON wl.source=p.source AND wl.qso_id=p.qso_id LEFT JOIN qsl_cards c ON c.id=COALESCE(rc.card_id,wl.card_id) WHERE '.$scope[0].' ORDER BY p.id DESC');
+    $s->execute($scope[1]);$rows=[];
+    // one row per card (a later plan replaces an earlier one, as in shipment_rows), or per plan without a card
+    foreach($s->fetchAll() as $plan){$key=(int)($plan['linked_card_id']??0)?:-(int)$plan['id'];$rows[$key]=[$plan['card_status'],shipment_flow((string)($plan['card_status']??''),$plan)];}
+    foreach($rows as [$cardStatus,$flow]){if($cardStatus!==null)$counts[$cardStatus]--;$counts[$flow]=($counts[$flow]??0)+1;}
+    return $counts;
+}
 function shipment_rows(PDO $pdo): array {
     $cards=shipment_cards($pdo);$rows=[];foreach($cards as $card){$card['id']=(int)$card['id'];$rows[$card['id']]=$card;}
-    $permissions=shipment_request_permissions();
-    if(!$permissions['wavelog']||empty($GLOBALS['integration_ready']))return array_values($rows);
-    $bridge=oqrs_config();$stations=array_map('intval',$bridge['station_ids']);if(!$stations)return array_values($rows);
-    $sql='SELECT p.*,COALESCE(rc.card_id,wl.card_id) AS linked_card_id FROM qsl_reply_plans p LEFT JOIN qsl_reply_cards rc ON rc.plan_id=p.id LEFT JOIN qsl_wavelog_links wl ON wl.source=p.source AND wl.qso_id=p.qso_id WHERE p.source=? AND p.remote_source=? AND p.station_id IN ('.implode(',',array_fill(0,count($stations),'?')).')';
-    if(!$permissions['requests'])$sql.=" AND p.origin='receipt'";
-    $s=$pdo->prepare($sql.' ORDER BY p.id DESC');$s->execute(array_merge([wavelog_source(),receipt_source($bridge)],$stations));
+    $scope=shipment_plan_scope();if(!$scope)return array_values($rows);
+    $s=$pdo->prepare('SELECT p.*,COALESCE(rc.card_id,wl.card_id) AS linked_card_id FROM qsl_reply_plans p LEFT JOIN qsl_reply_cards rc ON rc.plan_id=p.id LEFT JOIN qsl_wavelog_links wl ON wl.source=p.source AND wl.qso_id=p.qso_id WHERE '.$scope[0].' ORDER BY p.id DESC');$s->execute($scope[1]);
     foreach($s->fetchAll() as $plan){
         $cardId=(int)($plan['linked_card_id']??0);$key=$cardId?:-(int)$plan['id'];$card=$rows[$key]??['id'=>$key,'record_no'=>'','call_sign'=>$plan['call_sign'],'address'=>trim($plan['recipient_name']."\n".$plan['address']),'created_at'=>$plan['created_at'],'sent_date'=>$plan['dispatched_date'],'received_date'=>null,'status'=>$plan['replied']?'sent':'pending','incoming_card_received'=>(int)$plan['received']];
         unset($plan['linked_card_id']);$card['plan']=reply_public($plan);
-        $card['flow_status']=$card['status']==='received'?'received':($plan['replied']?'sent':($plan['approval']==='pending'?'review':($plan['approval']==='declined'?'declined':'pending')));
+        $card['flow_status']=shipment_flow((string)$card['status'],$plan);
         if(!$plan['replied'])$card['sent_date']=null;
         $card['notification_email']=$card['notification_email']??$plan['email'];$card['notification_status']=$card['notification_status']??($plan['email']!==''&&!$plan['replied']?'draft':'none');$card['notification_error']=$card['notification_error']??'';
         $rows[$key]=$card;

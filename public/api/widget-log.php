@@ -112,7 +112,7 @@ $mark = static function (array $pair, string $letter, string $name): string {   
 </head>
 <body>
 <?php if (!$open): ?>
-  <header><img class="logo" src="/assets/qsl-logo.svg" alt=""><div><h1>Logbook / 通联日志</h1><p id="logClosed">This public log is not available. / 公开日志未开放。</p></div></header>
+  <header><img class="logo" src="/assets/qsl-logo.svg" alt=""><div><h1>Logbook / 通联日志</h1><p id="logClosed">This logbook is not available. / 通联日志未开放。</p></div></header>
 <?php else: $t = $data['summary']['totals']; $recent = $data['recent']; ?>
   <header>
     <img class="logo" src="/assets/qsl-logo.svg" alt="">

@@ -88,7 +88,7 @@ defineExpose({ payload: () => (notice.value && notice.value !== 'draft' ? null :
       </div>
       <Field :label="t('通知邮箱（选填）')" for="notificationEmail">
         <Input id="notificationEmail" v-model="draft.email" type="email" maxlength="254" autocomplete="off" :readonly="!!selected" />
-        <template #hint><a href="/notifications" class="text-primary hover:underline">{{ t('邮件模板') }}</a></template>
+        <template #hint><a href="/account#tab-templates" class="text-primary hover:underline">{{ t('邮件模板') }}</a></template>
       </Field>
     </fieldset>
     <div v-if="statusText || message || canRetry" class="flex flex-wrap items-center gap-3 rounded-md bg-muted px-3 py-2">

@@ -13,7 +13,7 @@ require __DIR__ . '/../../backend/lib/map-settings.php';
 require __DIR__ . '/../../backend/lib/dxcc.php';
 handle_cors();
 header('Referrer-Policy: no-referrer');
-$closed = static function (): void { header('Cache-Control: no-store'); json_response(['error' => '公开日志未开放。'], 404); };
+$closed = static function (): void { header('Cache-Control: no-store'); json_response(['error' => '通联日志未开放。'], 404); };
 if ($_SERVER['REQUEST_METHOD'] !== 'GET') json_response(['error' => '仅支持 GET。'], 405);
 try {
     $station = public_log_station();
@@ -56,5 +56,5 @@ try {
 } catch (Throwable $error) {
     error_log('Public log failed: ' . get_class($error));
     header('Cache-Control: no-store');
-    json_response(['error' => '公开日志暂时不可用。'], 503);
+    json_response(['error' => '通联日志暂时不可用。'], 503);
 }

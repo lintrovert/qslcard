@@ -7,7 +7,7 @@ import { createHash } from 'node:crypto'
 const web = fileURLToPath(new URL('..', import.meta.url))
 const pub = fileURLToPath(new URL('../../public/', import.meta.url))
 const shells = {
-  admin: ['index', 'shipments', 'received', 'logbook', 'wavelog', 'dxcc', 'qso-map', 'card-map', 'eqsl', 'account', 'notifications', 'platform', 'qso-receipt', 'integration', 'reply-plans'],
+  admin: ['index', 'shipments', 'received', 'logbook', 'wavelog', 'dxcc', 'qso-map', 'card-map', 'eqsl', 'account', 'system', 'notifications', 'platform', 'qso-receipt', 'integration', 'reply-plans'],
   public: ['login', 'register', 'password-reset', 'request', 'confirm', 'gallery', 'log'], // visitor pages: no sidebar, no admin token
 }
 

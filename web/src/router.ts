@@ -4,9 +4,9 @@ import { createRouter, createWebHistory } from 'vue-router'
 export const router = createRouter({
   history: createWebHistory('/'),
   routes: [
-    // "shipping records" merged into card shipping: /?card=ID opens that record there
-    { path: '/', redirect: to => ({ path: '/shipments', query: to.query.card ? { record: to.query.card } : {} }) },
-    { path: '/index.html', redirect: to => ({ path: '/shipments', query: to.query.card ? { record: to.query.card } : {} }) },
+    // home; "shipping records" merged into card shipping: /?card=ID (old links) opens that record there
+    { path: '/', name: 'home', component: () => import('./pages/HomePage.vue'), meta: { title: '首页' }, beforeEnter: to => (to.query.card ? { path: '/shipments', query: { record: to.query.card } } : true) },
+    { path: '/index.html', redirect: to => (to.query.card ? { path: '/shipments', query: { record: to.query.card } } : { path: '/' }) },
     { path: '/shipments', name: 'shipments', component: () => import('./pages/ShipmentsPage.vue'), meta: { title: '卡片寄送' } },
     { path: '/shipments.html', redirect: to => ({ path: '/shipments', query: to.query }) },
     { path: '/received', name: 'received', component: () => import('./pages/ReceivedPage.vue'), meta: { title: '收到的 QSL' } },
@@ -24,11 +24,14 @@ export const router = createRouter({
     { path: '/card-map.html', redirect: to => ({ path: '/card-map', query: to.query }) },
     { path: '/eqsl', name: 'eqsl', component: () => import('./pages/EqslPage.vue'), meta: { title: 'eQSL卡申请凭证' } },
     { path: '/eqsl.html', redirect: to => ({ path: '/eqsl', query: to.query }) },
-    { path: '/account', name: 'account', component: () => import('./pages/SettingsPage.vue'), meta: { title: '设置' } },
+    { path: '/account', name: 'account', component: () => import('./pages/SettingsPage.vue'), meta: { title: '用户设置' } },
     { path: '/account.html', redirect: to => ({ path: '/account', query: to.query, hash: to.hash }) },
-    { path: '/notifications', name: 'notifications', component: () => import('./pages/NotificationsPage.vue'), meta: { title: '邮件模板' } },
-    { path: '/notifications.html', redirect: to => ({ path: '/notifications', query: to.query }) },
-    // the account platform is a tab of Settings now; old links and bookmarks open that tab
+    { path: '/system', name: 'system', component: () => import('./pages/SystemSettingsPage.vue'), meta: { title: '系统设置' } },
+    { path: '/system.html', redirect: to => ({ path: '/system', query: to.query, hash: to.hash }) },
+    // the mail templates are a tab of 用户设置 now (?kind= kept); old links and bookmarks open that tab
+    { path: '/notifications', redirect: to => ({ path: '/account', query: to.query, hash: '#tab-templates' }) },
+    { path: '/notifications.html', redirect: to => ({ path: '/account', query: to.query, hash: '#tab-templates' }) },
+    // the account platform is part of 系统设置 now (the user list first); a member's invite codes are in 用户设置
     { path: '/platform', redirect: to => ({ path: '/account', query: to.query, hash: '#tab-platform' }) },
     { path: '/platform.html', redirect: to => ({ path: '/account', query: to.query, hash: '#tab-platform' }) },
     { path: '/qso-receipt', name: 'qso-receipt', component: () => import('./pages/QsoReceiptPage.vue'), meta: { title: 'QSO 收卡状态' } },

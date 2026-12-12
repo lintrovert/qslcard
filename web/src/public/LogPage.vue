@@ -2,11 +2,12 @@
 // Public Log (visitor page, /log?station=CALL): an account's log as visitors may see it, when the system administrator
 // allows public logs and the owner has opened theirs. Totals, call-sign search (band × mode with confirmations and a
 // request link), the latest QSOs page by page with QSL state, breakdowns by band / mode / year / month, an activity
-// calendar and a map of 4-character grid squares. Nothing private: no names, QTH, comments or full grids.
+// calendar and a heat map of 4-character grid squares. Nothing private: no names, QTH, comments or full grids.
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { ChevronLeft, ChevronRight, Globe2, Search, Send } from 'lucide-vue-next'
 import { language, t } from '@/lib/i18n'
 import { createBaseMap, labelStation, loadMapLibraries, w, type Leaflet, type MapSettings } from '@/lib/maps'
+import { createHeatLayer, heatGradient, heatReference, heatWeight } from '@/lib/heat'
 import { publicApi, PublicError, stationParam, tenantId } from './publicApi'
 import Button from '@/components/ui/Button.vue'
 
@@ -28,8 +29,8 @@ const data = ref<Payload | null>(null), loading = ref(true), loadError = ref('')
 const recent = ref<Recent | null>(null), pageBusy = ref(false), pageError = ref('')
 const calendar = ref<Calendar | null>(null)
 const call = ref(''), found = ref<Found | null>(null), searching = ref(false), searchError = ref('')
-const message = (error: unknown) => t(error instanceof PublicError ? error.source : '公开日志暂时不可用。')
-const ask = <T,>(query: Record<string, string> = {}) => publicApi<T>('public-log.php', { tenant: true, query, fallback: '公开日志暂时不可用。' })
+const message = (error: unknown) => t(error instanceof PublicError ? error.source : '通联日志暂时不可用。')
+const ask = <T,>(query: Record<string, string> = {}) => publicApi<T>('public-log.php', { tenant: true, query, fallback: '通联日志暂时不可用。' })
 
 async function load() {
   try {
@@ -126,9 +127,10 @@ const monthTotals = computed(() => {
   return Array.from({ length: 12 }, (_, i) => { const key = `${c.year}-${String(i + 1).padStart(2, '0')}`; return { key, count: c.days.filter(d => d.date.startsWith(key)).reduce((s, d) => s + d.count, 0) } })
 })
 
-// ---- map of grid squares ----
+// ---- heat map of grid squares (the same heat as the QSO map: √QSOs per square, small dots on top for the labels) ----
 const mapEl = ref<HTMLElement>(), mapState = ref<'loading' | 'ready' | 'error' | 'empty'>('loading'), mapNote = ref('')
 let map: Leaflet = null, station: Leaflet = null
+const legend = heatGradient('light')   // the map tiles are light in both themes
 async function loadMap() {
   try {
     const [squares] = await Promise.all([ask<Squares>({ map: '1' }), loadMapLibraries()])
@@ -137,15 +139,16 @@ async function loadMap() {
     if (!mapEl.value) return
     const home = w.QslGrid.center(squares.origin_grid) ? squares.origin_grid : 'OM89XP'
     ;({ map, origin: station } = createBaseMap(mapEl.value, squares.map, home, { grid: false, stationLabel: t('台站位置'), onTileError: () => { mapNote.value = '地图底图暂时无法加载。' } }))
-    const L = w.L, colour = getComputedStyle(document.documentElement).getPropertyValue('--primary').trim() || '#2563eb', top = Math.max(1, ...squares.squares.map(s => s.qsos))
-    const renderer = L.canvas({ padding: 0.5 }), points: [number, number][] = [w.QslGrid.center(home)!]
+    const L = w.L, top = Math.max(1, ...squares.squares.map(s => s.qsos))
+    const renderer = L.canvas({ padding: 0.5, tolerance: 6 }), points: [number, number][] = [w.QslGrid.center(home)!], spots: { lat: number; lng: number; weight: number }[] = []
     for (const square of squares.squares) {
       const point = w.QslGrid.center(square.grid)
       if (!point) continue
-      points.push(point)
-      L.circleMarker(point, { renderer, radius: 4 + 9 * Math.sqrt(square.qsos / top), color: '#fff', weight: 1.5, fillColor: colour, fillOpacity: 0.85 })
+      points.push(point); spots.push({ lat: point[0], lng: point[1], weight: heatWeight(square.qsos) })
+      L.circleMarker(point, { renderer, radius: 2, color: '#0e3d7e', weight: 0.75, opacity: 0.7, fillColor: '#fff', fillOpacity: 1 })
         .bindTooltip(`${square.grid} · ${t('{0} 条 QSO', [square.qsos])}`, { direction: 'top' }).addTo(map)
     }
+    createHeatLayer(L, () => spots, () => heatReference(top)).addTo(map)
     map.fitBounds(L.latLngBounds(points), { padding: [24, 32], maxZoom: 5, animate: false })
     Object.assign(window, { publicLogMap: map })   // for tests
   } catch { mapState.value = 'error' }
@@ -158,7 +161,7 @@ onBeforeUnmount(() => { map?.remove(); map = null })
 <template>
   <div class="mx-auto grid w-full max-w-6xl gap-6">
     <div class="grid gap-1">
-      <h1 id="logTitle" class="text-2xl font-semibold tracking-tight">{{ data ? t('{0} 公开日志', [data.station]) : t('公开日志') }}</h1>
+      <h1 id="logTitle" class="text-2xl font-semibold tracking-tight">{{ data ? t('{0} 通联日志', [data.station]) : t('通联日志') }}</h1>
       <p v-if="data?.summary.totals.first" class="text-sm text-muted-foreground">{{ t('时间范围 {0} — {1}（UTC）', [data.summary.totals.first, data.summary.totals.last]) }}</p>
     </div>
     <p v-if="loading" class="text-sm text-muted-foreground">{{ t('正在读取') }}</p>
@@ -242,9 +245,14 @@ onBeforeUnmount(() => { map?.remove(); map = null })
         <p class="text-xs text-muted-foreground">{{ t('QSL：P 纸质卡，E eQSL，L LoTW；▲ 已寄出，▼ 已收到。') }}</p>
       </section>
 
-      <section v-if="data.settings.map" class="isolate overflow-hidden rounded-xl border bg-card shadow-xs" :aria-label="t('通联网格地图')">
-        <div class="flex items-center gap-2 border-b px-4 py-2.5"><Globe2 class="size-4 text-primary" /><h2 class="text-base font-semibold">{{ t('通联网格地图') }}</h2></div>
-        <div v-if="mapState === 'ready'" id="logMap" ref="mapEl" class="h-[46vh] max-h-[480px] min-h-[280px] bg-[#e1e9eb]" />
+      <section v-if="data.settings.map" class="isolate overflow-hidden rounded-xl border bg-card shadow-xs" :aria-label="t('通联热力图')">
+        <div class="flex items-center gap-2 border-b px-4 py-2.5"><Globe2 class="size-4 text-primary" /><h2 class="text-base font-semibold">{{ t('通联热力图') }}</h2></div>
+        <div v-if="mapState === 'ready'" class="relative">
+          <div id="logMap" ref="mapEl" class="h-[46vh] max-h-[480px] min-h-[280px] bg-[#e1e9eb]" />
+          <div id="logMapLegend" class="pointer-events-none absolute bottom-2 left-2 z-[1000] flex items-center gap-1.5 rounded-md border bg-card/90 px-2 py-1 text-xs text-muted-foreground shadow-xs">
+            <span class="font-medium text-foreground">{{ t('QSO 密度') }}</span><span>{{ t('少') }}</span><span class="h-2 w-16 rounded-full" :style="{ backgroundImage: legend }" aria-hidden="true" /><span>{{ t('多') }}</span>
+          </div>
+        </div>
         <p v-else id="logMapStatus" class="px-4 py-6 text-sm text-muted-foreground">{{ t(mapState === 'loading' ? '正在读取' : mapState === 'empty' ? '没有带网格的 QSO。' : '地图暂时无法加载。') }}</p>
         <p v-if="mapNote" class="border-t px-4 py-2 text-sm text-muted-foreground">{{ t(mapNote) }}</p>
       </section>
