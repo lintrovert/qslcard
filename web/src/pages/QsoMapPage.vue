@@ -1,30 +1,37 @@
 <script setup lang="ts">
-// QSO map: the QSOs of the site's log that have a grid square, grouped by 4-character square — as a flat map (Leaflet:
-// circles sized by QSO count, routes from the station, Maidenhead overlay) or a 3D globe (great-circle paths).
+// QSO map: the QSOs of the site's log that have a grid square, grouped by 4-character square — as a flat map (Leaflet,
+// Maidenhead overlay) or a 3D globe. Layers on both: circles sized by QSO count, the same with routes from the station
+// (great circles on the globe), or the QSO heat (lib/heat) with small dots; the choice is remembered.
 // Filters: call sign, station, band, mode, UTC range. Tiles follow the QSO map's own setting or the shared default.
 // The squares are also listed in a table.
 import { computed, defineAsyncComponent, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
-import { Globe2, Grid3x3, LocateFixed, Map as MapIcon, Minus, Plus, RotateCcw, Search, Spline } from 'lucide-vue-next'
+import { CircleDot, Flame, Globe2, Grid3x3, LocateFixed, Map as MapIcon, Minus, Plus, RotateCcw, Search, Spline } from 'lucide-vue-next'
 import { api } from '@/lib/api'
 import { language, t } from '@/lib/i18n'
 import { createBaseMap, labelStation, loadMapLibraries, w, type Leaflet, type MapSettings } from '@/lib/maps'
+import { createHeatLayer, heatGradient, heatReference, heatWeight } from '@/lib/heat'
+import { theme } from '@/lib/site'
 import Button from '@/components/ui/Button.vue'
 import Field from '@/components/ui/Field.vue'
 import NativeSelect from '@/components/ui/NativeSelect.vue'
 import DateTimeParts from '@/components/DateTimeParts.vue'
 import { control } from '@/components/ui/control'
-import type { GlobePoint } from '@/components/maps/GlobeView.vue'
+import type { GlobeLayer, GlobePoint } from '@/components/maps/GlobeView.vue'
 
 const GlobeView = defineAsyncComponent(() => import('@/components/maps/GlobeView.vue'))   // d3 + land outlines load only for the globe
 
 interface Square { grid: string; qsos: number; calls: number; confirmed: number; last: string; bands: string[]; call_list: string[] }
 interface Payload { configured: boolean; map: MapSettings; origin_grid: string; squares?: Square[]; truncated?: boolean; total?: number; located?: number; bands?: string[]; modes?: string[]; stations?: number[] }
 
-const stored = (() => { try { return localStorage.getItem('qsl_qso_map_view') } catch { return null } })()
-const view = ref<'map' | 'globe'>(stored === 'globe' ? 'globe' : 'map')
+const remembered = (key: string) => { try { return localStorage.getItem(key) } catch { return null } }
+const remember = (key: string, value: string) => { try { localStorage.setItem(key, value) } catch { /* not remembered */ } }
+const view = ref<'map' | 'globe'>(remembered('qsl_qso_map_view') === 'globe' ? 'globe' : 'map')
+const layers: { value: GlobeLayer; id: string; label: string; icon: typeof Spline }[] = [
+  { value: 'dots', id: 'qsoMapDots', label: '圆点', icon: CircleDot }, { value: 'lines', id: 'qsoMapLines', label: '连线', icon: Spline }, { value: 'heat', id: 'qsoMapHeat', label: '热力图', icon: Flame }]
+const layer = ref<GlobeLayer>(layers.find(l => l.value === remembered('qsl_qso_map_layer'))?.value || 'lines')
 const filters = reactive({ keyword: '', station: '', band: '', mode: '', since: '', until: '' })
 const data = ref<Payload | null>(null), loading = ref(true), error = ref(''), mapError = ref('')
-const showGrid = ref(false), showLines = ref(true)
+const showGrid = ref(false)
 const form = ref<HTMLFormElement>(), mapEl = ref<HTMLElement>(), globe = ref<{ reset(): void; zoomIn(): void; zoomOut(): void }>()
 
 // bands in wavelength order (longest first), whatever order the log has them in
@@ -35,6 +42,9 @@ const located = (grid: string) => (w.QslGrid ? w.QslGrid.center(grid) : null)
 const label = (square: Square) => `${square.grid} · ${t('{0} 条 QSO', [square.qsos])} · ${square.call_list.slice(0, 3).join(' ')}${square.calls > 3 ? ' …' : ''}`
 const points = computed<GlobePoint[]>(() => squares.value.flatMap(square => { const p = located(square.grid); return p ? [{ grid: square.grid, lat: p[0], lng: p[1], qsos: square.qsos, label: label(square) }] : [] }))
 const origin = computed<[number, number] | null>(() => (data.value ? located(data.value.origin_grid) : null))
+const heatSpots = computed(() => points.value.map(p => ({ lat: p.lat, lng: p.lng, weight: heatWeight(p.qsos) })))
+const heatFull = computed(() => heatReference(Math.max(1, ...squares.value.map(s => s.qsos))))
+const legend = computed(() => heatGradient(view.value === 'globe' ? theme.value : 'light'))   // the flat map's tiles are light in both themes
 const statusLine = computed(() => {
   if (loading.value) return t('正在读取')
   if (error.value) return t(error.value)
@@ -46,8 +56,8 @@ const statusLine = computed(() => {
 })
 
 // ---- flat map ----
-let map: Leaflet, gridLayer: Leaflet, station: Leaflet, circles: Leaflet, lines: Leaflet, renderer: Leaflet
-const expose = () => Object.assign(window, { qsoMap: map || null, qsoCircles: map ? circles : null, qsoLines: map ? lines : null })   // for tests; cleared with the map
+let map: Leaflet, gridLayer: Leaflet, station: Leaflet, circles: Leaflet, lines: Leaflet, heat: Leaflet, renderer: Leaflet
+const expose = () => Object.assign(window, { qsoMap: map || null, qsoCircles: map ? circles : null, qsoLines: map ? lines : null, qsoHeat: map ? heat : null })   // for tests; cleared with the map
 const primary = () => getComputedStyle(document.documentElement).getPropertyValue('--primary').trim() || '#2563eb'
 function popup(square: Square) {
   const box = document.createElement('div'); box.className = 'qsl-map-popup qso-map-popup'
@@ -65,20 +75,30 @@ function setupMap() {
   ;({ map, gridLayer, origin: station } = createBaseMap(mapEl.value, data.value.map, located(data.value.origin_grid) ? data.value.origin_grid : 'OM89XP',
     { grid: showGrid.value, stationLabel: t('台站位置'), onTileError: () => { mapError.value = '地图底图加载失败，请检查地图服务地址、密钥及域名授权。' } }))
   renderer = w.L.canvas({ padding: 0.5 })   // thousands of squares: one canvas instead of SVG nodes
-  lines = w.L.layerGroup().addTo(map); circles = w.L.layerGroup().addTo(map)
-  if (!showLines.value) map.removeLayer(lines)
+  lines = w.L.layerGroup(); circles = w.L.layerGroup().addTo(map)
+  heat = createHeatLayer(w.L, () => heatSpots.value, () => heatFull.value)
+  showLayer()
+}
+// routes and heat follow the layer choice (the circles are always there, small over the heat)
+function showLayer() {
+  for (const [group, on] of [[lines, layer.value === 'lines'], [heat, layer.value === 'heat']] as const) {
+    if (on && !map.hasLayer(group)) group.addTo(map)
+    else if (!on && map.hasLayer(group)) map.removeLayer(group)
+  }
 }
 function renderMap() {
   if (!map) return
-  const L = w.L, colour = primary(), from = origin.value, max = Math.max(1, ...squares.value.map(s => s.qsos))
+  const L = w.L, colour = primary(), from = origin.value, max = Math.max(1, ...squares.value.map(s => s.qsos)), small = layer.value === 'heat'
   circles.clearLayers(); lines.clearLayers()
+  renderer.options.tolerance = small ? 6 : 0   // the small dots get a larger hit area
   for (const square of squares.value) {
     const point = located(square.grid)
     if (!point) continue
     if (from) L.polyline([from, point], { renderer, interactive: false, color: colour, weight: 1, opacity: 0.3 }).addTo(lines)
-    L.circleMarker(point, { renderer, radius: 4 + 10 * Math.sqrt(square.qsos / max), color: '#fff', weight: 1.5, fillColor: colour, fillOpacity: 0.85 })
+    L.circleMarker(point, small ? { renderer, radius: 2, color: '#0e3d7e', weight: 0.75, opacity: 0.7, fillColor: '#fff', fillOpacity: 1 } : { renderer, radius: 4 + 10 * Math.sqrt(square.qsos / max), color: '#fff', weight: 1.5, fillColor: colour, fillOpacity: 0.85 })
       .bindPopup(() => popup(square), { maxWidth: 280 }).bindTooltip(label(square), { direction: 'top' }).addTo(circles)
   }
+  if (map.hasLayer(heat)) heat.redraw()
   expose()
 }
 function fitAll() {
@@ -88,10 +108,10 @@ function fitAll() {
 }
 const goHome = () => { if (map && origin.value) map.setView(origin.value, 6) }
 watch(showGrid, on => { if (!map) return; if (on) gridLayer.addTo(map); else map.removeLayer(gridLayer) })
-watch(showLines, on => { if (!map) return; if (on) lines.addTo(map); else map.removeLayer(lines) })
+watch(layer, value => { remember('qsl_qso_map_layer', value); if (map) { showLayer(); renderMap() } })
 watch(language, () => labelStation(station, t('台站位置')))
 watch(view, async value => {
-  try { localStorage.setItem('qsl_qso_map_view', value) } catch { /* not remembered */ }
+  remember('qsl_qso_map_view', value)
   if (value === 'map' && data.value) { await nextTick(); setupMap(); renderMap(); fitAll() }
   else if (value === 'globe' && map) { map.remove(); map = null; expose() }
 })
@@ -155,10 +175,14 @@ onBeforeUnmount(() => { map?.remove(); map = null; expose() })
           <button id="qsoMapFlat" type="button" :aria-pressed="view === 'map'" class="inline-flex items-center gap-1.5 rounded-md px-3 py-1 text-sm aria-pressed:bg-primary aria-pressed:text-primary-foreground" @click="view = 'map'"><MapIcon class="size-4" />{{ t('平面地图') }}</button>
           <button id="qsoMapGlobe" type="button" :aria-pressed="view === 'globe'" class="inline-flex items-center gap-1.5 rounded-md px-3 py-1 text-sm aria-pressed:bg-primary aria-pressed:text-primary-foreground" @click="view = 'globe'"><Globe2 class="size-4" />{{ t('3D 地球') }}</button>
         </div>
+        <div class="inline-flex rounded-lg border p-0.5" role="group" :aria-label="t('图层')">
+          <button
+            v-for="option in layers" :id="option.id" :key="option.value" type="button" :aria-pressed="layer === option.value"
+            class="inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-sm text-muted-foreground hover:bg-accent aria-pressed:bg-accent aria-pressed:font-medium aria-pressed:text-foreground"
+            @click="layer = option.value"
+          ><component :is="option.icon" class="size-4" />{{ t(option.label) }}</button>
+        </div>
         <template v-if="view === 'map'">
-          <label class="flex cursor-pointer items-center gap-2 rounded-md px-2 py-1 text-sm text-muted-foreground hover:bg-accent">
-            <input id="qsoMapLines" v-model="showLines" type="checkbox" class="size-4 accent-primary"><Spline class="size-4" />{{ t('连线') }}
-          </label>
           <label class="flex cursor-pointer items-center gap-2 rounded-md px-2 py-1 text-sm text-muted-foreground hover:bg-accent">
             <input id="qsoMapGrid" v-model="showGrid" type="checkbox" class="size-4 accent-primary"><Grid3x3 class="size-4" />{{ t('网格') }}
           </label>
@@ -171,9 +195,14 @@ onBeforeUnmount(() => { map?.remove(); map = null; expose() })
           <Button id="qsoGlobeReset" variant="outline" size="sm" @click="globe?.reset()"><RotateCcw />{{ t('回到台站') }}</Button>
         </template>
       </div>
-      <div v-if="view === 'map'" id="qsoMapCanvas" ref="mapEl" class="h-[62vh] max-h-[680px] min-h-[340px] bg-[#e1e9eb]" />
-      <div v-else class="grid place-items-center bg-background px-4 py-6">
-        <GlobeView ref="globe" class="w-full" :points="points" :origin="origin" />
+      <div class="relative">
+        <div v-if="view === 'map'" id="qsoMapCanvas" ref="mapEl" class="h-[62vh] max-h-[680px] min-h-[340px] bg-[#e1e9eb]" />
+        <div v-else class="grid place-items-center bg-background px-4 py-6">
+          <GlobeView ref="globe" class="w-full" :points="points" :origin="origin" :layer="layer" />
+        </div>
+        <div v-if="layer === 'heat' && points.length" id="qsoMapHeatLegend" class="pointer-events-none absolute bottom-2 left-2 z-[1000] flex items-center gap-1.5 rounded-md border bg-card/90 px-2 py-1 text-xs text-muted-foreground shadow-xs">
+          <span class="font-medium text-foreground">{{ t('QSO 密度') }}</span><span>{{ t('少') }}</span><span class="h-2 w-16 rounded-full" :style="{ backgroundImage: legend }" aria-hidden="true" /><span>{{ t('多') }}</span>
+        </div>
       </div>
       <p id="qsoMapStatus" role="status" :class="['border-t px-4 py-2 text-sm', error ? 'text-destructive' : 'text-muted-foreground']">{{ statusLine }}<template v-if="mapError && view === 'map'"> · <span class="text-warning">{{ t(mapError) }}</span></template></p>
     </section>
