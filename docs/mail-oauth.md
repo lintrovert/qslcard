@@ -21,18 +21,20 @@
 
 账号授权需要系统管理员先在 Google 和 / 或 Microsoft 注册一个应用，把客户端 ID 和客户端密钥填到「系统设置 → 发信服务器 → OAuth 应用」。两边都填页面上显示的同一个重定向 URI：`https://<本站域名>/api/mail-oauth.php`。只填一边时，另一边的服务商只能用密码（Outlook.com 则无法使用）。
 
-**Google（Gmail）**
+同一套应用也用于[用 Google / Microsoft 账号登录](login-oauth.md)：只用来登录时，下面与发信有关的步骤（Gmail API、`https://mail.google.com/`、`SMTP.Send`、`offline_access`）可以省略。
 
-1. 在 Google Cloud 控制台新建或选择一个项目，启用 Gmail API。
+**Google（Gmail 发信、账号登录）**
+
+1. 在 Google Cloud 控制台新建或选择一个项目。用 Gmail 发信时启用 Gmail API；只用来登录时不必启用。
 2. 在“凭据”中创建“OAuth 客户端 ID”，类型选“Web 应用”，“已获授权的重定向 URI”填上面的地址。
 3. 把客户端 ID 和客户端密钥填到本站。
-4. 授权范围是 `https://mail.google.com/`（Google 规定 SMTP 发信只能用这个范围）加上 `openid email`。应用未经 Google 审核时，授权页会提示“Google 尚未验证此应用”，最多供 100 个账号使用；应用的发布状态仍是“测试”时，授权 7 天后失效，要改为“正式版”。
+4. OAuth 同意屏幕的范围：`openid`、`email`（登录和读出邮箱），用 Gmail 发信时再加 `https://mail.google.com/`（Google 规定 SMTP 发信只能用这个范围）。只用来登录时不需要 Google 审核；带发信范围的应用未经审核时，授权页会提示“Google 尚未验证此应用”，最多供 100 个账号使用；应用的发布状态仍是“测试”时，授权 7 天后失效，要改为“正式版”。
 
-**Microsoft（Outlook.com、Microsoft 365）**
+**Microsoft（Outlook.com、Microsoft 365 发信、账号登录）**
 
 1. 在 Microsoft Entra 管理中心“应用注册”新注册应用，帐户类型选“任何组织目录中的帐户和个人 Microsoft 帐户”。
 2. 重定向 URI 平台选 Web，填上面的地址。
-3. API 权限添加委托权限 `SMTP.Send`、`offline_access`、`openid`、`email`。
+3. API 权限添加 Microsoft Graph 的委托权限 `openid`、`email`、`profile`（登录），用 Outlook 或 Microsoft 365 发信时再加 `SMTP.Send`、`offline_access`。
 4. 在“证书和密码”中新建客户端密码，把“应用程序(客户端) ID”和密码的“值”填到本站。客户端密码最长 24 个月有效，到期前要换新的。
 5. Microsoft 365 邮箱还需要组织管理员为该邮箱开启“经过身份验证的 SMTP”，部分组织还要管理员同意这个应用。
 

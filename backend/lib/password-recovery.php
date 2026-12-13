@@ -129,6 +129,8 @@ function recovery_confirm(PDO $pdo, string $token, string $password): bool
         ->execute([hash('sha256',($_SERVER['REMOTE_ADDR']??'').$account['install_version']),hash('sha256','account-change:'.$account['install_version'])]);
     $pdo->prepare('UPDATE '.recovery_table($account['database'],'admin_email_verifications').' SET challenge_hash=NULL,challenge_email_hash=NULL,challenge_auth_version=NULL,expires_at=0,failures=0 WHERE install_version=?')->execute([$account['install_version']]);
     recovery_invalidate($pdo,$account['owner']);
+    // a Google / Microsoft account bound by whoever knew the old password must not keep signing in
+    require_once __DIR__.'/login-oauth.php'; login_oauth_forget_all($account['owner'],$pdo,recovery_root_table('qsl_login_oauth'));
     $account['auth_version']=$newVersion;
     $mail=recovery_mail($pdo,'password_changed',$account,[]);
     recovery_queue($pdo,$account,'notice',null,$mail['subject'],$mail['body'],time()+86400,$mail['language'],$mail['station']);

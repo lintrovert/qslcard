@@ -1,6 +1,7 @@
 <?php
 declare(strict_types=1);
-// OAuth sign-in for outgoing mailboxes (Gmail, Outlook.com, Microsoft 365; backend/lib/mail-oauth.php).
+// OAuth sign-in for outgoing mailboxes (Gmail, Outlook.com, Microsoft 365; backend/lib/mail-oauth.php). The GET return
+// is also the return address for signing in to this site with a Google / Microsoft account (backend/lib/login-oauth.php).
 //   POST {"action":"start","mailbox":"gmail|outlook|office365","target":"site|own"} → {"url"}: the settings page sends
 //        the browser there; after signing in, Google / Microsoft send it back here.
 //   GET ?state=…&code=… (or &error=…): that return. Keeps the authorization and goes back to the settings page with
@@ -16,6 +17,14 @@ $method = $_SERVER['REQUEST_METHOD'];
 if ($method === 'GET') {
     // A redirect carries no sign-in header: the single-use state alone says whose mailbox this is.
     header('Referrer-Policy: no-referrer');
+    // the same return address serves signing in to this site with the account (states starting with "l.")
+    if (is_string($_GET['state'] ?? null) && str_starts_with($_GET['state'], 'l.') && strlen($_GET['state']) <= 128) {
+        require_once __DIR__ . '/../../backend/lib/login-oauth.php';
+        try { $next = login_oauth_finish($_GET); }
+        catch (Throwable $error) { error_log('OAuth sign-in return failed: ' . get_class($error)); $next = '/login?oauth=failed'; }
+        header('Location: ' . $next, true, 303);
+        exit;
+    }
     try { $done = mail_oauth_finish($_GET); }
     catch (Throwable $error) { error_log('Mail OAuth return failed: ' . get_class($error)); $done = ['owner' => null, 'mailbox' => '', 'result' => 'failed']; }
     $query = ['mail_oauth' => $done['result']] + (isset(MAIL_PROVIDERS[$done['mailbox']]) ? ['mailbox' => $done['mailbox']] : []);

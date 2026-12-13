@@ -111,7 +111,11 @@ function platform_context(): void {
     }
     if (basename($_SERVER['SCRIPT_NAME'] ?? '') === 'auth.php' && ($_GET['action'] ?? '') !== 'logout') {
         $input=read_json();
-        if (is_string($input['username'] ?? null)) {
+        if (($_GET['action'] ?? '') === 'oauth') {
+            // a sign-in ticket says whose account (backend/lib/login-oauth.php); the system administrator's needs no tenant
+            require_once __DIR__.'/login-oauth.php'; $owner=login_oauth_ticket_owner($input['ticket'] ?? null);
+            $id=$owner!==null && $owner!==LOGIN_OAUTH_ROOT ? $owner : '';
+        } elseif (is_string($input['username'] ?? null)) {
             $s=platform_db()->prepare('SELECT id FROM qsl_platform_users WHERE username=?');$s->execute([trim($input['username'])]);$id=$s->fetchColumn() ?: '';
         }
     }

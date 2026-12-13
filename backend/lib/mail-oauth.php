@@ -21,10 +21,13 @@ function mail_oauth_providers(): array
     $list = [
         'google' => ['name' => 'Google', 'authorize' => 'https://accounts.google.com/o/oauth2/v2/auth', 'token' => 'https://oauth2.googleapis.com/token',
             'revoke' => 'https://oauth2.googleapis.com/revoke', 'scope' => 'openid email https://mail.google.com/',
-            'params' => ['access_type' => 'offline', 'prompt' => 'consent select_account', 'include_granted_scopes' => 'false']],
+            'params' => ['access_type' => 'offline', 'prompt' => 'consent select_account', 'include_granted_scopes' => 'false'],
+            // signing in to this site with the account (login-oauth.php): who the person is, nothing more
+            'login_scope' => 'openid email', 'issuer' => '~^(?:https://)?accounts\.google\.com$~D'],
         'microsoft' => ['name' => 'Microsoft', 'authorize' => 'https://login.microsoftonline.com/common/oauth2/v2.0/authorize',
             'token' => 'https://login.microsoftonline.com/common/oauth2/v2.0/token', 'revoke' => null,
-            'scope' => 'openid email offline_access https://outlook.office.com/SMTP.Send', 'params' => ['prompt' => 'select_account']],
+            'scope' => 'openid email offline_access https://outlook.office.com/SMTP.Send', 'params' => ['prompt' => 'select_account'],
+            'login_scope' => 'openid email profile', 'issuer' => '~^https://login\.microsoftonline\.com/[0-9a-f-]{36}/v2\.0$~D'],
     ];
     // tests only: stand-in endpoints, set in the test process itself (never from a request)
     foreach ($GLOBALS['mail_oauth_test_endpoints'] ?? [] as $key => $urls) if (isset($list[$key])) $list[$key] = array_replace($list[$key], $urls);

@@ -18,6 +18,10 @@ function registration_send_code(PDO $pdo, $email, ?callable $sender = null): int
     if (!registration_verification_required()) throw new InvalidArgumentException('本站未启用邮件发送，注册无需邮箱验证。');
     if (!is_string($email) || strlen($email) > 254 || !filter_var(trim($email), FILTER_VALIDATE_EMAIL)) throw new InvalidArgumentException('请填写有效邮箱。');
     $email = trim($email); $key = registration_email_hash($email); $now = time();
+    // all addresses together (QSL_LIMITS['registration_codes']), so the form cannot be used to mail many strangers
+    require_once __DIR__ . '/rate-limit.php';
+    $busy = qsl_limit('registration_codes', 'platform');
+    if ($busy > 0) { qsl_limit_audit($pdo, 'registration_code'); throw new RegistrationRetryException($busy); }
     $pdo->beginTransaction();
     try {
         $pdo->prepare('INSERT IGNORE INTO qsl_registration_codes (email_hash) VALUES (?)')->execute([$key]);

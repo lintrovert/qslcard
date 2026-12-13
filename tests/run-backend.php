@@ -9,7 +9,7 @@ declare(strict_types=1);
 $root = dirname(__DIR__);
 $tests = ['schema-smoke', 'install-smoke', 'platform-smoke', 'notifications-smoke', 'receipt-smoke', 'oqrs-smoke', 'performance-smoke',
     'backup-smoke', 'mail-smoke', 'mail-settings-smoke', 'mail-oauth-smoke', 'receipt-alert-smoke', 'public-gallery-smoke', 'web-backup-smoke', 'qso-log-smoke',
-    'qso-log-push-smoke', 'qso-log-edit-smoke', 'wavelog-sync-smoke', 'member-settings-smoke', 'site-features-smoke', 'public-log-smoke', 'widgets-smoke', 'tracking-smoke', 'registration-quota-smoke', 'mail-bilingual', 'password-policy-smoke', 'password-recovery-smoke',
+    'qso-log-push-smoke', 'qso-log-edit-smoke', 'wavelog-sync-smoke', 'member-settings-smoke', 'site-features-smoke', 'public-log-smoke', 'visitor-limits-smoke', 'widgets-smoke', 'tracking-smoke', 'registration-quota-smoke', 'mail-bilingual', 'password-policy-smoke', 'password-recovery-smoke',
     'credential-migration-smoke', 'vault-smoke', 'integration-network-smoke', 'integration-diagnostics-smoke', 'http-security-smoke',
     'request-notice-smoke', 'public-cache-smoke', 'request-mails-smoke', 'mail-templates-smoke', 'dxcc-smoke', 'visitor-mails-smoke'];
 $tests = array_map(static fn(string $name): string => 'tests/' . $name . '.php', $tests);

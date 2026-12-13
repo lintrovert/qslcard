@@ -73,15 +73,21 @@ try {
  recovery_check(recovery_confirm_http($code,'rootadmin','root@example.test',$password)[0]===422,'Same password accepted');
  $bad=['action'=>'confirm','token'=>$code,'new_password'=>'short','new_password_confirm'=>'short'];
  foreach(['short','abcdef1','abcdefghijkl','12345678'] as $weak){$bad['new_password']=$bad['new_password_confirm']=$weak;recovery_check(recovery_http('password-reset.php',$bad)[0]===422,'Weak password accepted');}
+ // Google / Microsoft sign-ins bound to an account go with a password reset by e-mail (backend/lib/login-oauth.php)
+ $bindings=static fn():array=>$pdo->query('SELECT owner FROM qsl_login_oauth ORDER BY owner')->fetchAll(PDO::FETCH_COLUMN);
+ $bind=$pdo->prepare('INSERT INTO qsl_login_oauth (provider,subject,owner,email,created_at) VALUES (?,?,?,?,UTC_TIMESTAMP())');
+ foreach([['google','g-root','root'],['google','g-other',str_repeat('e',32)]] as [$provider,$subject,$owner])$bind->execute([$provider,$subject,$owner,'x@example.test']);
  $pdo->exec("CREATE TRIGGER recovery_audit_failure BEFORE INSERT ON admin_security_events FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='fixture'");
  recovery_check(recovery_confirm_http($code)[0]===503,'Audit failure accepted password reset');
  recovery_check(password_verify($password,$pdo->query('SELECT password_hash FROM qsl_admin_accounts')->fetchColumn()),'Failed reset changed password');
  $pdo->exec('DROP TRIGGER recovery_audit_failure');
+ recovery_check(in_array('root',$bindings(),true),'Failed reset removed a bound sign-in');
  $pdo->prepare('INSERT INTO admin_login_attempts (client_hash,failures,blocked_until) VALUES (?,5,?) ON DUPLICATE KEY UPDATE failures=5,blocked_until=VALUES(blocked_until)')->execute([hash('sha256','127.0.0.1'.$version),time()+900]);
  $result=recovery_confirm_http($code,'rootadmin','root@example.test','abcdefg!');recovery_check($result[0]===200&&$result[1]['data']['reauthenticate'],'Valid eight-character reset failed');
  recovery_check(recovery_confirm_http($code)[0]===422,'Reset code replay');
  recovery_check(recovery_http('account.php',null,$token,'GET')[0]===401,'Old root session survived');
  recovery_check((int)$pdo->query('SELECT COUNT(*) FROM admin_sessions')->fetchColumn()===0,'Session cleanup failed');
+ recovery_check($bindings()===[str_repeat('e',32)],'Root reset kept its bound sign-in or removed another account\'s: '.json_encode($bindings()));
  recovery_check(recovery_http('auth.php',['username'=>'rootadmin','password'=>$password])[0]===401,'Old password survived');
  $password='abcdefg!';$token=recovery_http('auth.php',['username'=>'rootadmin','password'=>$password])[1]['data']['token'];
  recovery_check(is_string($token)&&$token!=='','New password login failed');
@@ -108,7 +114,7 @@ try {
  recovery_check((int)$pdo->query('SELECT attempts FROM qsl_recovery_mail')->fetchColumn()===1,'Retry attempt missing');
  unlink($root.'/mail-fail');$pdo->exec('UPDATE qsl_recovery_mail SET next_attempt=0');recovery_check(recovery_worker()['sent']===1,'Retry failed');
  $created=recovery_http('platform.php',['action'=>'create','username'=>'member_a','password'=>'MemberPassword!123','email'=>'member@example.test','callsign'=>'TEST'],$token);
- recovery_check($created[0]===201,'Create member: '.$created[2]);$member=$created[1]['data']['id'];
+ recovery_check($created[0]===201,'Create member: '.$created[2]);$member=$created[1]['data']['id'];$bind->execute(['microsoft','m-member',$member,'m@example.test']);
  $memberRow=$pdo->query('SELECT * FROM qsl_platform_users WHERE id='.$pdo->quote($member))->fetch();$memberDatabases[]=$memberRow['database_name'];
  $memberLogin=recovery_http('auth.php',['username'=>'member_a','password'=>'MemberPassword!123']);recovery_check($memberLogin[0]===200,'Member login');$memberToken=$memberLogin[1]['data']['token'];
  $pdo->prepare('INSERT INTO `'.$memberRow['database_name'].'`.admin_email_verifications (install_version,verified_email_hash,verified_at) VALUES (?,?,UTC_TIMESTAMP())')->execute([$memberRow['install_version'],hash('sha256','member@example.test')]);
@@ -121,6 +127,7 @@ try {
  $pdo->prepare("UPDATE qsl_platform_users SET status='active' WHERE id=?")->execute([$member]);
  recovery_check(recovery_confirm_http($memberCode,'member_a','member@example.test','MemberChanged!2026')[0]===200,'Member reset failed');
  recovery_check(recovery_http('account.php',null,$memberToken,'GET')[0]===401,'Member session survived');
+ recovery_check($bindings()===[str_repeat('e',32)],'Member reset kept its bound sign-in: '.json_encode($bindings()));
  recovery_check(recovery_http('account.php',null,$token,'GET')[0]===200,'Member reset invalidated root');
  recovery_check(recovery_http('auth.php',['username'=>'member_a','password'=>'MemberChanged!2026'])[0]===200,'Member new password login failed');
  require __DIR__.'/recovery-identifier-cases.php';

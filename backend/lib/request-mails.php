@@ -185,12 +185,24 @@ function request_mail_send(array $message, ?callable $sender = null): void
     send_site_mail($message['to'], $message['subject'], $message['body'], $message['language'], $message['reply_to'] ?? null);
 }
 
+/**
+ * Mails the owner's new-request alert, at most QSL_LIMITS['request_alerts_site'] a day per site: past that the requests
+ * still arrive (卡片寄送) unannounced, and the business audit notes it once. Returns whether the mail went out.
+ */
+function request_mail_owner_send(PDO $pdo, array $message, ?callable $sender = null): bool
+{
+    require_once __DIR__ . '/rate-limit.php';
+    if (qsl_limit('request_alerts_site', qsl_limit_site()) > 0) { qsl_limit_audit($pdo, 'request_alert'); return false; }
+    request_mail_send($message, $sender);
+    return true;
+}
+
 /** After the response: tell the owner about a new request. Never throws (the request is already saved). */
 function request_mail_owner_after_response(PDO $pdo, array $request): void
 {
     register_shutdown_function(static function () use ($pdo, $request) {
         if (function_exists('fastcgi_finish_request')) fastcgi_finish_request();
-        try { if ($message = request_mail_owner_message($pdo, $request)) request_mail_send($message); }
+        try { if ($message = request_mail_owner_message($pdo, $request)) request_mail_owner_send($pdo, $message); }
         catch (Throwable $error) { error_log('New request alert not sent: ' . get_class($error)); }
     });
 }

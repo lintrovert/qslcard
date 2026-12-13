@@ -4,11 +4,14 @@ declare(strict_types=1);
 require __DIR__ . '/../../backend/lib/bootstrap.php';
 require __DIR__ . '/../../backend/lib/public-gallery.php';
 require __DIR__ . '/../../backend/lib/map-settings.php';
+require __DIR__ . '/../../backend/lib/rate-limit.php';
 handle_cors();
 header('Referrer-Policy: no-referrer');
 if ($_SERVER['REQUEST_METHOD'] !== 'GET') json_response(['error' => '仅支持 GET。'], 405);
 // Member accounts have no public gallery; a tenant parameter must not select another schema.
 if (!empty($GLOBALS['platform_tenant']) || isset($_GET['tenant'])) { header('Cache-Control: no-store'); json_response(['error' => '公开图库不存在。'], 404); }
+// per network; a page shows many thumbnails, so images have a far larger allowance than the list
+qsl_limit_client(isset($_GET['image']) ? 'gallery_image_ip' : 'gallery_ip');
 try {
     $pdo = db();
     if (!public_gallery_enabled($pdo)) { header('Cache-Control: no-store'); json_response(['error' => '公开图库尚未开放。'], 404); }

@@ -4,6 +4,7 @@ require __DIR__ . '/../../backend/lib/bootstrap.php';
 require __DIR__ . '/../../backend/lib/oqrs.php';
 require __DIR__ . '/../../backend/lib/request-mails.php';   // the owner hears of each new request (after the response)
 require __DIR__ . '/../../backend/lib/site-features.php';   // 访客来卡申请 / eQSL 卡申请 can be switched off for the whole site
+require __DIR__ . '/../../backend/lib/rate-limit.php';      // per-site totals on top of the per-address limit below
 handle_cors();
 header('Cache-Control: no-store');
 $method = $_SERVER['REQUEST_METHOD'];
@@ -28,6 +29,9 @@ try {
     // previews (time match, call-sign look-up, date pre-check) share the larger read allowance
     $preview=in_array($action,['match','lookup','verify'],true);
     oqrs_rate_limit(db(), ($preview?$action.':':'').($_SERVER['REMOTE_ADDR'] ?? ''), $preview?'GET':$method);
+    if($preview)qsl_limit_site_total('request_previews_site',db(),'request_previews');
+    // every POST that creates requests counts once against the site's hourly total (checked just before creating)
+    $siteTotal=static fn()=>qsl_limit_site_total('requests_site',db(),'requests');
     $options=request_options(db());$raw=[];
     if(!$siteFeatures['eqsl'])$options['eqsl_enabled']=false;   // switched off for the whole site: no eQSL route, whatever the owner chose
     $input = null;
@@ -49,6 +53,7 @@ try {
         // EYEBALL card (physical card without a QSO): stored here for review, never a Wavelog request
         if(($raw['kind']??'')==='eyeball'){
             $eyeball=oqrs_eyeball_input($raw,$options['eyeball_requires_card']);
+            $siteTotal();
             oqrs_eyeball_submit(db(),oqrs_db($oqrsConfig),$oqrsConfig,$eyeball,$created);
             if($created)request_mail_owner_after_response(db(),['kind'=>'eyeball','callsign'=>$eyeball['callsign'],'route'=>'D','email'=>$eyeball['email'],'message'=>$eyeball['message'],'sent'=>$eyeball['sent']]);
             json_response(['data'=>['accepted'=>true]]);
@@ -75,7 +80,7 @@ try {
             if(count($inputs)>1)throw new InvalidArgumentException('一次只能为一条 QSO 申请 eQSL卡。');
             $input=$inputs[0];$input['input_timezone']='UTC';$match=['utc'=>$input['utc'],'qso_id'=>$input['qso_id']];
         }else{
-            $new=[];foreach($inputs as $one){$one['input_timezone']='UTC';oqrs_submit($remote,$oqrsConfig,$one,$created);if($created)$new[]=['time'=>$one['utc'],'band'=>$one['band'],'mode'=>$one['mode']];}
+            $siteTotal();$new=[];foreach($inputs as $one){$one['input_timezone']='UTC';oqrs_submit($remote,$oqrsConfig,$one,$created);if($created)$new[]=['time'=>$one['utc'],'band'=>$one['band'],'mode'=>$one['mode']];}
             if($new)request_mail_owner_after_response(db(),['kind'=>'qso','callsign'=>$call,'route'=>$inputs[0]['qslroute'],'email'=>$inputs[0]['email'],'message'=>$inputs[0]['message'],'qsos'=>$new]);
             json_response(['data'=>['accepted'=>true,'count'=>count($inputs)]]);
         }
@@ -95,7 +100,8 @@ try {
         $file=$_FILES['proof']??null;
         if(!$file||$file['error']!==UPLOAD_ERR_OK||$file['size']>8*1024*1024||!is_uploaded_file($file['tmp_name']))throw new InvalidArgumentException('请上传不超过 8MB 的eQSL卡或发卡截图。');
         require_once __DIR__.'/../../backend/lib/received.php';$image=normalize_qsl_image($file['tmp_name']);
-        $local=db();require_once __DIR__.'/../../backend/lib/storage-quota.php';storage_quota_assert($local,strlen($image['data']),true);$connection=$oqrsConfig['database']??(require $oqrsConfig['database_config']);$source=hash('sha256',json_encode([$connection['host'],$connection['port'],$connection['database']]));
+        $siteTotal();
+        $local=db();require_once __DIR__.'/../../backend/lib/storage-quota.php';storage_quota_assert($local,strlen($image['data']),true);qsl_upload_quota($local,strlen($image['data']));$connection=$oqrsConfig['database']??(require $oqrsConfig['database_config']);$source=hash('sha256',json_encode([$connection['host'],$connection['port'],$connection['database']]));
         $key=hash('sha256',json_encode([$source,$input['station_id'],$input['callsign'],$match['utc'],$input['band'],$input['mode']]));
         $id=bin2hex(random_bytes(16));
         $local->beginTransaction();
@@ -109,6 +115,7 @@ try {
         if($created)request_mail_owner_after_response($local,['kind'=>'eqsl','callsign'=>$input['callsign'],'route'=>'E','reply_route'=>$input['reply_route'],'email'=>$input['email'],'message'=>$input['message'],'qsos'=>[['time'=>$match['utc'],'band'=>$input['band'],'mode'=>$input['mode']]]]);
         json_response(['data'=>['accepted'=>true]]);
     }
+    $siteTotal();
     oqrs_submit($remote, $oqrsConfig, $input, $created);
     if($created)request_mail_owner_after_response(db(),['kind'=>!empty($match['matched'])?'qso':'manual','callsign'=>$input['callsign'],'route'=>$input['qslroute'],'email'=>$input['email'],'message'=>$input['message'],'qsos'=>[['time'=>$input['date'].' '.$input['time'],'band'=>$input['band'],'mode'=>$input['mode']]]]);
     // Same response for duplicates; do not disclose another visitor's request details.

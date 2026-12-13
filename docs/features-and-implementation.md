@@ -290,7 +290,7 @@ Wavelog OQRS/检查器使用独立连接，不调用本站迁移器；OQRS 的�
 | `database/` | 本站建表与增量脚本 |
 | `tests/` | 隔离测试、API 测试、浏览器回归、网格构建 |
 
-随附依赖：Leaflet 1.9.4（BSD-2-Clause）、MarkerCluster 1.5.3（MIT）、qth-locator 2.1.0（MIT）、Lucide static 0.468.0（ISC）、PHPMailer 7.1.1（LGPL-2.1）。版本来自仓库内文件，不表示最新版本。保留随附许可证。
+随附依赖：Leaflet 1.9.4（BSD-2-Clause）、MarkerCluster 1.5.3（MIT）、qth-locator 2.1.0（MIT）、Lucide static 0.468.0（ISC）、PHPMailer 7.5.0（LGPL-2.1）。版本来自仓库内文件，不表示最新版本。保留随附许可证。
 
 ## 测试清单
 

@@ -11,7 +11,10 @@ declare(strict_types=1);
 // - sending: XOAUTH2 with a fresh access token (Microsoft's rotated refresh token kept), invalid_grant marks the
 //   authorization expired, a removed app is reported;
 // - disconnect: Google revoked, the site mailbox switched off, a member's own mailbox back to the site's; switching to a
-//   password forgets the authorization; a member can never touch the site mailbox; ten sign-ins a minute.
+//   password forgets the authorization; a member can never touch the site mailbox; ten sign-ins a minute;
+// - signing in to this site with a bound account (login-oauth.php): binding behind the password, login scopes only, a
+//   provider account bound to one account, Microsoft by tenant + object id, the ticket usable once and only with the
+//   starting tab's secret, banned accounts refused, unbinding, a deleted account's bindings gone.
 function oauth_check(bool $ok, string $message): void { if (!$ok) throw new RuntimeException($message); }
 $name = 'qsl_mail_oauth_' . bin2hex(random_bytes(5)); $root = sys_get_temp_dir() . '/' . $name; $servers = [];
 $dbUser = getenv('QSL_TEST_DB_USER') ?: 'root'; $dbPass = getenv('QSL_TEST_DB_PASSWORD') ?: '';
@@ -77,7 +80,8 @@ if (($in['client_id'] ?? '') !== $app[0] || ($in['client_secret'] ?? '') !== $ap
 if (($in['grant_type'] ?? '') === 'authorization_code') {
     if (($in['code'] ?? '') !== $state['code'] || $b64(hash('sha256', (string) ($in['code_verifier'] ?? ''), true)) !== $state['challenge']) $reply(400, ['error' => 'invalid_grant']);
     $mode = $state['code_mode'] ?? 'ok';
-    $claims = ['iss' => 'fake', 'aud' => $mode === 'bad_aud' ? 'another-app' : $app[0]]
+    $claims = ['iss' => 'fake', 'aud' => $mode === 'bad_aud' ? 'another-app' : $app[0], 'exp' => time() + 3600, 'sub' => $state['sub'] ?? 'sub-' . md5((string) ($state['email'] ?? ''))]
+        + (isset($state['tid']) ? ['tid' => $state['tid'], 'oid' => $state['oid']] : [])
         + ($provider === 'google' ? ['email' => $state['email'], 'email_verified' => $mode !== 'unverified'] : ['preferred_username' => $state['email']]);
     $answer = ['access_token' => 'access-code', 'token_type' => 'Bearer', 'expires_in' => 3599, 'id_token' => $b64('{"alg":"RS256"}') . '.' . $b64(json_encode($claims)) . '.signature'];
     if ($mode !== 'no_refresh') $answer['refresh_token'] = $state['refresh'];
@@ -136,8 +140,8 @@ PHP);
     $servers[] = proc_open([PHP_BINARY, '-S', '127.0.0.1:' . $providerPort, $root . '/fake/provider.php'], [['pipe', 'r'], ['file', $root . '/provider.log', 'a'], ['file', $root . '/provider.log', 'a']], $pipes, $root . '/fake');
     $fake = 'http://127.0.0.1:' . $providerPort;
     file_put_contents($root . '/fake/endpoints.php', '<?php $GLOBALS["mail_oauth_test_endpoints"] = ' . var_export([
-        'google' => ['authorize' => 'https://accounts.example.test/google/auth', 'token' => $fake . '/google/token', 'revoke' => $fake . '/google/revoke'],
-        'microsoft' => ['authorize' => 'https://login.example.test/microsoft/authorize', 'token' => $fake . '/microsoft/token']], true) . ';');
+        'google' => ['authorize' => 'https://accounts.example.test/google/auth', 'token' => $fake . '/google/token', 'revoke' => $fake . '/google/revoke', 'issuer' => '~^fake$~D'],
+        'microsoft' => ['authorize' => 'https://login.example.test/microsoft/authorize', 'token' => $fake . '/microsoft/token', 'issuer' => '~^fake$~D']], true) . ';');
     $servers[] = proc_open([PHP_BINARY, $root . '/fake/smtp.php', $root . '/fake/smtp-port', $root . '/fake/smtp-log.jsonl'], [['pipe', 'r'], ['file', $root . '/smtp.log', 'a'], ['file', $root . '/smtp.log', 'a']], $pipes, $root . '/fake');
     $port = oauth_free_port();
     $servers[] = proc_open([PHP_BINARY, '-d', 'auto_prepend_file=' . $root . '/fake/endpoints.php', '-S', '127.0.0.1:' . $port, '-t', $root], [['pipe', 'r'], ['file', $root . '/server.log', 'a'], ['file', $root . '/server.log', 'a']], $pipes, $root);
@@ -322,6 +326,88 @@ PHP);
     $probe = oauth_http('oauth-probe.php');
     oauth_check(($probe[1]['data']['mailer']['auth_type'] ?? 'x') === '' && $probe[1]['data']['mailer']['password'] === 'app-password-16ch', 'Password mailbox signs in with the password: ' . $probe[2]);
 
+    // ---- signing in to this site with a bound Google / Microsoft account
+    oauth_limits_reset();
+    $tabSecret = static fn(): string => rtrim(strtr(base64_encode(random_bytes(32)), '+/', '-_'), '=');
+    $publicLogin = oauth_http('login-oauth.php', null, '');
+    oauth_check($publicLogin[0] === 200 && $publicLogin[1]['data'] === ['providers' => ['google', 'microsoft']], 'Login page sees the providers only: ' . $publicLogin[2]);
+    oauth_check(oauth_http('login-oauth.php', null, $token)[1]['data']['bindings'] === [], 'Nothing bound yet');
+    $wrong = oauth_http('account-security.php', ['action' => 'oauth_bind', 'provider' => 'google', 'current_password' => 'Wrong!Password1'], $token, 'POST');
+    oauth_check($wrong[0] === 422 && $wrong[1]['error'] === '当前密码不正确。', 'Binding needs the password: ' . $wrong[2]);
+    $wrong = oauth_http('account-security.php', ['action' => 'oauth_bind', 'provider' => 'github', 'current_password' => $account['password']], $token, 'POST');
+    oauth_check($wrong[0] === 422 && $wrong[1]['error'] === '请选择 Google 或 Microsoft。', 'Unknown provider: ' . $wrong[2]);
+    $bind = static function (string $who, string $provider, array $person, bool $deny = false) use ($account): array {
+        $start = oauth_http('account-security.php', ['action' => 'oauth_bind', 'provider' => $provider, 'current_password' => $account['password']], $who, 'POST');
+        oauth_check($start[0] === 200 && is_string($start[1]['data']['url'] ?? null), 'Bind start: ' . $start[2]);
+        parse_str((string) parse_url($start[1]['data']['url'], PHP_URL_QUERY), $query);
+        $code = 'code-' . bin2hex(random_bytes(4));
+        oauth_state(['code' => $code, 'challenge' => $query['code_challenge']] + $person + ['code_mode' => 'ok', 'refresh' => 'unused']);
+        $back = oauth_http('mail-oauth.php?' . http_build_query(['state' => $query['state']] + ($deny ? ['error' => 'access_denied'] : ['code' => $code])), null, '');
+        return [$back[3], $query, $back];
+    };
+    [$where, $query] = $bind($token, 'google', ['email' => 'A.Person@gmail.com', 'sub' => 'google-sub-a']);
+    oauth_check($where === '/account?login_oauth=bound&provider=google#tab-account', 'Bound: ' . $where);
+    oauth_check(str_starts_with($query['state'], 'l.') && $query['scope'] === 'openid email' && !isset($query['access_type']) && $query['prompt'] === 'select_account' && $query['code_challenge_method'] === 'S256', 'Login asks for identity only: ' . json_encode($query));
+    $mine = oauth_http('login-oauth.php', null, $token)[1]['data']['bindings'];
+    oauth_check(count($mine) === 1 && $mine[0]['provider'] === 'google' && $mine[0]['email'] === 'a.person@gmail.com' && $mine[0]['last_used_at'] === null, 'Binding listed: ' . json_encode($mine));
+    oauth_check($pdo->query("SELECT subject FROM `$name`.qsl_login_oauth WHERE owner='$memberId'")->fetchColumn() === 'google-sub-a', 'Bound by Google subject');
+    oauth_check((int) $pdo->query("SELECT COUNT(*) FROM `$memberDb`.admin_security_events WHERE event='login_oauth_bound'")->fetchColumn() === 1, 'Binding in the security record');
+    $replay = oauth_http('mail-oauth.php?' . http_build_query(['state' => $query['state'], 'code' => 'again']), null, '');
+    oauth_check($replay[3] === '/login?oauth=expired', 'A state is usable once: ' . $replay[3]);
+    $bId = $b[1]['data']['id'];
+    oauth_check($bind($bToken, 'google', ['email' => 'a.person@gmail.com', 'sub' => 'google-sub-a'])[0] === '/account?login_oauth=taken&provider=google#tab-account', 'A Google account binds one account here');
+    oauth_check($bind($bToken, 'microsoft', ['email' => 'b@contoso.example'], true)[0] === '/account?login_oauth=denied&provider=microsoft#tab-account', 'Binding cancelled');
+    oauth_check($bind($bToken, 'google', ['email' => 'b@gmail.com', 'sub' => 'google-sub-b', 'code_mode' => 'unverified'])[0] === '/account?login_oauth=failed&provider=google#tab-account', 'An unverified Google address is refused');
+    oauth_check($bind($bToken, 'google', ['email' => 'b@gmail.com', 'sub' => 'google-sub-b', 'code_mode' => 'bad_aud'])[0] === '/account?login_oauth=failed&provider=google#tab-account', 'An ID token for another app is refused');
+    oauth_check(oauth_http('login-oauth.php', null, $bToken)[1]['data']['bindings'] === [], 'Nothing bound by the failed attempts');
+    $ms = ['email' => 'B@Contoso.example', 'sub' => 'pairwise-1', 'tid' => '11111111-2222-3333-4444-555555555555', 'oid' => 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee'];
+    oauth_check($bind($bToken, 'microsoft', $ms)[0] === '/account?login_oauth=bound&provider=microsoft#tab-account', 'Microsoft bound');
+    oauth_check($pdo->query("SELECT subject FROM `$name`.qsl_login_oauth WHERE owner='$bId' AND provider='microsoft'")->fetchColumn() === $ms['tid'] . ':' . $ms['oid'], 'Microsoft by tenant + object id');
+    $signin = static function (string $provider, array $person, ?string $tab = null) use ($tabSecret): array {
+        $tab ??= $tabSecret();
+        $start = oauth_http('login-oauth.php', ['action' => 'signin', 'provider' => $provider, 'browser' => $tab], '', 'POST');
+        oauth_check($start[0] === 200 && is_string($start[1]['data']['url'] ?? null), 'Sign-in start: ' . $start[2]);
+        parse_str((string) parse_url($start[1]['data']['url'], PHP_URL_QUERY), $query);
+        $code = 'code-' . bin2hex(random_bytes(4));
+        oauth_state(['code' => $code, 'challenge' => $query['code_challenge'], 'code_mode' => 'ok', 'refresh' => 'unused'] + $person + ['tid' => null]);
+        $back = oauth_http('mail-oauth.php?' . http_build_query(['state' => $query['state'], 'code' => $code]), null, '');
+        $ticket = preg_match('~^/login#oauth-ticket=([A-Za-z0-9_-]{43})$~D', $back[3], $m) ? $m[1] : '';
+        return [$back[3], $ticket, $tab, $query];
+    };
+    $refused = oauth_http('login-oauth.php', ['action' => 'signin', 'provider' => 'google', 'browser' => 'short'], '', 'POST');
+    oauth_check($refused[0] === 422, 'A tab secret is required: ' . $refused[2]);
+    [$where, , , $query] = $signin('microsoft', ['email' => 'stranger@outlook.com', 'sub' => 'x']);
+    oauth_check($where === '/login?oauth=unbound&provider=microsoft' && $query['scope'] === 'openid email profile', 'An unbound account cannot sign in: ' . $where);
+    [$where, $ticket, $tab] = $signin('google', ['email' => 'a.person@gmail.com', 'sub' => 'google-sub-a']);
+    oauth_check($ticket !== '', 'Ticket for the bound account: ' . $where);
+    $exchange = static fn(string $ticket, string $tab): array => oauth_http('auth.php?action=oauth', ['ticket' => $ticket, 'browser' => $tab], '', 'POST');
+    oauth_check($exchange($ticket, $tabSecret())[0] === 401, 'Another tab cannot use the ticket');
+    oauth_check($exchange($ticket, $tab)[0] === 401, 'A ticket is gone after one try');
+    [, $ticket, $tab] = $signin('google', ['email' => 'a.person@gmail.com', 'sub' => 'google-sub-a']);
+    $signed = $exchange($ticket, $tab);
+    oauth_check($signed[0] === 200 && str_starts_with((string) ($signed[1]['data']['token'] ?? ''), $memberId . '.') && $signed[1]['data']['username'] === 'member_a', 'Signed in as member A: ' . $signed[2]);
+    $mine = oauth_http('login-oauth.php', null, $signed[1]['data']['token']);
+    oauth_check($mine[0] === 200 && $mine[1]['data']['bindings'][0]['last_used_at'] !== null, 'The new session works and the binding was used: ' . $mine[2]);
+    oauth_check((int) $pdo->query("SELECT COUNT(*) FROM `$memberDb`.admin_security_events WHERE event='login_oauth_success'")->fetchColumn() === 1, 'OAuth sign-in in the security record');
+    oauth_check($exchange($ticket, $tab)[0] === 401, 'Used ticket refused');
+    [, $ticket, $tab] = $signin('microsoft', ['sub' => 'pairwise-other-app'] + $ms);
+    $signed = $exchange($ticket, $tab);
+    oauth_check($signed[0] === 200 && str_starts_with((string) $signed[1]['data']['token'], $bId . '.'), 'Microsoft signs in by tenant + object id: ' . $signed[2]);
+    [, $ticket, $tab] = $signin('microsoft', $ms);
+    $pdo->exec("UPDATE `$name`.qsl_login_oauth_tickets SET expires_at=DATE_SUB(UTC_TIMESTAMP(), INTERVAL 1 SECOND)");
+    oauth_check($exchange($ticket, $tab)[0] === 401, 'An old ticket is refused');
+    oauth_check(oauth_http('platform.php', ['action' => 'disable', 'id' => $bId], 'root-fixture', 'POST')[0] === 200, 'Member B switched off');
+    [, $ticket, $tab] = $signin('microsoft', $ms);
+    $banned = $exchange($ticket, $tab);
+    oauth_check($banned[0] === 403 && !isset($banned[1]['data']), 'A switched-off account cannot sign in this way: ' . $banned[2]);
+    oauth_check(oauth_http('platform.php', ['action' => 'enable', 'id' => $bId], 'root-fixture', 'POST')[0] === 200, 'Member B back');
+    $bToken = oauth_http('auth.php', ['username' => 'member_b', 'password' => $account['password']], '', 'POST')[1]['data']['token'] ?? '';
+    $gone = oauth_http('login-oauth.php', ['action' => 'unbind', 'provider' => 'microsoft'], $bToken, 'POST');
+    oauth_check($gone[0] === 200 && $gone[1]['data']['unbound'] === true && oauth_http('login-oauth.php', null, $bToken)[1]['data']['bindings'] === [], 'Unbound: ' . $gone[2]);
+    oauth_check((int) $pdo->query("SELECT COUNT(*) FROM `qsl_u_$bId`.admin_security_events WHERE event='login_oauth_unbound'")->fetchColumn() === 1, 'Unbinding in the security record');
+    oauth_check($signin('microsoft', $ms)[0] === '/login?oauth=unbound&provider=microsoft', 'An unbound account no longer signs in');
+    oauth_check(oauth_http('login-oauth.php', ['action' => 'unbind', 'provider' => 'google'], '', 'POST')[0] === 401, 'Unbinding needs a session');
+
     // ---- removing an app
     oauth_limits_reset();
     oauth_sign_in('root-fixture', 'site', 'gmail', ['email' => 'site.owner@gmail.com', 'refresh' => 'refresh-google-4']);
@@ -329,6 +415,9 @@ PHP);
     oauth_check($answer[0] === 200 && $answer[1]['data']['apps']['google'] === ['client_id' => '', 'secret_set' => false] && $answer[1]['data']['available'] === ['microsoft'], 'Google app removed: ' . $answer[2]);
     $probe = oauth_http('oauth-probe.php?smtp=' . $smtpPort);
     oauth_check(($probe[1]['data']['smtp_error'] ?? '') === '系统管理员已移除这个邮箱使用的 OAuth 应用，请改用其他发信方式。', 'Removed app reported: ' . $probe[2]);
+    oauth_check(oauth_http('login-oauth.php', null, '')[1]['data']['providers'] === ['microsoft'], 'No Google sign-in without the app');
+    $refused = oauth_http('login-oauth.php', ['action' => 'signin', 'provider' => 'google', 'browser' => $tabSecret()], '', 'POST');
+    oauth_check($refused[0] === 422 && $refused[1]['error'] === '系统管理员尚未设置 Google 的 OAuth 应用。', 'Google sign-in refused without the app: ' . $refused[2]);
     $answer = oauth_http('mail-oauth.php', ['action' => 'start', 'mailbox' => 'gmail', 'target' => 'own'], $token, 'POST');
     oauth_check($answer[0] === 422 && $answer[1]['error'] === '系统管理员尚未设置 Google 的 OAuth 应用。', 'No Google sign-in without the app: ' . $answer[2]);
 
@@ -337,6 +426,7 @@ PHP);
     oauth_check((int) $pdo->query("SELECT COUNT(*) FROM `$name`.qsl_mail_oauth WHERE owner='" . $memberId . "'")->fetchColumn() === 1, 'Member signed in again');
     $deleted = oauth_http('platform.php', ['action' => 'delete_user', 'id' => $memberId, 'confirm_username' => 'member_a'], 'root-fixture', 'POST');
     oauth_check($deleted[0] === 200 && (int) $pdo->query("SELECT COUNT(*) FROM `$name`.qsl_mail_oauth WHERE owner='" . $memberId . "'")->fetchColumn() === 0, 'Deleting the member forgets its sign-in: ' . $deleted[2]);
+    oauth_check((int) $pdo->query("SELECT COUNT(*) FROM `$name`.qsl_login_oauth WHERE owner='" . $memberId . "'")->fetchColumn() === 0, 'Deleting the member removes its bound sign-ins');
 
     // ---- ten sign-ins a minute per mailbox
     for ($i = 1; $i <= 11; $i++) {
@@ -345,7 +435,7 @@ PHP);
     }
     oauth_check((int) $pdo->query("SELECT COUNT(*) FROM `$name`.qsl_mail_oauth_pending WHERE owner='" . $b[1]['data']['id'] . "'")->fetchColumn() === 1, 'One pending sign-in per mailbox');
     oauth_check(!preg_match('/PHP (Fatal|Warning|Deprecated)/', (string) file_get_contents($root . '/server.log')), 'No PHP warnings: ' . substr((string) file_get_contents($root . '/server.log'), -800));
-    echo "PASS: OAuth apps (write-only secrets, keep/remove, audit), sign-in (PKCE, scopes, hashed single-use state, connected/denied/expired/failed), presets, XOAUTH2 sending with refresh and rotation, invalid_grant, disconnect and revoke, permissions, rate limit\n";
+    echo "PASS: OAuth apps (write-only secrets, keep/remove, audit), sign-in (PKCE, scopes, hashed single-use state, connected/denied/expired/failed), presets, XOAUTH2 sending with refresh and rotation, invalid_grant, disconnect and revoke, permissions, rate limit; account sign-in (bind behind the password, one account per provider account, tab-bound single-use tickets, banned refused, unbind, deletion)\n";
 } catch (Throwable $e) { foreach (['server', 'provider', 'smtp'] as $log) if (is_file($root . '/' . $log . '.log')) echo "--- $log.log\n" . substr((string) file_get_contents($root . '/' . $log . '.log'), -3000) . "\n"; throw $e; }
 finally {
     foreach ($servers as $server) if (is_resource($server)) { proc_terminate($server); proc_close($server); }

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // 系统设置 → 发信服务器 → OAuth 应用: the system administrator's Google and Microsoft apps that Gmail, Outlook.com and
-// Microsoft 365 sign-in uses, for the site mailbox and every member's own. Each app lists the steps on the provider's
+// Microsoft 365 sign-in uses, for the site mailbox and every member's own, and that signing in to this site with a bound
+// Google / Microsoft account uses (用户设置 → 账号与安全; backend/lib/login-oauth.php). Each app lists the steps on the provider's
 // side and the return address to register there; client secrets are write-only (blank keeps the saved one, a blank
 // client ID removes the app). Saved through /api/mail-oauth.php {"action":"apps"}.
 import { reactive, ref, watch } from 'vue'
@@ -19,18 +20,18 @@ const props = defineProps<{ info: MailOAuthInfo }>()
 const emit = defineEmits<{ saved: [info: MailOAuthInfo] }>()
 interface Guide { key: OAuthProvider; title: string; steps: string[]; console: string; consoleLabel: string; doc: string; docLabel: string }
 const guides: Guide[] = [
-  { key: 'google', title: 'Google（Gmail）', console: 'https://console.cloud.google.com/apis/credentials', consoleLabel: '打开 Google Cloud 控制台',
+  { key: 'google', title: 'Google（Gmail 发信、账号登录）', console: 'https://console.cloud.google.com/apis/credentials', consoleLabel: '打开 Google Cloud 控制台',
     doc: 'https://developers.google.com/identity/protocols/oauth2/web-server', docLabel: 'Google 官方说明', steps: [
-      '在 Google Cloud 控制台新建或选择一个项目，在“API 和服务”中启用 Gmail API。',
-      '在“OAuth 同意屏幕”中选择“外部”，添加范围 https://mail.google.com/，并把发布状态设为“正式版”。测试状态下的授权 7 天后就会失效。',
+      '在 Google Cloud 控制台新建或选择一个项目。要用 Gmail 发信时，在“API 和服务”中启用 Gmail API；只用来登录时不必启用。',
+      '在“OAuth 同意屏幕”中选择“外部”，添加范围 openid 和 email（登录），要用 Gmail 发信时再添加 https://mail.google.com/，并把发布状态设为“正式版”。测试状态下的授权 7 天后就会失效。',
       '在“凭据”中创建“OAuth 客户端 ID”，应用类型选“Web 应用”，“已获授权的重定向 URI”填上面的地址。',
-      '把客户端 ID 和客户端密钥填到下面。应用未经 Google 审核时，授权页会提示“Google 尚未验证此应用”，点“高级”后继续即可；这样的应用最多供 100 个账号使用。',
+      '把客户端 ID 和客户端密钥填到下面。只用来登录时不需要 Google 审核；用 Gmail 发信的应用未经审核时，授权页会提示“Google 尚未验证此应用”，点“高级”后继续即可，这样的应用最多供 100 个账号使用。',
     ] },
-  { key: 'microsoft', title: 'Microsoft（Outlook、Microsoft 365）', console: 'https://entra.microsoft.com/#view/Microsoft_AAD_RegisteredApps/ApplicationsListBlade', consoleLabel: '打开 Microsoft Entra 管理中心',
+  { key: 'microsoft', title: 'Microsoft（Outlook、Microsoft 365 发信、账号登录）', console: 'https://entra.microsoft.com/#view/Microsoft_AAD_RegisteredApps/ApplicationsListBlade', consoleLabel: '打开 Microsoft Entra 管理中心',
     doc: 'https://learn.microsoft.com/exchange/client-developer/legacy-protocols/how-to-authenticate-an-imap-pop-smtp-application-by-using-oauth', docLabel: 'Microsoft 官方说明', steps: [
       '在 Microsoft Entra 管理中心的“应用注册”中新注册一个应用，“受支持的帐户类型”选“任何组织目录中的帐户和个人 Microsoft 帐户”。',
       '“重定向 URI”的平台选 Web，填上面的地址。',
-      '在“API 权限”中添加 Microsoft Graph 的委托权限 SMTP.Send、offline_access、openid 和 email。',
+      '在“API 权限”中添加 Microsoft Graph 的委托权限 openid、email 和 profile（登录），要用 Outlook 或 Microsoft 365 发信时再添加 SMTP.Send 和 offline_access。',
       '在“证书和密码”中新建客户端密码，把“应用程序(客户端) ID”和密码的“值”填到下面。客户端密码最长 24 个月有效，到期前要换新的。',
     ] },
 ]
@@ -62,7 +63,7 @@ async function copy() {
 </script>
 
 <template>
-  <SettingsCard id="mailOAuthAppsSection" :title="t('OAuth 应用')" :description="t('Gmail、Outlook 和 Microsoft 365 的账号授权都通过这里的应用完成。填好后，系统管理员和成员都可以直接用 Google 或 Microsoft 账号授权发信；客户端密钥只写不回显。')" :icon="KeySquare">
+  <SettingsCard id="mailOAuthAppsSection" :title="t('OAuth 应用')" :description="t('Google 和 Microsoft 账号的授权都通过这里的应用完成：Gmail、Outlook 和 Microsoft 365 发信，以及绑定账号后在登录页用 Google 或 Microsoft 登录。系统管理员和成员都可以使用；客户端密钥只写不回显。')" :icon="KeySquare">
     <form id="mailOAuthAppsForm" class="grid gap-5" @submit.prevent="save">
       <Field :label="t('重定向 URI（两个应用都填这个地址）')" for="mailOAuthRedirect">
         <div class="flex gap-2">

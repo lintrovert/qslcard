@@ -16,6 +16,9 @@ if (!is_string($token) || !preg_match('/^[a-f0-9]{32}$/D', $token)) {
 }
 
 if (!in_array($method, ['GET', 'POST'], true)) json_response(['error' => '不支持的请求方法。'], 405);
+// per network: opening pages (unknown links count too) and signing; signing also has a per-site total below
+require_once __DIR__ . '/../../backend/lib/rate-limit.php';
+qsl_limit_client($method === 'POST' ? 'confirm_sign_ip' : 'confirm_view_ip');
 
 try {
     $pdo = db();
@@ -47,6 +50,7 @@ try {
         if ($card['status'] === 'pending') {
             json_response(['error' => '这张卡片尚未寄出，暂时不能确认收到。'], 409);
         }
+        qsl_limit_site_total('confirm_sign_site', $pdo, 'confirm');
 
         // Atomic transition: only the request that moves the card from 'sent' to 'received' is the first receipt,
         // so repeated taps or concurrent scans cannot trigger more than one owner alert.

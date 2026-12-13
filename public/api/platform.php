@@ -115,7 +115,7 @@ try {
         $pdo->commit();
         qsl_public_cache_bump();   // the request page's station list follows member permissions and status at once
         // a deleted account never signs in again: forget its mailbox sign-in (revoked at Google), after the commit
-        if($action==='delete_user'){require_once __DIR__.'/../../backend/lib/mail-oauth.php';try{mail_oauth_forget($id);}catch(Throwable $e){error_log('Mail OAuth cleanup after deletion failed: '.get_class($e));}}
+        if($action==='delete_user'){require_once __DIR__.'/../../backend/lib/login-oauth.php';try{mail_oauth_forget($id);login_oauth_forget_all($id);}catch(Throwable $e){error_log('OAuth cleanup after deletion failed: '.get_class($e));}}
     }else throw new InvalidArgumentException('不支持的操作。');
     json_response(['data'=>['ok'=>true]]);
 }catch(InvalidArgumentException $e){if(isset($pdo)&&$pdo->inTransaction())$pdo->rollBack();json_response(['error'=>$e->getMessage()],422);}

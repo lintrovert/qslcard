@@ -173,6 +173,24 @@ function admin_session_touch(PDO $pdo, string $tokenHash): void
         WHERE s.token_hash=? AND d.last_seen_at<=DATE_SUB(UTC_TIMESTAMP(), INTERVAL 1 MINUTE) AND s.expires_at>UTC_TIMESTAMP()')->execute([$tokenHash]);
 }
 
+/**
+ * A new session for this account (inside the caller's transaction): the token to hand to the browser. It ends after
+ * an hour without requests unless the user then chooses to save the sign-in (api/auth.php?action=remember).
+ */
+function admin_session_issue(PDO $pdo, array $account): string
+{
+    $pdo->exec('DELETE FROM admin_sessions WHERE expires_at <= UTC_TIMESTAMP()');
+    $token = bin2hex(random_bytes(32));
+    $pdo->prepare('INSERT INTO admin_sessions (token_hash,auth_version,expires_at) VALUES (?,?,DATE_ADD(UTC_TIMESTAMP(), INTERVAL ' . ADMIN_SESSION_IDLE_MINUTES . ' MINUTE))')->execute([hash('sha256', $token), $account['auth_version']]);
+    $agent = substr((string) ($_SERVER['HTTP_USER_AGENT'] ?? ''), 0, 1024);
+    if (!preg_match('//u', $agent)) $agent = '';
+    $agent = preg_replace('/[\x00-\x1F\x7F]/u', ' ', $agent);
+    preg_match('/^.{0,255}/us', $agent, $match);
+    $pdo->prepare('INSERT INTO admin_session_details (token_hash,created_at,last_seen_at,user_agent) VALUES (?,UTC_TIMESTAMP(),UTC_TIMESTAMP(),?)')
+        ->execute([hash('sha256', $token), trim($match[0] ?? '')]);
+    return $token;
+}
+
 function admin_session_remember(PDO $pdo, string $token): void
 {
     $hash = hash('sha256', $token);

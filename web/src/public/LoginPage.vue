@@ -1,11 +1,15 @@
 <script setup lang="ts">
 // Sign-in. After success the browser returns to the page that asked for it, but only to known admin addresses.
-import { ref } from 'vue'
-import { LogIn, RadioTower } from 'lucide-vue-next'
+// A bound Google / Microsoft account can sign in too (lib/login-oauth.ts): the provider's return brings a one-time
+// ticket that this tab exchanges for a session, after which the same "save sign-in?" question follows.
+import { onMounted, ref } from 'vue'
+import { KeyRound, LogIn, RadioTower } from 'lucide-vue-next'
 import { t } from '@/lib/i18n'
 import { saveSession } from '@/lib/session'
 import { apiBase } from '@/lib/api'
 import { publicApi, PublicError } from './publicApi'
+import type { OAuthProvider } from '@/lib/mail-providers'
+import { loginOAuthNames, loginOAuthResultText, newBrowserSecret, takeBrowserSecret, takeLoginOAuthResult, takeLoginTicket } from '@/lib/login-oauth'
 import AuthCard from './AuthCard.vue'
 import AuthLink from './AuthLink.vue'
 import Field from '@/components/ui/Field.vue'
@@ -43,6 +47,34 @@ async function submit() {
   } catch (err) { error.value = err instanceof PublicError ? err.source : '登录失败' }
   finally { busy.value = false }
 }
+// ---- Google / Microsoft ----
+const providers = ref<OAuthProvider[]>([]), oauthMessage = ref(''), oauthStatus = ref('')
+async function signInWith(provider: OAuthProvider) {
+  if (busy.value) return
+  busy.value = true; error.value = ''; oauthMessage.value = ''
+  try {
+    // the page to return to survives the trip to the provider in this tab
+    const back = new URLSearchParams(location.search).get('return')
+    if (back) sessionStorage.setItem('qsl_login_return', back)
+    const data = await publicApi<{ url: string }>('login-oauth.php', { method: 'POST', body: JSON.stringify({ action: 'signin', provider, browser: newBrowserSecret() }), fallback: '第三方账号登录暂时无法使用，请稍后再试。' })
+    window.location.assign(data.url)
+  } catch (err) { error.value = err instanceof PublicError ? err.source : '第三方账号登录暂时无法使用，请稍后再试。'; busy.value = false }
+}
+async function exchange(ticket: string) {
+  busy.value = true; oauthStatus.value = t('正在登录')
+  try {
+    const data = await publicApi<{ token: string }>('auth.php', { method: 'POST', query: { action: 'oauth' }, body: JSON.stringify({ ticket, browser: takeBrowserSecret() }), fallback: '登录失败' })
+    pending.value = data.token
+  } catch (err) { error.value = err instanceof PublicError ? err.source : '登录失败' }
+  finally { busy.value = false; oauthStatus.value = '' }
+}
+onMounted(() => {
+  const ticket = takeLoginTicket(), back = takeLoginOAuthResult()
+  if (ticket) void exchange(ticket)
+  else if (back) oauthMessage.value = loginOAuthResultText(back.result, back.provider)
+  publicApi<{ providers: OAuthProvider[] }>('login-oauth.php').then(data => { providers.value = Array.isArray(data?.providers) ? data.providers : [] }).catch(() => {})
+})
+
 async function choose(remember: boolean) {
   if (!pending.value || saving.value) return
   saving.value = true; error.value = ''
@@ -77,7 +109,14 @@ async function choose(remember: boolean) {
         <Input id="password" v-model="password" type="password" autocomplete="current-password" required />
       </Field>
       <Button type="submit" size="lg" class="login-submit mt-1 w-full" :disabled="busy"><LogIn />{{ t('登录') }}</Button>
-      <p id="loginError" role="alert" aria-live="polite" class="text-sm text-destructive empty:hidden">{{ error ? t(error) : '' }}</p>
+      <div v-if="providers.length" id="loginOAuth" class="grid gap-2.5">
+        <p class="flex items-center gap-3 text-xs text-muted-foreground before:h-px before:flex-1 before:bg-border after:h-px after:flex-1 after:bg-border">{{ t('或') }}</p>
+        <Button v-for="provider in providers" :id="'loginWith' + loginOAuthNames[provider]" :key="provider" type="button" size="lg" variant="outline" class="w-full" :disabled="busy" @click="signInWith(provider)">
+          <KeyRound />{{ provider === 'google' ? t('使用 Google 账号登录') : t('使用 Microsoft 账号登录') }}
+        </Button>
+      </div>
+      <p id="loginOAuthStatus" role="status" aria-live="polite" class="text-sm text-muted-foreground empty:hidden">{{ oauthStatus }}</p>
+      <p id="loginError" role="alert" aria-live="polite" class="text-sm text-destructive empty:hidden">{{ error ? t(error) : oauthMessage }}</p>
     </form>
     <template #links>
       <AuthLink to="/password-reset">{{ t('忘记密码') }}</AuthLink>

@@ -7,6 +7,8 @@ header('Cache-Control: no-store');
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') { json_response(['error' => '仅支持 POST。'], 405); }
 try {
     $app = app_config()['app'];
+    // an unknown or used-up OAuth ticket opens no account: say so, whatever this install's own sign-in is
+    if (($_GET['action'] ?? '') === 'oauth' && empty($app['admin_password_hash'])) json_response(['error' => '第三方账号登录已失效，请重新登录。'], 401);
     if (empty($app['admin_password_hash'])) { json_response(['error' => '请先通过 install.php 安装管理员账号。'], 503); }
     $pdo = db();
     if (($_GET['action'] ?? '') === 'logout') {
@@ -25,6 +27,21 @@ try {
         json_response(['data' => ['remembered' => true, 'days' => ADMIN_SESSION_REMEMBER_DAYS]]);
     }
     $input = read_json();
+    // Signing in with a bound Google / Microsoft account (backend/lib/login-oauth.php): the login page exchanges the
+    // one-time ticket from the provider's return, together with its tab's secret, for a session of the ticket's account
+    // (platform_context has already opened that account; pending or banned accounts were refused there).
+    if (($_GET['action'] ?? '') === 'oauth') {
+        require_once __DIR__ . '/../../backend/lib/login-oauth.php';
+        $pdo->beginTransaction();
+        $account = admin_account($pdo, $app, true);
+        if (login_oauth_ticket_take($input['ticket'] ?? null, $input['browser'] ?? null, login_oauth_owner()) === null) {
+            $pdo->commit(); json_response(['error' => '第三方账号登录已失效，请重新登录。'], 401);
+        }
+        $token = admin_session_issue($pdo, $account);
+        record_security_event($pdo, $account['install_version'], 'login_oauth_success');
+        $pdo->commit();
+        json_response(['data' => ['token' => $token, 'username' => $app['admin_username'], 'idle_minutes' => ADMIN_SESSION_IDLE_MINUTES, 'remember_days' => ADMIN_SESSION_REMEMBER_DAYS]]);
+    }
     $client = hash('sha256', ($_SERVER['REMOTE_ADDR'] ?? '') . ($app['auth_version'] ?? ''));
     $pdo->beginTransaction();
     // Serialize login with password rotation so an old-password login cannot outlive it.
@@ -52,16 +69,7 @@ try {
         json_response(['error' => '账号或密码错误。'], 401);
     }
     $pdo->prepare('DELETE FROM admin_login_attempts WHERE client_hash=?')->execute([$client]);
-    $pdo->exec('DELETE FROM admin_sessions WHERE expires_at <= UTC_TIMESTAMP()');
-    $token = bin2hex(random_bytes(32));
-    // New sessions end after an hour without requests unless the user then chooses to save the sign-in (action=remember).
-    $pdo->prepare('INSERT INTO admin_sessions (token_hash,auth_version,expires_at) VALUES (?,?,DATE_ADD(UTC_TIMESTAMP(), INTERVAL ' . ADMIN_SESSION_IDLE_MINUTES . ' MINUTE))')->execute([hash('sha256', $token), $account['auth_version']]);
-    $agent = substr((string) ($_SERVER['HTTP_USER_AGENT'] ?? ''), 0, 1024);
-    if (!preg_match('//u', $agent)) $agent = '';
-    $agent = preg_replace('/[\x00-\x1F\x7F]/u', ' ', $agent);
-    preg_match('/^.{0,255}/us', $agent, $match);
-    $pdo->prepare('INSERT INTO admin_session_details (token_hash,created_at,last_seen_at,user_agent) VALUES (?,UTC_TIMESTAMP(),UTC_TIMESTAMP(),?)')
-        ->execute([hash('sha256', $token), trim($match[0] ?? '')]);
+    $token = admin_session_issue($pdo, $account);
     record_security_event($pdo,$account['install_version'],'login_success');
     $pdo->commit();
     json_response(['data' => ['token' => $token, 'username' => $app['admin_username'], 'idle_minutes' => ADMIN_SESSION_IDLE_MINUTES, 'remember_days' => ADMIN_SESSION_REMEMBER_DAYS]]);

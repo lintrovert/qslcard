@@ -5,6 +5,7 @@ require_once __DIR__ . '/../../backend/lib/account-sessions.php';
 require_once __DIR__ . '/../../backend/lib/security-events.php';
 require_once __DIR__ . '/../../backend/lib/email-verification.php';
 require_once __DIR__ . '/../../backend/lib/password-recovery.php';
+require_once __DIR__ . '/../../backend/lib/login-oauth.php';
 handle_cors();
 header('Cache-Control: no-store');
 require_admin();
@@ -13,7 +14,9 @@ if (empty(app_config()['app']['admin_password_hash'])) json_response(['error' =>
 try {
     $input = read_json();
     $action = $input['action'] ?? '';
-    if (!in_array($action, ['email', 'password', 'revoke_others', 'revoke_session'], true)) throw new InvalidArgumentException('不支持的账号操作。');
+    if (!in_array($action, ['email', 'password', 'revoke_others', 'revoke_session', 'oauth_bind'], true)) throw new InvalidArgumentException('不支持的账号操作。');
+    // binding a Google / Microsoft account to sign in with (login-oauth.php) starts here, behind the password check
+    $provider = $action === 'oauth_bind' ? login_oauth_provider($input['provider'] ?? null) : '';
     if ($action === 'revoke_session' && (!is_string($input['session_id'] ?? null) || !preg_match('/^[a-f0-9]{64}$/D', $input['session_id']))) throw new InvalidArgumentException('会话标识无效，请刷新列表。');
     $current = $input['current_password'] ?? null;
     if (!is_string($current) || $current === '' || strlen($current) > 72 || strpos($current, "\0") !== false) throw new InvalidArgumentException('请填写当前密码。');
@@ -48,8 +51,10 @@ try {
         if ($failures >= 5) record_security_event($pdo,$account['install_version'],'password_check_limited');
         $pdo->commit(); json_response(['error' => '当前密码不正确。'], 422);
     }
-    $revoked = 0;
-    if ($action === 'revoke_session') {
+    $revoked = 0; $url = null;
+    if ($action === 'oauth_bind') {
+        $url = login_oauth_start('bind', $provider, login_oauth_owner());   // the binding itself is recorded when the person comes back
+    } elseif ($action === 'revoke_session') {
         $target = null;
         foreach (array_slice(account_session_rows($pdo, $account['auth_version'], admin_request_token()), 0, 100) as $row) {
             if (hash_equals(account_session_reference($row['token_hash'], $account['auth_version'], admin_request_token()), $input['session_id'])) $target = $row['token_hash'];
@@ -78,8 +83,9 @@ try {
         if ($email !== $account['email']) recovery_directory_set($pdo, $GLOBALS['platform_tenant']['id'] ?? 'root', null);
     }
     $pdo->prepare('DELETE FROM admin_login_attempts WHERE client_hash=?')->execute([$key]);
-    record_security_event($pdo,$account['install_version'],['email'=>'email_changed','password'=>'password_changed','revoke_session'=>'session_revoked','revoke_others'=>'sessions_revoked'][$action],$revoked);
+    if ($action !== 'oauth_bind') record_security_event($pdo,$account['install_version'],['email'=>'email_changed','password'=>'password_changed','revoke_session'=>'session_revoked','revoke_others'=>'sessions_revoked'][$action],$revoked);
     $pdo->commit();
+    if ($url !== null) json_response(['data' => ['url' => $url]]);
     json_response(['data' => ['reauthenticate' => $action === 'password', 'email' => $action === 'email' ? $email : $account['email'], 'revoked_sessions' => $revoked]]);
 } catch (InvalidArgumentException $error) {
     if (isset($pdo) && $pdo->inTransaction()) $pdo->rollBack();

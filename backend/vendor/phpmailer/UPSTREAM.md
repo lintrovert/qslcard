@@ -1,6 +1,6 @@
 # PHPMailer
 
-Source: https://github.com/PHPMailer/PHPMailer/tree/v7.1.1
+Source: https://github.com/PHPMailer/PHPMailer/tree/v7.5.0
 
 Bundled unmodified files: src/PHPMailer.php, src/SMTP.php, src/Exception.php,
 LICENSE, VERSION, composer.json. License: LGPL-2.1.

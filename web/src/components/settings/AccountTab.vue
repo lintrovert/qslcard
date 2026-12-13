@@ -13,6 +13,7 @@ import Field from '@/components/ui/Field.vue'
 import Input from '@/components/ui/Input.vue'
 import SettingsCard from './SettingsCard.vue'
 import StatusLine from './StatusLine.vue'
+import LoginOAuthCard from './LoginOAuthCard.vue'
 
 interface Verification { email?: string; verified: boolean; verified_at?: string | null; pending: boolean; can_send?: boolean; retry_after?: number; reason?: string }
 interface Account { username: string; email?: string; station_grid: string; credentials_editable?: boolean; storage?: { limited?: boolean; used_bytes: number; limit_bytes: number }; email_verification?: Verification | null }
@@ -174,6 +175,7 @@ const eventNames: Record<string, string> = {
   login_success: '登录成功', login_failed: '登录验证失败', login_limited: '触发登录限流', password_check_failed: '当前密码验证失败', password_check_limited: '触发密码验证限流',
   password_changed: '登录密码已修改', email_changed: '管理员邮箱已修改', session_revoked: '单条登录会话已退出', sessions_revoked: '其他登录会话已退出',
   email_verification_requested: '已申请邮箱验证码', email_verified: '邮箱验证成功', password_reset_requested: '已申请密码找回', password_reset_completed: '登录密码已通过邮箱重置',
+  login_oauth_success: '使用第三方账号登录成功', login_oauth_bound: '已绑定第三方登录账号', login_oauth_unbound: '已解除第三方登录账号',
 }
 const events = reactive({ open: false, busy: false, cursor: null as string | null, items: [] as { id: string; event: string; affected_count?: number; created_at: string }[], message: '' })
 async function loadEvents(reset: boolean) {
@@ -291,6 +293,8 @@ onBeforeUnmount(() => clearInterval(ticker))
       </form>
       <StatusLine id="accountSessionsStatus" :text="sessionsStatus.text" :error="sessionsStatus.error" />
     </SettingsCard>
+
+    <LoginOAuthCard />
 
     <SettingsCard id="securityEventsDetails" collapsible :title="t('账号安全记录')" :icon="History" @toggle="open => { events.open = open; if (open) loadEvents(true) }">
       <div><Button id="securityEventsRefresh" variant="ghost" size="sm" :disabled="events.busy" @click="loadEvents(true)"><RefreshCw />{{ t('刷新记录') }}</Button></div>

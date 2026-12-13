@@ -56,6 +56,10 @@
 
 单条退出复用账号安全接口的 `action=revoke_session`、`session_id`、`current_password`；在账号锁和事务内重新验证身份与引用，仍执行共享密码验证限流。不新增表或字段，不持久缓存会话列表，不更改其他用户的会话。
 
+## 第三方账号登录
+
+2026-12-13 新增：在“账号与安全 → 第三方账号登录”填写当前密码后绑定 Google / Microsoft 账号，之后可在登录页直接用它登录；绑定、解除和用它登录都写入账号安全记录（`login_oauth_bound`、`login_oauth_unbound`、`login_oauth_success`）。通过邮件重置密码时自动解除该账号的全部绑定。详见[用 Google / Microsoft 账号登录](login-oauth.md)。
+
 ## 实现
 
 - 复用 `POST public/api/account-security.php`，请求 `action=revoke_others` 和 `current_password`，响应包含 `revoked_sessions` 与 `reauthenticate=false`。不接受调用方指定其他账号或会话作为删除目标。

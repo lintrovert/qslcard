@@ -60,7 +60,7 @@ php -d extension=gd -d upload_max_filesize=8M -d post_max_size=10M -S 127.0.0.1:
 
 | 栏目 | 内容 |
 | --- | --- |
-| 账号与安全 | 台站网格、管理员邮箱、修改密码、登录安全和账号安全记录 |
+| 账号与安全 | 台站网格、管理员邮箱、修改密码、绑定 Google / Microsoft 账号用于登录、登录安全和账号安全记录 |
 | Wavelog 配置 | Wavelog 连接、授权台站和连接测试 |
 | 个性化 | 来卡申请与 eQSL 卡、公开日志 |
 | 控件 | 电台状态、QSL 卡片申请、QSO 日志三个可嵌入控件的开关、外观、大小、链接和嵌入代码 |
@@ -78,7 +78,7 @@ php -d extension=gd -d upload_max_filesize=8M -d post_max_size=10M -S 127.0.0.1:
 | 站点功能 | 访客来卡申请、eQSL 卡申请、公开日志、公开收卡图库、外站控件、寄卡邮件通知、签收提醒、Wavelog 实时同步、开放注册、邀请码的全站开关，每项可恢复默认（见[站点功能](docs/site-features.md)） |
 | 注册与邀请 | 邀请码有效期、邀请码和注册入口 |
 | 系统功能 | 成员默认图片配额、全站页脚信息 |
-| 发信服务器 | SMTP 设置与连接测试：选择邮箱服务商自动填好服务器，Gmail、Outlook、Microsoft 365 可用账号授权（OAuth）发信；账号授权所需的 Google / Microsoft OAuth 应用 |
+| 发信服务器 | SMTP 设置与连接测试：选择邮箱服务商自动填好服务器，Gmail、Outlook、Microsoft 365 可用账号授权（OAuth）发信；账号授权发信和账号登录共用的 Google / Microsoft OAuth 应用 |
 | 数据备份 | 整站加密备份的创建、校验和删除 |
 | 操作记录 | 平台操作记录 |
 
@@ -178,7 +178,7 @@ node tests/shipments-ui.cjs
 - [收卡图片与地图](docs/received-gallery.md)、[公开日志](docs/public-log.md)、[控件](docs/widgets.md)
 - [多账号平台](docs/multi-account.md)、[平台操作记录](docs/platform-audit.md)
 - [账号管理与恢复](docs/account-security.md)、[忘记密码与自动发信](docs/password-recovery.md)
-- [发信邮箱与账号授权](docs/mail-oauth.md)
+- [发信邮箱与账号授权](docs/mail-oauth.md)、[用 Google / Microsoft 账号登录](docs/login-oauth.md)
 - [备份与恢复](docs/backup-and-restore.md)、[上线安全检查](docs/security-release.md)
 - [语言](docs/languages.md)
 
@@ -188,6 +188,7 @@ node tests/shipments-ui.cjs
 - 扫码签收链接包含签收凭据，不要公开发布。
 - 只有三个控件地址（来卡申请框、公开日志框、电台状态）可以被其他网站嵌入，它们只读、不含脚本；其余页面禁止被嵌入。
 - 会话 Token 存在浏览器 sessionStorage；CORS 不能代替鉴权。
+- 访客的来卡申请、扫码签收和公开图库有频率上限，凭证图片和提醒邮件有每日配额，数字集中在 `backend/lib/rate-limit.php`（见[上线安全检查](docs/security-release.md)）。
 - 普通账号的 Wavelog 自定义连接只允许公网地址，服务器仍应设置出口防火墙。
 - 标签打印使用浏览器打印，打印机驱动的纸张必须与标签尺寸一致，缩放设为 100%。
 
