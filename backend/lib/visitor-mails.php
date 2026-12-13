@@ -47,7 +47,7 @@ function visitor_mail_delay_save(PDO $pdo, string $kind, $days): void
 function visitor_mail_enabled(PDO $pdo, string $kind): bool
 {
     if (empty(app_config()['mail']['enabled'])) return false;
-    if ($kind === 'shipping') { require_once __DIR__ . '/notifications.php'; return (bool) notification_settings($pdo)['enabled']; }
+    if ($kind === 'shipping') { require_once __DIR__ . '/notifications.php'; return notification_active($pdo); }
     if ($kind === 'receipt') return mail_option_enabled($pdo, 'receipt', false);
     return mail_template_enabled($pdo, $kind);
 }

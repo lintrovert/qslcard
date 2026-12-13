@@ -1,9 +1,9 @@
 <script setup lang="ts">
-// ADIF import (preview, then confirm), the explicit push to Wavelog, and ADIF export.
+// ADIF import (preview, then confirm; imported QSOs are written to Wavelog by the sync right after) and ADIF export.
 import { computed, ref } from 'vue'
-import { Download, FileUp, Send } from 'lucide-vue-next'
+import { Download, FileUp } from 'lucide-vue-next'
 import { t } from '@/lib/i18n'
-import { exportAdif, log, pendingCount, push, upload, type ImportReport } from '@/lib/qsolog'
+import { exportAdif, log, sync, upload, type ImportReport } from '@/lib/qsolog'
 import Button from '@/components/ui/Button.vue'
 import Field from '@/components/ui/Field.vue'
 import Input from '@/components/ui/Input.vue'
@@ -24,6 +24,7 @@ async function run(commit: boolean) {
   try {
     const result = await upload('adif', file.value, { action: 'import', station_id: Number(station.value), commit })
     report.value = result; message.value = ''; canCommit.value = !commit && result.new > 0
+    if (commit && result.new > 0) void sync()
   } catch (error) { message.value = (error as Error).message }
   finally { working.value = false }
 }
@@ -35,14 +36,13 @@ async function runExport() {
   if (until.value) query.set('until', until.value)
   try { await exportAdif(query) } catch (error) { exportError.value = (error as Error).message }
 }
-const pushText = computed(() => log.pushNote?.() || (pendingCount() ? t('本站有 {0} 条 QSO 尚未写入 Wavelog，只有点「推送至 Wavelog」才会写入。', [pendingCount()]) : t('本站没有待推送的 QSO。')))
 </script>
 
 <template>
   <div class="grid gap-6">
     <section class="grid gap-4">
       <h3 class="flex items-center gap-2 text-sm font-semibold"><FileUp class="size-4 text-primary" />{{ t('导入') }}</h3>
-      <p class="text-xs leading-relaxed text-muted-foreground">{{ t('导入的 QSO 先保存在本站，不会自动写入 Wavelog，需要在下方点「推送至 Wavelog」。与已有记录在同一台站、同呼号、同波段、同模式且时间相差 50 分钟以内的视为重复，不会重复导入。') }}</p>
+      <p class="text-xs leading-relaxed text-muted-foreground">{{ t('导入的 QSO 保存在本站，并自动写入 Wavelog。与已有记录在同一台站、同呼号、同波段、同模式且时间相差 50 分钟以内的视为重复，不会重复导入。') }}</p>
       <div class="grid gap-4 sm:grid-cols-2">
         <Field :label="t('导入到台站')" for="adifStation">
           <NativeSelect id="adifStation" v-model="station" @change="reset">
@@ -64,12 +64,6 @@ const pushText = computed(() => log.pushNote?.() || (pendingCount() ? t('本站�
           :problems="report.problems.map(p => t('第 {0} 条 {1}：{2}', [p.record, p.call || '-', t(p.reason)]))"
         />
       </div>
-    </section>
-
-    <section class="grid gap-3 rounded-xl border bg-muted/30 p-4">
-      <h3 class="flex items-center gap-2 text-sm font-semibold"><Send class="size-4 text-primary" />{{ t('推送至 Wavelog') }}</h3>
-      <p id="adifPushState" role="status" aria-live="polite" class="text-sm text-muted-foreground">{{ pushText }}</p>
-      <div class="flex justify-end"><Button id="adifPush" :disabled="log.busy || !pendingCount()" @click="push">{{ t('推送至 Wavelog') }}</Button></div>
     </section>
 
     <section class="grid gap-4">

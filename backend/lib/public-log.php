@@ -14,13 +14,11 @@ const PUBLIC_LOG_PAGE_SIZES = [10, 25, 50];
 const PUBLIC_LOG_EQSL_SENT_SQL = "UPPER(COALESCE(JSON_UNQUOTE(JSON_EXTRACT(raw,'$.COL_EQSL_QSL_SENT')),JSON_UNQUOTE(JSON_EXTRACT(raw,'$.adif.EQSL_QSL_SENT')),''))";
 const PUBLIC_LOG_LOTW_SENT_SQL = "UPPER(COALESCE(JSON_UNQUOTE(JSON_EXTRACT(raw,'$.COL_LOTW_QSL_SENT')),JSON_UNQUOTE(JSON_EXTRACT(raw,'$.adif.LOTW_QSL_SENT')),''))";
 
-/** The system administrator's global switch (off by default). */
+/** The system administrator's switch for every public log (系统设置 → 站点功能; off by default). */
 function public_log_allowed(): bool
 {
-    if (function_exists('platform_policy')) return (int) (platform_policy()['public_log_allowed'] ?? 0) === 1;
-    // without the platform code (a bare test site) the switch is read from this site's own database
-    try { return (int) db()->query('SELECT public_log_allowed FROM qsl_platform_settings WHERE id=1')->fetchColumn() === 1; }
-    catch (PDOException $error) { if (in_array($error->getCode(), ['42S02', '42S22'], true)) return false; throw $error; }
+    require_once __DIR__ . '/site-features.php';
+    return site_feature('public_log');
 }
 
 /** This account's own settings (defaults until saved). */

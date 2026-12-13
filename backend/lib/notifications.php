@@ -17,6 +17,14 @@ function notification_defaults(): array
     ], require __DIR__ . '/notification-translations.php'), true);
 }
 
+/** Shipping notices can go out: switched on here, mail configured, and 寄卡邮件通知 on for the whole site (站点功能). */
+function notification_active(PDO $pdo, ?array $settings = null): bool
+{
+    if (!($settings ?? notification_settings($pdo))['enabled'] || empty(app_config()['mail']['enabled'])) return false;
+    require_once __DIR__ . '/site-features.php';
+    return site_feature('notifications');
+}
+
 function notification_settings(PDO $pdo): array
 {
     $row = $pdo->query('SELECT enabled,subject_zh,body_zh,subject_en,body_en FROM qsl_notification_settings WHERE id=1')->fetch();
@@ -169,7 +177,7 @@ function notification_schedule(PDO $pdo, int $cardId): void
     try {
         $stmt = $pdo->prepare('SELECT n.*,c.call_sign,c.record_no,c.sent_date AS card_sent_date FROM qsl_cards c JOIN qsl_card_notifications n ON n.card_id=c.id WHERE c.id=? FOR UPDATE'); $stmt->execute([$cardId]); $row = $stmt->fetch();
         if (!$row || $row['status'] !== 'draft') { $pdo->commit(); return; }
-        if (!$settings['enabled'] || empty(app_config()['mail']['enabled'])) throw new InvalidArgumentException('寄卡通知或邮件服务尚未启用。');
+        if (!notification_active($pdo, $settings)) throw new InvalidArgumentException('寄卡通知或邮件服务尚未启用。');
         require_once __DIR__ . '/tracking.php';
         $rendered = notification_render($settings, $row['call_sign'], $row['record_no'], $row['request_key'] ? $row['language'] : null, $row['card_sent_date'], tracking_get($pdo, $cardId, false));
         $pdo->prepare("UPDATE qsl_card_notifications SET subject=?,body=?,language=?,status='pending' WHERE card_id=?")->execute([$rendered['subject'], $rendered['body'], $rendered['language'], $cardId]);
@@ -196,7 +204,7 @@ function notification_transport(array $notice): void
 
 function notification_dispatch(PDO $pdo, int $cardId, ?callable $sender = null): void
 {
-    if (!notification_settings($pdo)['enabled'] || empty(app_config()['mail']['enabled'])) return;
+    if (!notification_active($pdo)) return;
     $stmt = $pdo->prepare("UPDATE qsl_card_notifications SET status='sending',attempts=attempts+1,attempted_at=UTC_TIMESTAMP(),last_error='' WHERE card_id=? AND status='pending' AND NOT EXISTS(SELECT 1 FROM qsl_reply_cards r JOIN qsl_reply_plans p ON p.id=r.plan_id WHERE r.card_id=qsl_card_notifications.card_id AND (p.approval<>'approved' OR (p.replied=0 AND p.scheduled=0)))");
     $stmt->execute([$cardId]); if ($stmt->rowCount() !== 1) return;
     $stmt = $pdo->prepare('SELECT * FROM qsl_card_notifications WHERE card_id=?'); $stmt->execute([$cardId]); $notice = $stmt->fetch();

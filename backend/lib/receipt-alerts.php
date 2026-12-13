@@ -64,7 +64,8 @@ function receipt_alert_message(array $card, bool $includeMessage, string $siteNa
 function receipt_alert_dispatch(PDO $pdo, array $card, ?callable $sender = null): string {
     try {
         $settings = receipt_alert_settings($pdo);
-        if (!$settings['enabled']) return 'disabled';
+        require_once __DIR__ . '/site-features.php';
+        if (!$settings['enabled'] || !site_feature('receipt_alerts')) return 'disabled';   // also off for the whole site (站点功能)
         $recipient = receipt_alert_recipient($pdo);
         if (!$recipient['ready']) return 'skipped';
         $mail = receipt_alert_message($card, $settings['include_message'], (string) (app_config()['app']['site_name'] ?? 'QSL'), $pdo);

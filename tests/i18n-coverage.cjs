@@ -129,7 +129,7 @@ const runtime = language => {
 const fr = runtime('fr'), zh = runtime('zh');
 assert.equal(fr.t('邮件设置不完整：smtp_host'), 'Réglages e-mail incomplets : smtp_host');
 assert.equal(fr.t('请先登录管理员账号。'), catalog['请先登录管理员账号。'].fr);
-assert.equal(fr.t('上次拉取失败：{0}', ['x']), catalog['上次拉取失败：{0}'].fr.replace('{0}', 'x'));
+assert.equal(fr.t('同步失败：{0}', ['x']), catalog['同步失败：{0}'].fr.replace('{0}', 'x'));
 assert.equal(fr.t('没有这个前缀：abc'), '没有这个前缀：abc');
 assert.equal(zh.t('邮件设置不完整：smtp_host'), '邮件设置不完整：smtp_host');
 console.log(`PASS: ${Object.keys(catalog).length} catalog rows complete in en/ja/fr/ru with matching placeholders; every page string, script literal and server label, and ${serverCount} server messages translated; no Chinese glued into templates; prefix rule.`);

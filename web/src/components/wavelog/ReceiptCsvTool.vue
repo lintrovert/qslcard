@@ -23,12 +23,12 @@ async function run(commit: boolean) {
 }
 const template = () => downloadText('qsl-received-template.csv', '﻿呼号,通联日期,通联时间,波段,模式,类型,收卡日期,网格\r\nJA1ABC,2026-01-02,12:34,20m,FT8,QSL,2026-03-01,PM95\r\nBV2XYZ,2026-01-05,,40m,,eQSL,,\r\n')
 const kind = (value: string) => (value === 'paper' ? t('QSL卡') : t('eQSL卡'))
-const notes = (r: ImportReport) => (r.committed ? [r.offline ? t('Wavelog 暂时无法连接，已保存在本站，恢复连接后写回。') : r.replay_deferred ? t('已保存在本站，将在下次拉取时写回 Wavelog。') : t('已写回 Wavelog {0} 条，以 Wavelog 为准放弃 {1} 条。', [r.replay?.applied || 0, r.replay?.discarded || 0])] : [])
+const notes = (r: ImportReport) => (r.committed ? [r.offline ? t('Wavelog 暂时无法连接，已保存在本站，恢复连接后写回。') : r.replay_deferred ? t('已保存在本站，将在下次同步时写回 Wavelog。') : t('已写回 Wavelog {0} 条，未能写回 {1} 条。', [r.replay?.applied || 0, r.replay?.discarded || 0])] : [])
 </script>
 
 <template>
   <div class="grid gap-4">
-    <p class="text-xs leading-relaxed text-muted-foreground">{{ t('按呼号和通联日期在本站日志中查找 QSO（填写通联时间时允许相差 50 分钟，可再用波段、模式缩小范围），找到唯一一条才会登记。Wavelog 可连接时立即写回，否则恢复连接后写回；如果 Wavelog 那边已改过同一条，以 Wavelog 为准。') }}</p>
+    <p class="text-xs leading-relaxed text-muted-foreground">{{ t('按呼号和通联日期在本站日志中查找 QSO（填写通联时间时允许相差 50 分钟，可再用波段、模式缩小范围），找到唯一一条才会登记。Wavelog 可连接时立即写回，否则恢复连接后写回。') }}</p>
     <Field :label="t('CSV 文件')" for="receiptCsvFile">
       <input id="receiptCsvFile" type="file" accept=".csv,text/csv,text/plain" class="block w-full text-sm file:mr-3 file:h-10 file:cursor-pointer file:rounded-lg file:border-0 file:bg-primary/10 file:px-4 file:font-medium file:text-primary hover:file:bg-primary/15" @change="pick">
     </Field>

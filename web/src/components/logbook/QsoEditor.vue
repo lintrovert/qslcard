@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // Add or edit one QSO. Saving writes to Wavelog at once (API v2); while Wavelog cannot be reached the change is kept
-// on this site and written back later — if the QSO was changed in Wavelog meanwhile, Wavelog wins. Times are UTC,
+// on this site and written back later (this site wins over changes made in Wavelog meanwhile). Times are UTC,
 // frequencies in MHz. Editing keeps the seconds of the stored time when the minute is unchanged.
 import { computed, onMounted, reactive, ref } from 'vue'
 import { t } from '@/lib/i18n'
@@ -42,8 +42,8 @@ const notes = computed(() => {
   const m = meta.value, list: string[] = []
   if (!props.qsoRef) list.push(t('保存后立即写入 Wavelog；暂时无法连接时先保存在本站，恢复连接后自动写入。与已有记录同台站、同呼号、同波段、同模式且时间相差 50 分钟以内的不会重复添加。'))
   if (!m) return list
-  if (m.origin === 'local') list.push(m.sync_state === 'push_failed' ? t('这条 QSO 还没有写入 Wavelog，上次推送失败：{0}', [m.sync_error]) : t('这条 QSO 还没有写入 Wavelog，修改只保存在本站，推送时一并写入。'))
-  else if (!m.live) list.push(t('Wavelog 暂时无法连接：修改先保存在本站，恢复连接后写回 Wavelog；若这条 QSO 在 Wavelog 中已被修改，以 Wavelog 为准。'))
+  if (m.origin === 'local') list.push(m.sync_state === 'push_failed' ? t('这条 QSO 还没有写入 Wavelog，上次写入失败：{0}', [m.sync_error]) : t('这条 QSO 还没有写入 Wavelog，修改会在下次同步时一并写入。'))
+  else if (!m.live) list.push(t('Wavelog 暂时无法连接：修改先保存在本站，恢复连接后写回 Wavelog。'))
   else list.push(t('保存后立即写入 Wavelog。'))
   if (m.queued) list.push(t('这条 QSO 有尚未写回 Wavelog 的离线修改，本次修改会一并写回。'))
   if (m.links.card_id) list.push(t('这条 QSO 已有寄送记录 #{0}，修改呼号或时间后请核对寄送记录。', [m.links.card_id]))

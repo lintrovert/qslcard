@@ -36,7 +36,8 @@ export const router = createRouter({
     { path: '/platform.html', redirect: to => ({ path: '/account', query: to.query, hash: '#tab-platform' }) },
     { path: '/qso-receipt', name: 'qso-receipt', component: () => import('./pages/QsoReceiptPage.vue'), meta: { title: 'QSO 收卡状态' } },
     { path: '/qso-receipt.html', redirect: to => ({ path: '/qso-receipt', query: to.query }) },
-    { path: '/integration', name: 'integration', component: () => import('./pages/IntegrationPage.vue'), meta: { title: 'Wavelog 配置' } },
+    // Wavelog 配置 is a 用户设置 tab; this page stays only for the system administrator setting a member's (?owner=)
+    { path: '/integration', name: 'integration', component: () => import('./pages/IntegrationPage.vue'), meta: { title: 'Wavelog 配置' }, beforeEnter: to => (to.query.owner ? true : { path: '/account', hash: '#tab-wavelog' }) },
     { path: '/integration.html', redirect: to => ({ path: '/integration', query: to.query }) },
     // reply plans were merged into card shipping: old links and bookmarks land there
     { path: '/reply-plans', redirect: to => ({ path: '/shipments', query: to.query }) },

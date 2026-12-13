@@ -3,16 +3,18 @@ declare(strict_types=1);
 require __DIR__ . '/../../backend/lib/bootstrap.php';
 require __DIR__ . '/../../backend/lib/oqrs.php';
 require __DIR__ . '/../../backend/lib/request-mails.php';   // the owner hears of each new request (after the response)
+require __DIR__ . '/../../backend/lib/site-features.php';   // 访客来卡申请 / eQSL 卡申请 can be switched off for the whole site
 handle_cors();
 header('Cache-Control: no-store');
 $method = $_SERVER['REQUEST_METHOD'];
 if (!in_array($method, ['GET', 'POST'], true)) { json_response(['error' => '不支持的请求方法。'], 405); }
 try {
-    $oqrsConfig = oqrs_config();
+    $oqrsConfig = oqrs_config(); $siteFeatures = site_features();
     // the request page's station picker: every station accepting requests here (this site's own, then members')
     if (($_GET['action'] ?? '') === 'directory') {
         if ($method !== 'GET') json_response(['error' => '不支持的请求方法。'], 405);
         $own = [];
+        if (!$siteFeatures['requests']) { header('Cache-Control: public, max-age=60'); json_response(['data' => ['stations' => []]]); }
         if (empty($GLOBALS['platform_tenant']) && !empty($oqrsConfig['enabled'])) {
             try { $own = array_column(oqrs_stations(oqrs_db($oqrsConfig), $oqrsConfig), 'station_callsign'); } catch (Throwable $e) { error_log('Request directory: own stations unavailable ' . get_class($e)); }
         }
@@ -20,13 +22,14 @@ try {
         header('Cache-Control: public, max-age=60');
         json_response(['data' => ['stations' => $list]]);
     }
-    if (empty($oqrsConfig['enabled'])) { json_response(['error' => '来卡申请暂未开放。'], 503); }
+    if (empty($oqrsConfig['enabled']) || !$siteFeatures['requests']) { json_response(['error' => '来卡申请暂未开放。'], 503); }
     $action=is_string($_GET['action']??null)?$_GET['action']:'';
     $matchOnly=$action==='match';
     // previews (time match, call-sign look-up, date pre-check) share the larger read allowance
     $preview=in_array($action,['match','lookup','verify'],true);
     oqrs_rate_limit(db(), ($preview?$action.':':'').($_SERVER['REMOTE_ADDR'] ?? ''), $preview?'GET':$method);
     $options=request_options(db());$raw=[];
+    if(!$siteFeatures['eqsl'])$options['eqsl_enabled']=false;   // switched off for the whole site: no eQSL route, whatever the owner chose
     $input = null;
     // Look-up: the visitor's QSOs by call sign (station, band, mode; no date or time)
     if($action==='lookup'){

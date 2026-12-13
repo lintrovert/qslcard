@@ -70,17 +70,18 @@ try {
  platform_check(platform_http('site.php?tenant='.$aId,null,'')[1]['data']['authenticated']===false,'Public tenant declared authenticated');
  platform_check(platform_http('appearance.php',null,'')[0]===401,'Anonymous footer write access');
  $footer=['copyright_text'=>'Copyright Fixture A','icp_number'=>'ICP Fixture','police_number'=>'','police_url'=>''];
- platform_check(platform_http('appearance.php',$footer,$aToken,'PUT')[0]===200,'Save member footer');
- platform_check(platform_http('appearance.php',null,$bToken)[1]['data']['copyright_text']==='','Footer crossed tenant boundary');
- platform_check(platform_http('site.php?tenant='.$aId,null,'')[1]['data']['footer']['copyright_text']===$footer['copyright_text'],'Public footer missing');
+ // the footer is one for the whole site: the system administrator sets it, members show it and cannot change it
+ platform_check(platform_http('appearance.php',$footer,$aToken,'PUT')[0]===403&&platform_http('appearance.php',null,$bToken)[0]===403,'Member could change the site footer');
+ platform_check(platform_http('appearance.php',$footer,'root-fixture','PUT')[0]===200,'Save site footer');
+ platform_check(platform_http('site.php?tenant='.$aId,null,'')[1]['data']['footer']['copyright_text']===$footer['copyright_text'],'Member pages show the site footer');
  // request box for other sites: a malformed ?station= is refused before any lookup; a member's call sign is shown
  $widget=platform_http('widget.php?station='.rawurlencode('<b>x'),null,'');platform_check($widget[0]===404,'Malformed widget station accepted: '.$widget[0]);
  $widget=platform_http('widget.php?station=VR2ABC',null,'');platform_check($widget[0]===200&&str_contains($widget[2],'VR2ABC'),'Member widget station: '.$widget[0]);
- platform_check(platform_http('appearance.php',$footer+['powered_by'=>'Other'],$aToken,'PUT')[0]===422,'Fixed footer credit editable');
+ platform_check(platform_http('appearance.php',$footer+['powered_by'=>'Other'],'root-fixture','PUT')[0]===422,'Fixed footer credit editable');
  $invalidFooter=$footer;$invalidFooter['police_url']='javascript:alert(1)';
- platform_check(platform_http('appearance.php',$invalidFooter,$aToken,'PUT')[0]===422,'Unsafe footer URL accepted');
- $invalidFooter['police_url']='https://example.test/';platform_check(platform_http('appearance.php',$invalidFooter,$aToken,'PUT')[0]===422,'Unofficial footer URL accepted');
- $invalidFooter['police_url']='https://beian.mps.gov.cn/#/query/webSearch';platform_check(platform_http('appearance.php',$invalidFooter,$aToken,'PUT')[0]===200,'Official footer URL rejected');
+ platform_check(platform_http('appearance.php',$invalidFooter,'root-fixture','PUT')[0]===422,'Unsafe footer URL accepted');
+ $invalidFooter['police_url']='https://example.test/';platform_check(platform_http('appearance.php',$invalidFooter,'root-fixture','PUT')[0]===422,'Unofficial footer URL accepted');
+ $invalidFooter['police_url']='https://beian.mps.gov.cn/#/query/webSearch';platform_check(platform_http('appearance.php',$invalidFooter,'root-fixture','PUT')[0]===200,'Official footer URL rejected');
  platform_check(platform_http('platform.php',['action'=>'registration','enabled'=>true],$aToken,'POST')[0]===403,'Member escalated to root');
  platform_check(platform_http('platform.php',['action'=>'invite'],$aToken,'POST')[0]===403,'Ordinary member invited');
  $card=platform_http('cards.php',['call_sign'=>'VR2ABC','address'=>'Private address','sent_date'=>'2026-01-01'],$aToken,'POST');platform_check($card[0]===201,'Create private card: '.$card[2]);$card=$card[1]['data'];

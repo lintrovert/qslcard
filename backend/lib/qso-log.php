@@ -1,8 +1,8 @@
 <?php
 declare(strict_types=1);
 // Local full QSO log: a complete mirror of the authorised Wavelog stations (every column kept in `raw`),
-// pulled in batches and compared by row fingerprint. Wavelog stays the primary source; the mirror lets the
-// site keep working (read-only views, later ADIF/offline changes) when Wavelog is unreachable.
+// pulled in batches and compared by row fingerprint. This site's copy is the primary one (pages read it; changes made
+// here are written to Wavelog), and the pull keeps it in step with what is logged or changed in Wavelog itself.
 require_once __DIR__ . '/wavelog-receipt.php';
 require_once __DIR__ . '/oqrs.php';
 
@@ -54,10 +54,11 @@ function qso_log_record_run(PDO $local, string $scope, string $source, array $va
 }
 
 /**
- * Pulls every QSO of the authorised stations into the local mirror. Returns counts.
+ * Pulls the QSOs of the authorised stations into the local mirror (all of them, or with $from only rows with a
+ * higher Wavelog id: the quick pull when the change check saw only new rows). Returns counts.
  * Throws InvalidArgumentException('QSO_LOG_BUSY') when another sync for the same scope is running.
  */
-function qso_log_pull(PDO $local, PDO $remote, array $bridge, int $batch = 500): array {
+function qso_log_pull(PDO $local, PDO $remote, array $bridge, int $batch = 500, int $from = 0): array {
     $source = receipt_source($bridge); $scope = qso_log_scope($bridge); $table = qso_log_table($bridge); $stations = qso_log_stations($bridge);
     $lockName = 'qsl-log-' . substr($scope, 0, 48);
     $lock = $local->prepare('SELECT GET_LOCK(?,0)'); $lock->execute([$lockName]);
@@ -74,7 +75,7 @@ function qso_log_pull(PDO $local, PDO $remote, array $bridge, int $batch = 500):
         $placeholders = implode(',', array_fill(0, count($stations), '?'));
         $read = $remote->prepare("SELECT * FROM `$table` WHERE station_id IN ($placeholders) AND COL_PRIMARY_KEY > ? ORDER BY COL_PRIMARY_KEY LIMIT " . max(1, $batch));
         $columns = 'source,remote_id,origin,sync_state,' . implode(',', QSO_LOG_COLUMNS) . ',raw,row_hash,sync_error';
-        $cursor = 0;
+        $cursor = max(0, $from);
         do {
             $read->execute(array_merge($stations, [$cursor])); $rows = $read->fetchAll(PDO::FETCH_ASSOC);
             $values = []; $params = [];
@@ -94,13 +95,13 @@ function qso_log_pull(PDO $local, PDO $remote, array $bridge, int $batch = 500):
                 $local->prepare("INSERT INTO qsl_log_qsos ($columns) VALUES " . implode(',', $values) . " ON DUPLICATE KEY UPDATE $update")->execute($params);
             }
         } while (count($rows) === $batch);
-        // QSOs that disappeared from Wavelog are kept locally but flagged.
-        $gone = array_keys(array_filter($known, static fn($v, $id) => !isset($seen[$id]) && $v[1] === 'synced', ARRAY_FILTER_USE_BOTH));
+        // QSOs that disappeared from Wavelog are kept locally but flagged (only a full pull can tell).
+        $gone = $from > 0 ? [] : array_keys(array_filter($known, static fn($v, $id) => !isset($seen[$id]) && $v[1] === 'synced', ARRAY_FILTER_USE_BOTH));
         foreach (array_chunk($gone, 500) as $chunk) {
             $u = $local->prepare("UPDATE qsl_log_qsos SET sync_state='remote_deleted' WHERE source=? AND remote_id IN (" . implode(',', array_fill(0, count($chunk), '?')) . ')');
             $u->execute(array_merge([$source], $chunk)); $stats['remote_deleted'] += $u->rowCount();
         }
-        qso_log_record_run($local, $scope, $source, ['finished_at' => gmdate('Y-m-d H:i:s'), 'status' => 'ok'] + $stats + ['error' => '']);
+        qso_log_record_run($local, $scope, $source, ['finished_at' => gmdate('Y-m-d H:i:s'), 'status' => 'ok'] + ($from > 0 ? array_diff_key($stats, ['total' => 0]) : $stats) + ['error' => '']);
         return $stats;
     } catch (Throwable $error) {
         $message = $error instanceof InvalidArgumentException ? $error->getMessage() : receipt_db_problem($error, 'QSO 日志同步')['message'];

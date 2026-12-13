@@ -2,7 +2,8 @@
 // administrator; /system shows a notice to members; old addresses (/notifications?kind=…, /platform, #tab-platform)
 // land on the right tab; the mail templates load only when their tab is first opened and widen the page; the mail
 // server and backups are 系统设置 tabs, not 用户设置 cards; a draft in 用户管理 survives switching tabs; arrow keys move
-// between tabs; 1280 / 390 px without sideways scrolling, light and dark.
+// between tabs; Wavelog 配置 is a 用户设置 tab (the old /integration address lands on it) and 站点 is called 个性化; the
+// footer is a 系统设置 → 系统功能 card; 1280 / 390 px without sideways scrolling, light and dark.
 const assert=require('node:assert/strict'),path=require('node:path'),os=require('node:os');
 const {chromium}=require('./playwright.cjs');
 const base='http://127.0.0.1:8090';
@@ -23,6 +24,8 @@ const template={enabled:true};for(const l of ['zh','en','ja','fr','ru'])Object.a
     if(name==='notification-settings.php')return route.fulfill({json:{data:{settings:template,defaults:template,mail_ready:true,from_address:'test@example.test',footers:{}}}});
     if(['mail-settings.php','backups.php'].includes(name)&&member)return route.fulfill({status:403,json:{error:'仅系统管理员可操作。'}});
     if(name==='mail-settings.php')return route.fulfill({json:{data:{enabled:true,transport:'smtp',host:'smtp.example.test',port:587,encryption:'tls',auth:true,username:'u',password_set:true,from_address:'a@example.test',from_name:'QSL',reply_to:'',timeout:10}}});
+    if(name==='appearance.php')return route.fulfill({json:{data:{copyright_text:'Site footer',icp_number:'ICP 1',police_number:'',police_url:''}}});
+    if(name==='integration.php')return route.fulfill({json:{data:{mode:'own',configured:true,is_admin:true}}});
     if(name==='backups.php')return route.fulfill({json:{data:{directory_ready:true,key_ready:true,free_bytes:1e9,items:[]}}});
     return route.fulfill({status:403,json:{error:'模拟：此处不需要'}});
    });
@@ -33,9 +36,15 @@ const template={enabled:true};for(const l of ['zh','en','ja','fr','ru'])Object.a
    assert.equal(await page.locator('#siteNavigation [data-nav-section="system"] p').textContent(),'设置');
    assert.deepEqual(await page.locator('#siteNavigation [data-nav-section="system"] a').allTextContents(),['用户设置','系统设置']);
    if(width<1024)await page.keyboard.press('Escape');
-   assert.deepEqual(await page.locator('[role=tablist] [role=tab]').evaluateAll(tabs=>tabs.map(t=>t.id)),['tab-account-button','tab-site-button','tab-widgets-button','tab-shipping-button','tab-maps-button','tab-mail-button','tab-templates-button','tab-data-button']);
-   assert.equal(await page.locator('#mailServerSection, #backupDetails, #platformAdmin, #tab-platform').count(),0);
+   assert.deepEqual(await page.locator('[role=tablist] [role=tab]').evaluateAll(tabs=>tabs.map(t=>t.id)),['tab-account-button','tab-wavelog-button','tab-site-button','tab-widgets-button','tab-shipping-button','tab-maps-button','tab-mail-button','tab-templates-button','tab-data-button']);
+   assert.equal(await page.locator('#tab-site-button').textContent().then(s=>s.trim()),'个性化');
+   assert.equal(await page.locator('#mailServerSection, #backupDetails, #platformAdmin, #tab-platform, #appearanceForm').count(),0);
    assert.equal(reads.includes('notification-settings.php'),false,'templates not loaded before their tab opens');
+   assert.equal(await page.title(),'QSL Test · 用户设置');
+
+   // Wavelog 配置: a tab; the old address lands on it
+   await page.goto(base+'/integration');await page.waitForURL(base+'/account#tab-wavelog');await page.waitForFunction(()=>document.getElementById('integrationFields')?.disabled===false);
+   assert.equal(await page.locator('#tab-wavelog-button').getAttribute('aria-selected'),'true');
    assert.equal(await page.title(),'QSL Test · 用户设置');
 
    // old template link: the templates tab with that kind, page widened
@@ -54,9 +63,11 @@ const template={enabled:true};for(const l of ['zh','en','ja','fr','ru'])Object.a
    await page.goto(base+'/platform');await page.waitForURL(base+'/system#tab-users');await page.getByText('VR2ZZZ',{exact:true}).waitFor();
    assert.equal(await page.title(),'QSL Test · 系统设置');
    await page.fill('#createCallsign','BA1NEW');
-   await page.click('#tab-features-button');await page.waitForSelector('#publicLogAllowed',{state:'visible'});
+   await page.click('#tab-features-button');await page.waitForSelector('#platformFeatures',{state:'visible'});
+   assert.equal(await page.locator('#publicLogAllowed').count(),0,'the public-log switch is in 站点功能');
+   await page.waitForFunction(()=>document.getElementById('appearanceFields')?.disabled===false);assert.equal(await page.inputValue('#copyrightText'),'Site footer','footer is a 系统功能 card');
    assert.equal(await page.locator('#createCallsign').isVisible(),false);
-   await page.click('#tab-mail-button');await page.waitForSelector('#mailServerSection:not([hidden])');assert.equal(await page.inputValue('#mailHost'),'smtp.example.test');
+   await page.click('#tab-mail-button');await page.waitForSelector('#mailServerSection:not([hidden])');assert.equal(await page.locator('#footerSettings').isVisible(),false,'footer only on 系统功能');assert.equal(await page.inputValue('#mailHost'),'smtp.example.test');
    await page.click('#tab-backup-button');await page.waitForSelector('#backupDetails[open]');
    await page.keyboard.press('ArrowRight');await page.waitForURL(base+'/system#tab-audit');await page.waitForSelector('#platformAudit',{state:'visible'});
    await page.keyboard.press('ArrowRight');await page.waitForURL(base+'/system#tab-users');
@@ -77,6 +88,6 @@ const template={enabled:true};for(const l of ['zh','en','ja','fr','ru'])Object.a
    assert.deepEqual(errors,[]);
    await page.close();
   }
-  console.log('PASS: 设置 section with 用户设置 for everyone and 系统设置 for the system administrator only; member notice on /system; old /notifications?kind=, /platform and #tab-platform addresses; templates load on first open and widen the page, the kind switch keeps the tab; mail server, backups and the platform parts as 系统设置 tabs with drafts kept; arrow keys; 1280 / 390 px light and dark, no sideways scrolling, unique ids.');
+  console.log('PASS: 设置 section with 用户设置 for everyone and 系统设置 for the system administrator only; Wavelog 配置 as a 用户设置 tab (old /integration lands on it), 站点 renamed 个性化, the footer under 系统设置 → 系统功能; member notice on /system; old /notifications?kind=, /platform and #tab-platform addresses; templates load on first open and widen the page, the kind switch keeps the tab; mail server, backups and the platform parts as 系统设置 tabs with drafts kept; arrow keys; 1280 / 390 px light and dark, no sideways scrolling, unique ids.');
  }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exit(1)});

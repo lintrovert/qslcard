@@ -7,13 +7,13 @@ declare(strict_types=1);
 // Rendered here, with no script at all: QRZ shows biographies in a sandbox without scripts, and frames inside it
 // inherit that. The visitor's call sign opens this site's request page in a new tab (dark by default) with the
 // station and call sign. Other sites may frame it (nginx `location = /widget` and the headers below), like the other
-// widgets; the owner can switch it off (设置 → 控件). Reads nothing but the station call sign and that switch; stores nothing.
+// widgets; the owner can switch it off (设置 → 控件), and so can the system administrator for every site (站点功能). Reads nothing but the station call sign and that switch; stores nothing.
 require __DIR__ . '/../../backend/lib/bootstrap.php';
 require __DIR__ . '/../../backend/lib/widgets.php';
 qsl_widget_frame_headers();
 header('Content-Type: text/html; charset=utf-8');
 // switched off: a short notice instead of the form; when the switch cannot be read the box stays on, as before
-try { $open = widget_enabled(db(), 'qcr'); }
+try { $open = widget_site_open('qcr') && widget_enabled(db(), 'qcr'); }
 catch (Throwable $error) { error_log('Request widget switch unreadable: ' . get_class($error)); $open = true; }
 header('Cache-Control: ' . ($open ? 'public, max-age=60' : 'no-store'));
 if (!$open) http_response_code(404);

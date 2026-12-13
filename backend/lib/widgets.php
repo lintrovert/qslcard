@@ -9,6 +9,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/oqrs.php';
 require_once __DIR__ . '/adif.php';
 require_once __DIR__ . '/local-cache.php';
+require_once __DIR__ . '/site-features.php';
 
 const WIDGET_NAMES = ['qcr', 'log', 'radio'];
 const WIDGET_SIZES = ['s', 'm', 'l', 'custom'];
@@ -91,6 +92,13 @@ function widget_default_enabled(PDO $pdo, string $name): bool
     if ($name === 'radio') return false;
     try { return (int) $pdo->query('SELECT enabled FROM qsl_public_log_settings WHERE id=1')->fetchColumn() === 1; }
     catch (PDOException $error) { if (in_array($error->getCode(), ['42S02', '42S22'], true)) return false; throw $error; }
+}
+
+/** Whether the whole site lets this widget show (站点功能: 外站控件, and 访客来卡申请 for the request box). */
+function widget_site_open(string $name): bool
+{
+    $features = site_features();
+    return $features['widgets'] && ($name !== 'qcr' || $features['requests']);
 }
 
 function widget_enabled(PDO $pdo, string $name): bool

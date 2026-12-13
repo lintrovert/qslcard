@@ -1,9 +1,10 @@
-// The site's local copy of the Wavelog log (backend qso-log.php): status, pull (read-only from Wavelog, automatic
-// when stale), push (the only way local QSOs reach Wavelog, explicit click only), pending/offline-change lists,
-// ADIF import/export and the received-cards CSV. Same rules as the old public/qso-log.js.
+// This site's log (backend qso-log.php), the primary copy: status, "sync now", the lists of changes still waiting
+// for Wavelog, ADIF import/export and the received-cards CSV. The background sync (lib/sync.ts) writes this site's
+// changes and new QSOs to Wavelog and brings in what changed there.
 import { reactive } from 'vue'
 import { api, apiBase, token, ApiError } from './api'
 import { t } from './i18n'
+import { syncNow, syncState } from './sync'
 
 export interface LogStatus {
   configured: boolean; stations?: number[]; total?: number; stale?: boolean
@@ -17,7 +18,6 @@ type Text = (() => string) | null
 export const log = reactive({
   status: null as LogStatus | null, visible: false, busy: false,
   note: null as Text,           // appended to the status line (last pull result or an error)
-  pushNote: null as Text,
   pendingOpen: false, receiptsOpen: false,
   pending: null as null | { items: { id: number; call_sign: string; time_on: string; band: string; mode: string; sync_state: string; sync_error?: string }[] } | string,
   receipts: null as null | { pending: ReceiptChange[]; discarded: ReceiptChange[] } | string,
@@ -34,9 +34,10 @@ export function statusLine(): string {
   const run = data.last_run, c = data.counts || {}
   const parts = [t('本地日志 {0} 条', [data.total ?? 0])]
   if (c.remote_deleted) parts.push(t('{0} 条已在 Wavelog 删除', [c.remote_deleted]))
-  if (!run || !run.finished_at) parts.push(t('尚未拉取'))
-  else parts.push(run.status === 'ok' ? t('上次拉取 {0}', [new Date(run.finished_at).toLocaleString()]) : t('上次拉取失败：{0}', [t(run.error || '')]))
-  if (run && run.status === 'running') parts.push(t('正在拉取'))
+  const at = syncState.syncedAt || run?.finished_at
+  if (syncState.error) parts.push(t('同步失败：{0}', [t(syncState.error)]))
+  else if (run && run.status !== 'ok' && run.status !== 'running' && !syncState.syncedAt) parts.push(t('同步失败：{0}', [t(run.error || '')]))
+  else parts.push(at ? t('上次同步 {0}', [new Date(at).toLocaleString()]) : t('尚未同步'))
   if (data.receipt_pending) parts.push(t('{0} 条收卡修改等待写回 Wavelog', [data.receipt_pending]))
   if (data.edit_pending) parts.push(t('{0} 条 QSO 修改等待写回 Wavelog', [data.edit_pending]))
   return parts.join(' · ')
@@ -48,51 +49,27 @@ async function request<T>(body?: unknown, query = ''): Promise<T> {
   return api<T>('/qso-log.php' + query, { ...options, cache: 'no-store' }, true)
 }
 
-let autoTried = false
 export async function loadLog() {
   try {
     const data = await request<LogStatus>()
     if (!data?.configured) return
     log.status = data; log.visible = true
-    // Accounts get a catch-up pull (read-only) when the page is opened and the copy is stale.
-    if (data.stale && !autoTried) { autoTried = true; void pull(true) }
   } catch (error) {
     const status = (error as ApiError).status
     if (status !== 401 && status !== 403) { log.visible = true; const message = (error as Error).message; log.note = () => message }
   }
 }
-async function refreshStatus() { try { log.status = await request<LogStatus>() } catch { /* keep the last status */ } }
-
-export async function pull(auto: boolean) {
-  if (log.busy) return
-  log.busy = true; log.note = () => t('正在从 Wavelog 拉取日志')
-  try {
-    const data = await request<LogStatus & { result: { inserted: number; updated: number; receipts?: { applied?: number; discarded?: number } } }>({ action: 'pull' })
-    log.status = data
-    const r = data.result.receipts || {}, result = data.result
-    log.note = () => [auto ? '' : t('拉取新增 {0}、更新 {1}', [result.inserted, result.updated]),
-      r.applied || r.discarded ? t('离线收卡修改写回 {0}、以 Wavelog 为准放弃 {1}', [r.applied || 0, r.discarded || 0]) : ''].filter(Boolean).join(' · ')
-    if (log.pendingOpen) void loadPending()
-    if (log.receiptsOpen) void loadReceipts()
-  } catch (error) {
-    const message = (error as Error).message
-    if ((error as ApiError).status !== 409) await refreshStatus()
-    log.note = () => t(message)
-  } finally { log.busy = false }
+export async function refreshStatus() {
+  try { log.status = await request<LogStatus>() } catch { /* keep the last status */ }
+  if (log.pendingOpen) void loadPending()
+  if (log.receiptsOpen) void loadReceipts()
 }
 
-export async function push() {
-  const count = pendingCount()
-  if (log.busy || !count) return
-  if (!confirm(t('将 {0} 条本站 QSO 写入 Wavelog。已在 Wavelog 存在的会直接关联，不会重复写入。继续吗？', [count]))) return
-  log.busy = true; log.pushNote = () => t('正在推送至 Wavelog')
-  try {
-    const data = await request<LogStatus & { result: { push?: { created?: number; linked?: number; failed?: number } } }>({ action: 'push' })
-    log.status = data
-    const p = data.result.push || {}
-    log.pushNote = () => t('推送完成：新增 {0}、关联已有 {1}、失败 {2}', [p.created || 0, p.linked || 0, p.failed || 0]) + (p.failed ? ' · ' + t('失败原因见「待推送」列表') : '')
-    if (log.pendingOpen || p.failed) { log.pendingOpen = true; void loadPending() }
-  } catch (error) { await refreshStatus(); const message = (error as Error).message; log.pushNote = () => message }
+/** "Sync now": writes this site's changes to Wavelog and brings in Wavelog's; pages reload through onSynced. */
+export async function sync() {
+  if (log.busy) return
+  log.busy = true; log.note = () => t('正在同步')
+  try { await syncNow(true); log.note = null; await refreshStatus() }
   finally { log.busy = false }
 }
 

@@ -57,7 +57,7 @@ const exportRow = (i, extra = {}) => ({ref: 'r' + i, station_id: 1, station_call
       const rowOf = call => page.locator('#wlRows tr', {hasText: call});
 
       // a QSO not yet in Wavelog: badge, no receipt / shipping links, still editable
-      assert.equal((await rowOf('HL1FFF').locator('.wl-local').textContent()).trim(), '待推送');
+      assert.equal((await rowOf('HL1FFF').locator('.wl-local').textContent()).trim(), '待写入');
       assert.equal(await rowOf('HL1FFF').locator('a[href^="/qso-receipt"]').count(), 0, 'No receipt link before the QSO is in Wavelog');
       assert.equal(await rowOf('HL1FFF').locator('.wl-edit').count(), 1);
       assert.equal(await rowOf('JA1AAA').locator('.wl-local').count(), 0);

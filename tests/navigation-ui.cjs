@@ -15,7 +15,10 @@ const {chromium}=require('./playwright.cjs');
     return route.fulfill({contentType:'application/javascript',body:''});
    });
    await page.route('**/api/**',route=>{
-    const req=route.request();if(req.method()!=='GET')posts++;
+    const req=route.request();
+    // the background Wavelog sync of signed-in pages is not a save
+    if(req.url().includes('/sync.php'))return route.fulfill({json:{data:{enabled:true,changed:false,version:1,error:''}}});
+    if(req.method()!=='GET')posts++;
     if(req.url().includes('site.php'))return route.fulfill(failSite?{status:503,json:{error:'Unavailable'}}:{json:{data:{site_name:'Fixture Station',tenant_id:'a'.repeat(32),wavelog_available:features,requests_available:features,mail_enabled:true,account_login:true}}});
     return route.fulfill({json:{data:{mode:'own',configured:true,is_admin:true}}});
    });

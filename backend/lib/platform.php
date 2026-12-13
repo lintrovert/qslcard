@@ -147,6 +147,8 @@ function platform_context(): void {
     $GLOBALS['platform_tenant_integration']=$integration;
     $config['wavelog']=$integration['wavelog']??[];
     $config['notifications']=['enabled'=>false];
+    // a member's own outgoing mailbox, when they set one (用户设置 → 邮件), replaces the site mailbox
+    require_once __DIR__.'/account-mail.php'; account_mail_apply($id);
 }
 function platform_root_only(): void {
     require_admin();

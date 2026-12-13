@@ -62,7 +62,7 @@ try {
     mkdir($root.'/public/api',0700,true);mkdir($root.'/backend/lib', 0700, true);mkdir($root.'/database');
     require __DIR__.'/vault-fixture.php';copy_vault_fixture($root);
     foreach(glob(__DIR__.'/../database/*.sql') as $file)copy($file,$root.'/database/'.basename($file));
-    foreach(['bootstrap.php','schema.php','oqrs.php','notification-language.php','request-options.php','received.php','wavelog-receipt.php','qso-gallery.php','wavelog.php','wavelog-database.php','map-settings.php','notifications.php','notification-translations.php','mail-content.php','reply-mail-translations.php','reply-plans.php','reply-sync.php','public-gallery.php','qso-log.php','qso-log-scheduler.php','appearance.php','qso-log-push.php','qso-log-edit.php','qso-log-report.php','business-audit.php','dxcc.php','adif.php','qso-log-queue.php','csv.php','card-bulk.php','receipt-bulk.php','tracking.php','storage-quota.php','shipment-requests.php','visitor-mails.php','request-mails.php','mail-templates.php','request-options.php'] as $file)copy(__DIR__.'/../backend/lib/'.$file,$root.'/backend/lib/'.$file);
+    foreach(['bootstrap.php','schema.php','site-features.php','oqrs.php','notification-language.php','request-options.php','received.php','wavelog-receipt.php','qso-gallery.php','wavelog.php','wavelog-database.php','map-settings.php','notifications.php','notification-translations.php','mail-content.php','reply-mail-translations.php','reply-plans.php','reply-sync.php','public-gallery.php','qso-log.php','qso-log-scheduler.php','wavelog-sync.php','local-cache.php','appearance.php','qso-log-push.php','qso-log-edit.php','qso-log-report.php','business-audit.php','dxcc.php','adif.php','qso-log-queue.php','csv.php','card-bulk.php','receipt-bulk.php','tracking.php','storage-quota.php','shipment-requests.php','visitor-mails.php','request-mails.php','mail-templates.php','request-options.php'] as $file)copy(__DIR__.'/../backend/lib/'.$file,$root.'/backend/lib/'.$file);
     foreach(['oqrs.php','eqsl-proofs.php','qso-receipt.php','card-images.php','received.php','cards.php','wavelog.php','reply-plans.php','qso-log.php','site.php','cards-bulk.php','tracking.php','public.php'] as $file)copy(__DIR__.'/../public/api/'.$file,$root.'/public/api/'.$file);
     file_put_contents($root.'/backend/tenant-config/.vault-runtime.php','<?php return '.var_export(base64_encode(random_bytes(32)),true).';');
     $pdo->exec("ALTER TABLE TABLE_HRD_CONTACTS_V01 ADD COL_RST_SENT VARCHAR(8) DEFAULT '59', ADD COL_RST_RCVD VARCHAR(8) DEFAULT '59'");
@@ -162,19 +162,19 @@ try {
     verify(request_test('qso-receipt.php',$change,true)[0]===200,'Receipt update invalidates cached pages');
     $page=request_test('wavelog.php?keyword=test',null,true);verify(!$page[1]['data']['meta']['cache']['hit'],'Write invalidates page immediately');
     $byId=array_column($page[1]['data']['rows'],null,'id');verify($byId[1]['receipt_indicators']['paper_received'],'Updated receipt visible immediately');
-    // Local full log mirror: on-demand sync, then read-only fallback while Wavelog is unreachable
+    // Local full log: on-demand sync, then the log keeps reading this site's copy while Wavelog is unreachable
     verify(request_test('qso-log.php',['action'=>'sync'])[0]===401,'Mirror sync requires login');
     $sync=request_test('qso-log.php',['action'=>'sync'],true);verify($sync[0]===200&&$sync[1]['data']['result']['total']>0&&$sync[1]['data']['last_run']['status']==='ok','Mirror sync: '.json_encode($sync[1]));
     $live=request_test('wavelog.php?keyword=test&refresh=1',null,true);
     $pdo->exec('RENAME TABLE `'.$name.'`.TABLE_HRD_CONTACTS_V01 TO `'.$name.'`.hrd_offline_fixture');
     try{
         $off=request_test('wavelog.php?keyword=test&refresh=1',null,true);
-        verify($off[0]===200&&($off[1]['data']['meta']['offline']??false)===true&&$off[1]['data']['meta']['total']===$live[1]['data']['meta']['total'],'Offline fallback serves local mirror: '.json_encode($off[1]));
+        verify($off[0]===200&&!isset($off[1]['data']['meta']['offline'])&&$off[1]['data']['meta']['total']===$live[1]['data']['meta']['total'],'Log keeps reading this site\'s copy: '.json_encode([$off[0],$off[1]['data']['meta'],$live[1]['data']['meta']]));
         verify(array_column($off[1]['data']['rows'],'call')===array_column($live[1]['data']['rows'],'call')&&isset($off[1]['data']['rows'][0]['receipt_indicators']),'Offline rows match live rows and keep row shape');
         verify(request_test('qso-log.php',['action'=>'sync'],true)[0]===503&&request_test('qso-log.php',null,true)[1]['data']['total']>0,'Failed sync keeps local mirror');
     } finally { $pdo->exec('RENAME TABLE `'.$name.'`.hrd_offline_fixture TO `'.$name.'`.TABLE_HRD_CONTACTS_V01'); }
-    verify(!isset(request_test('wavelog.php?keyword=test&refresh=1',null,true)[1]['data']['meta']['offline']),'Live reads resume when Wavelog is back');
-    // Offline receipt queue: Wavelog unreachable -> edits saved locally and queued; written back on the next pull; Wavelog wins on conflict
+    $back=request_test('wavelog.php?keyword=test&refresh=1',null,true);verify($back[0]===200&&array_column($back[1]['data']['rows'],'call')===array_column($live[1]['data']['rows'],'call'),'Same log when Wavelog is back');
+    // Offline receipt queue: Wavelog unreachable -> edits saved locally and queued; written back on the next sync; this site wins on conflict
     verify(request_test('qso-log.php',['action'=>'pull'],true)[0]===200,'Mirror refreshed before outage');
     $before=receipt_qso($pdo,$config,1);verify($before['COL_QSL_RCVD']==='Y'&&$before['COL_EQSL_QSL_RCVD']==='N','Receipt state before outage');
     proc_terminate($proxy);proc_close($proxy);   // Wavelog database goes away; its configuration is unchanged
@@ -185,17 +185,17 @@ try {
         $offP=request_test('qso-receipt.php',array_replace($change,['received'=>false]),true);verify($offP[0]===200&&count($offP[1]['data']['queued'])===2,'Offline paper change queued');
         verify(request_test('qso-receipt.php',['qso_id'=>1,'confirm_callsign'=>'WRONG','kind'=>'eqsl','received'=>true,'received_date'=>'2026-01-04'],true)[0]===422,'Offline call confirmation still required');
         verify(request_test('qso-receipt.php?qso_id=3',null,true)[0]===422,'Offline foreign QSO rejected');
-        $offPage=request_test('wavelog.php?keyword=test&refresh=1',null,true)[1]['data'];verify($offPage['meta']['offline']===true,'Log offline while queued');
+        $offPage=request_test('wavelog.php?keyword=test&refresh=1',null,true);verify($offPage[0]===200&&empty($offPage[1]['data']['meta']['offline'])&&count($offPage[1]['data']['rows'])>0,'Log read from this site\'s copy while Wavelog is away');
         verify(request_test('qso-log.php',null,true)[1]['data']['receipt_pending']===2,'Status shows queued changes');
     } finally { $proxy=$startProxy(); }
     $still=receipt_qso($pdo,$config,1);verify($still['COL_QSL_RCVD']==='Y'&&$still['COL_EQSL_QSL_RCVD']==='N','Nothing written to Wavelog while offline');
     $pdo->exec("UPDATE TABLE_HRD_CONTACTS_V01 SET COL_QSL_RCVD='V' WHERE COL_PRIMARY_KEY=1");   // someone edited paper in Wavelog meanwhile
-    $back=request_test('qso-log.php',['action'=>'pull'],true);verify($back[0]===200&&$back[1]['data']['result']['receipts']===['applied'=>1,'discarded'=>1]&&$back[1]['data']['receipt_pending']===0&&$back[1]['data']['receipt_discarded']===1,'Replay on reconnect: '.json_encode($back[1]['data']['result']??$back[1]));
-    $after=receipt_qso($pdo,$config,1);verify($after['COL_EQSL_QSL_RCVD']==='Y'&&$after['COL_EQSL_QSLRDATE']==='2026-01-04 00:00:00'&&$after['COL_QSL_RCVD']==='V','Unchanged field written back; conflicting field keeps Wavelog value');
-    $lists=request_test('qso-log.php?receipts=1',null,true)[1]['data'];verify(!$lists['pending']&&count($lists['discarded'])===1&&$lists['discarded'][0]['kind']==='paper'&&str_contains($lists['discarded'][0]['reason'],'以 Wavelog 为准'),'Discarded change listed with reason');
+    $back=request_test('qso-log.php',['action'=>'pull'],true);verify($back[0]===200&&$back[1]['data']['result']['receipts']===['applied'=>2,'discarded'=>0]&&$back[1]['data']['receipt_pending']===0&&$back[1]['data']['receipt_discarded']===0,'Replay on reconnect: '.json_encode($back[1]['data']['result']??$back[1]));
+    $after=receipt_qso($pdo,$config,1);verify($after['COL_EQSL_QSL_RCVD']==='Y'&&$after['COL_EQSL_QSLRDATE']==='2026-01-04 00:00:00'&&$after['COL_QSL_RCVD']!=='V'&&$after['COL_QSL_RCVD']!=='Y','Both written back; the conflicting field takes this site\'s value: '.json_encode($after));
+    $lists=request_test('qso-log.php?receipts=1',null,true)[1]['data'];verify(!$lists['pending']&&!$lists['discarded'],'Nothing left waiting or discarded');
     $audit=$pdo->query("SELECT action,details FROM `".$localName."`.qsl_business_audit WHERE action LIKE 'receipt_offline%' ORDER BY id")->fetchAll();
-    verify(array_column($audit,'action')===['receipt_offline_queued','receipt_offline_queued','receipt_offline_applied','receipt_offline_discarded']&&str_contains($audit[3]['details'],'"status":"V"'),'Offline outcomes audited: '.json_encode($audit));
-    $mirror=$pdo->query("SELECT qsl_rcvd,eqsl_rcvd FROM `".$localName."`.qsl_log_qsos WHERE remote_id=1")->fetch();verify($mirror===['qsl_rcvd'=>'V','eqsl_rcvd'=>'Y'],'Mirror refreshed from Wavelog after replay');
+    verify(array_column($audit,'action')===['receipt_offline_queued','receipt_offline_queued','receipt_offline_applied','receipt_offline_applied'],'Offline outcomes audited: '.json_encode($audit));
+    $mirror=$pdo->query("SELECT qsl_rcvd,eqsl_rcvd FROM `".$localName."`.qsl_log_qsos WHERE remote_id=1")->fetch();verify($mirror===['qsl_rcvd'=>$after['COL_QSL_RCVD'],'eqsl_rcvd'=>'Y'],'Mirror refreshed from Wavelog after replay: '.json_encode([$mirror,$after]));
     verify(request_test('qso-receipt.php?qso_id=1',null,true)[1]['data']['offline']===false,'Online again');
     verify(request_test('qso-receipt.php',$change,true)[0]===200,'Restore paper receipt online for the following cases');
     // PHP-native schedule: an ordinary page request (site.php) runs the sync after responding, at most once per interval
@@ -283,7 +283,7 @@ try {
     $trk=request_test('cards-bulk.php',['action'=>'csv','commit'=>true],true,$root.'/trk.csv');verify($trk[0]===200&&$trk[1]['data']['new']===3&&$trk[1]['data']['invalid']===1,'CSV with carrier columns: '.json_encode($trk[1]));
     $carriers=$pdo->query("SELECT c.call_sign,t.carrier,t.tracking_no FROM $L.qsl_cards c JOIN $L.qsl_card_tracking t ON t.card_id=c.id WHERE c.call_sign LIKE 'JA8%' ORDER BY c.call_sign")->fetchAll(PDO::FETCH_NUM);
     verify($carriers===[['JA8AAA','cn_letter',''],['JA8BBB','sf','SF1234567890123'],['JA8CCC','hkpost','']],'CSV defaults to ordinary letter, detects from number, accepts names: '.json_encode($carriers,JSON_UNESCAPED_UNICODE));
-    echo "PASS: $checks assertions; isolated receipt/gallery, reply approval/scheduling, native request/completion sync, offline receipt queue with write-back and Wavelog-wins conflicts, bulk records from QSOs and CSV (UTF-8/GBK, quoted fields, line-numbered problems, duplicates), received-cards CSV matching and write-back, mail safeguards. No live QSO writes.\n";
+    echo "PASS: $checks assertions; isolated receipt/gallery, reply approval/scheduling, native request/completion sync, offline receipt queue with write-back (this site wins conflicts), bulk records from QSOs and CSV (UTF-8/GBK, quoted fields, line-numbered problems, duplicates), received-cards CSV matching and write-back, mail safeguards. No live QSO writes.\n";
 } catch(Throwable $e){if(is_file($root.'/server.log'))fwrite(STDERR,substr(file_get_contents($root.'/server.log'),-3000));throw $e;}
 finally {
     if(is_resource($server)){proc_terminate($server);proc_close($server);}

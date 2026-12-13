@@ -1,7 +1,7 @@
 <?php
 declare(strict_types=1);
-// LogBook (local full QSO log): status, manual pull from Wavelog, manual push of local QSOs to Wavelog, ADIF import/export,
-// pending list; adding, editing and deleting QSOs (written to Wavelog, queued while it cannot be reached); statistics and
+// LogBook (this site's full QSO log, the primary copy): status, sync now (writes this site's changes and new QSOs to
+// Wavelog, then pulls), ADIF import/export, pending list; adding, editing and deleting QSOs (written to Wavelog, queued while it cannot be reached); statistics and
 // the rows behind the spreadsheet / image exports.
 require __DIR__ . '/../../backend/lib/bootstrap.php';
 require __DIR__ . '/../../backend/lib/qso-log-push.php';
@@ -84,12 +84,12 @@ try {
         if ($commit && $report['new'] > 0) business_audit($pdo, 'qso_import', 'qso', '', ['count' => $report['new'], 'kind' => 'adif']);
         json_response(['data' => ['report' => $report] + qso_log_status($pdo, $bridge)]);
     }
-    // 'pull' (and the legacy 'sync') only read from Wavelog; 'push' is the only path that writes QSOs to Wavelog.
+    // 'pull', 'sync' and 'push' all run the full sync now: this site's changes and new QSOs go to Wavelog, then the pull.
     if (!in_array($action, ['pull', 'sync', 'push'], true)) throw new InvalidArgumentException('不支持的操作。');
     @set_time_limit(300);
-    try { $stats = qso_log_sync($pdo, oqrs_db($bridge), $bridge, null, $action === 'push'); }
+    try { $stats = qso_log_sync($pdo, oqrs_db($bridge), $bridge, null, true); }
     catch (InvalidArgumentException $busy) {
-        if ($busy->getMessage() === 'QSO_LOG_BUSY') json_response(['error' => '另一次拉取或推送正在进行，请稍后再试。'], 409);
+        if ($busy->getMessage() === 'QSO_LOG_BUSY') json_response(['error' => '另一次同步正在进行，请稍后再试。'], 409);
         throw $busy;
     }
     $stats['plans_retried'] = qso_log_retry_reply_plans($pdo, $bridge);
@@ -99,6 +99,6 @@ try {
 catch (PDOException $error) {
     require_once __DIR__ . '/../../backend/lib/wavelog-receipt.php';
     $problem = receipt_db_problem($error, 'QSO 日志同步');
-    json_response(['error' => '无法连接 Wavelog，本地日志保持上次拉取的内容，待推送的 QSO 仍保留在本地，恢复连接后可手动推送。' . $problem['message'], 'code' => $problem['code']], 503);
+    json_response(['error' => '无法连接 Wavelog，本站日志保持不变，尚未写入的 QSO 和修改会在恢复连接后自动写入。' . $problem['message'], 'code' => $problem['code']], 503);
 }
 catch (Throwable $error) { error_log('QSO log operation failed: ' . get_class($error)); json_response(['error' => 'QSO 日志操作暂时不可用。'], 503); }

@@ -14,6 +14,7 @@ import Field from '@/components/ui/Field.vue'
 import Input from '@/components/ui/Input.vue'
 import NativeSelect from '@/components/ui/NativeSelect.vue'
 import Textarea from '@/components/ui/Textarea.vue'
+import SiteFeatureNote from '@/components/settings/SiteFeatureNote.vue'
 
 // every mail type, grouped; the first two keep their own variables here, the others get theirs from the server
 const groups = [
@@ -172,6 +173,8 @@ const tab = 'inline-flex flex-1 items-center justify-center gap-2 rounded-lg px-
       <aside class="grid gap-4 lg:sticky lg:top-20">
         <section class="grid gap-3 rounded-xl border bg-card p-4 shadow-xs">
           <h3 class="flex items-center gap-2 text-sm font-semibold"><Settings2 class="size-4 text-muted-foreground" />{{ t('发送选项') }}</h3>
+          <SiteFeatureNote v-if="kind === 'shipping'" feature="notifications" />
+          <SiteFeatureNote v-else-if="kind === 'receipt_alert'" feature="receipt_alerts" />
           <label :hidden="!switchable" class="flex items-center gap-2.5 text-sm"><input id="notificationEnabled" v-model="enabled" type="checkbox" role="switch" class="size-4 accent-primary" :disabled="!ready || busy">{{ t(kind === 'shipping' ? '启用寄卡通知' : '发送此类邮件') }}</label>
           <!-- mails to the other station: trigger point and delay (sent once, never repeated) -->
           <div v-if="visitorMail" id="notificationTiming" class="grid gap-2 rounded-lg bg-muted/50 p-3 text-sm">

@@ -26,7 +26,7 @@ try {
     require __DIR__.'/vault-fixture.php';copy_vault_fixture($root);
     foreach (glob(__DIR__ . '/../database/*.sql') as $file) copy($file, $root . '/database/' . basename($file));
     foreach (glob(__DIR__ . '/../backend/lib/*.php') as $file) copy($file, $root . '/backend/lib/' . basename($file));
-    foreach (['cards.php', 'public.php', 'oqrs.php', 'notification-settings.php', 'notifications.php','shipments.php','reply-plans.php','business-audit.php','home.php'] as $file) copy(__DIR__ . '/../public/api/' . $file, $root . '/public/api/' . $file);
+    foreach (['cards.php', 'public.php', 'oqrs.php', 'notification-settings.php', 'notifications.php','shipments.php','reply-plans.php','business-audit.php','home.php','sync.php'] as $file) copy(__DIR__ . '/../public/api/' . $file, $root . '/public/api/' . $file);
     $db = ['host' => '127.0.0.1', 'port' => 3306, 'database' => $name, 'username' => getenv('QSL_TEST_DB_USER') ?: 'root', 'password' => getenv('QSL_TEST_DB_PASSWORD') ?: ''];
     $config = ['db' => $db, 'app' => ['site_name' => 'QSL Test', 'admin_token' => 'notice-test-token'], 'wavelog' => ['callsign' => 'BA1TEST', 'site_url' => 'https://example.test'], 'mail' => ['enabled' => true, 'from_address' => 'fixture@example.test'], 'notifications' => ['enabled' => true]];
     $config['wavelog']['token']='wl2_notice_fixture';

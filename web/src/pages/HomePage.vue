@@ -1,5 +1,23 @@
 <script setup lang="ts">
-// Home: a framed banner (greeting, today's date and UTC time, the station name in large type, the main shortcuts) with
+// Home: a framed banner (the site name, today's date and UTC time; a greeting with the account's call sign in large type;
+// a short amateur-radio line; the main shortcuts) with
+// under the greeting: a short amateur-radio line, a different one picked on each visit
+const mottos = [
+  '每一张 QSL 卡，都是一次通联的回忆。',
+  'CQ CQ CQ——频率的另一端，总有人在聆听。',
+  '73，愿电波把友谊带到远方。',
+  '电离层从不说话，却把世界连在了一起。',
+  '一根天线，一台电台，就能与世界相遇。',
+  '耐心守候，DX 总会从噪声里浮现。',
+  '卡片寄出的那一刻，通联才算真正完成。',
+  '太阳黑子起起落落，热爱从不停歇。',
+  '收到一张远方的卡片，是业余无线电最朴素的快乐。',
+  '先聆听，再呼叫。',
+  '无论 QRP 还是大功率，每一次通联都值得珍藏。',
+  '好的信号报告，是给对方最好的问候。',
+]
+const motto = mottos[Math.floor(Math.random() * mottos.length)]
+
 // the card shipping stages along its bottom; below it what came in (received QSL, the local log, eQSL proofs waiting)
 // and the latest business actions. Everything comes from one small request (api/home.php reads only this site's
 // database). The last answer is kept for the browser tab, so coming back shows it at once while fresh numbers load.
@@ -9,6 +27,7 @@ import { ChevronRight, ExternalLink, History, Image, Inbox, Plus, Radio, Refresh
 import { api, token } from '@/lib/api'
 import { language, t } from '@/lib/i18n'
 import { site, siteName } from '@/lib/site'
+import { onSynced } from '@/lib/sync'
 import Button from '@/components/ui/Button.vue'
 
 interface Recent { id: string; action: string; label: string; call_sign: string; count: number | null; created_at: string }
@@ -17,6 +36,7 @@ interface Home {
   received: { cards: number; qsos: number }; eqsl_waiting: number | null
   log: { qsos: number; synced_at: string | null } | null
   wavelog: boolean; requests: boolean; recent: Recent[]
+  user?: { name: string; callsign: string }
 }
 
 const owner = () => { const value = token(); return /^[a-f0-9]{32}\./.test(value) ? value.slice(0, 32) : 'root' }
@@ -41,9 +61,17 @@ async function load() {
 const now = ref(new Date())
 let timer = 0
 onMounted(() => { void load(); timer = window.setInterval(() => { now.value = new Date() }, 20000) })
-onBeforeUnmount(() => window.clearInterval(timer))
+// a Wavelog sync brought new requests or QSOs: the counts follow without a click
+const stopSynced = onSynced(() => { void load() })
+onBeforeUnmount(() => { window.clearInterval(timer); stopSynced() })
 const locale = () => (language.value === 'zh' ? 'zh-CN' : language.value)
-const greeting = computed(() => { const hour = now.value.getHours(); return hour >= 5 && hour < 11 ? '早上好' : hour >= 11 && hour < 18 ? '下午好' : '晚上好' })
+// greeted by call sign (the user name when the account has none)
+const who = computed(() => data.value?.user?.callsign || data.value?.user?.name || '')
+const greeting = computed(() => {
+  const hour = now.value.getHours(), part = hour >= 5 && hour < 11 ? '早上好' : hour >= 11 && hour < 18 ? '下午好' : '晚上好'
+  if (!who.value) return t(part)
+  return part === '早上好' ? t('早上好，{0}', [who.value]) : part === '下午好' ? t('下午好，{0}', [who.value]) : t('晚上好，{0}', [who.value])
+})
 const today = computed(() => new Intl.DateTimeFormat(locale(), { month: 'long', day: 'numeric', weekday: 'long' }).format(now.value))
 const utc = computed(() => now.value.toISOString().slice(11, 16))
 
@@ -87,9 +115,9 @@ const tile = `group grid gap-1 rounded-xl border bg-card transition-[border-colo
 
       <div class="grid gap-6 px-5 pt-6 pb-7 sm:px-8 sm:pt-8 sm:pb-9">
         <div class="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
-          <p class="text-sm">
-            <span class="font-semibold text-primary">{{ t(greeting) }}</span>
-            <span id="homeClock" class="text-muted-foreground tabular-nums"> · {{ today }} · UTC {{ utc }}</span>
+          <p class="text-base">
+            <span id="homeSiteName" class="font-semibold text-primary">{{ siteName }}</span>
+            <span id="homeClock" class="text-sm text-muted-foreground tabular-nums"> · {{ today }} · UTC {{ utc }}</span>
           </p>
           <div class="flex items-center gap-2">
             <p id="homeStatus" role="status" :class="['text-xs empty:hidden', error ? 'text-destructive' : 'text-muted-foreground']">
@@ -103,8 +131,8 @@ const tile = `group grid gap-1 rounded-xl border bg-card transition-[border-colo
         </div>
 
         <div class="grid gap-3">
-          <h2 id="homeTitle" class="text-3xl font-bold tracking-tight [overflow-wrap:anywhere] sm:text-4xl lg:text-5xl">{{ siteName }}</h2>
-          <p class="max-w-xl text-base text-muted-foreground sm:text-lg">{{ t('寄卡、收卡和通联日志，一眼看全。') }}</p>
+          <h2 id="homeTitle" class="text-2xl font-bold tracking-tight [overflow-wrap:anywhere] sm:text-3xl lg:text-4xl">{{ greeting }}</h2>
+          <p id="homeMotto" class="max-w-2xl text-base text-muted-foreground sm:text-lg">{{ t(motto) }}</p>
         </div>
 
         <div id="homeActions" class="flex flex-wrap gap-2" role="group" :aria-label="t('快捷操作')">
@@ -130,7 +158,6 @@ const tile = `group grid gap-1 rounded-xl border bg-card transition-[border-colo
             <strong class="text-3xl font-semibold tracking-tight tabular-nums">{{ number(stage.count) }}</strong>
           </RouterLink>
         </div>
-        <p v-if="data?.requests" class="text-xs text-muted-foreground">{{ t('新的来卡申请在打开卡片寄送时从 Wavelog 读取。') }}</p>
       </section>
     </section>
 

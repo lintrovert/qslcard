@@ -5,16 +5,12 @@ require __DIR__.'/../../backend/lib/shipment-requests.php';
 handle_cors();header('Cache-Control: no-store');require_admin();
 try{
     $pdo=db();$permissions=shipment_request_permissions();if(!$permissions['cards'])json_response(['error'=>'没有卡片寄送权限。'],403);
-    $ready=!empty($GLOBALS['integration_ready'])&&$permissions['wavelog'];$syncError='';$import=['imported'=>0,'has_more'=>false];
+    $ready=!empty($GLOBALS['integration_ready'])&&$permissions['wavelog'];$syncError='';
     if($_SERVER['REQUEST_METHOD']==='GET'){
-        if($ready&&$permissions['requests']){
-            $bridge=oqrs_config();$key=hash('sha256',json_encode([$GLOBALS['platform_tenant']['id']??'root',qsl_cache_database_key(app_config()['db']),wavelog_database_scope($bridge)]));
-            if(($_GET['refresh']??'')==='1'||qsl_cache_read('shipment-import',$key)===null){
-                try{$import=reply_import_requests($pdo,$bridge);if(!$import['has_more'])qsl_cache_write('shipment-import',$key,['checked'=>true],15);}
-                catch(Throwable $e){$problem=receipt_db_problem($e,'申请同步');$syncError=$problem['message'].' '.$problem['debug'];}
-            }
-        }
-        json_response(['data'=>['cards'=>shipment_rows($pdo),'requests_allowed'=>$ready&&$permissions['requests'],'sync_error'=>$syncError,'import'=>$import,'mail_enabled'=>!empty(app_config()['mail']['enabled'])&&notification_settings($pdo)['enabled']&&$permissions['notifications']]]);
+        // this site's own data only: new and changed card requests come in through the background Wavelog sync
+        // (backend/lib/wavelog-sync.php); its last problem, if any, is shown with the list
+        if($ready&&$permissions['requests']){require_once __DIR__.'/../../backend/lib/wavelog-sync.php';$syncError=wavelog_sync_error(oqrs_config());}
+        json_response(['data'=>['cards'=>shipment_rows($pdo),'requests_allowed'=>$ready&&$permissions['requests'],'sync_error'=>$syncError,'mail_enabled'=>notification_active($pdo)&&$permissions['notifications']]]);
     }
     if($_SERVER['REQUEST_METHOD']!=='POST')json_response(['error'=>'不支持的请求方法。'],405);
     $input=read_json();$action=$input['action']??'';
@@ -40,7 +36,7 @@ try{
     $ids=shipment_prepare($pdo,$input['plans']??[],$action==='print');
     business_audit($pdo,$action==='print'?'shipment_print':'shipment_prepare','card','',['count'=>count($ids),'ids'=>array_slice($ids,0,100)]+($action==='print'?['kind'=>($input['qr']??false)===true?'qr':'address']:[]));
     if($action==='print'){
-        if(($input['qr']??false)===true&&$permissions['notifications']&&!empty(app_config()['mail']['enabled'])&&notification_settings($pdo)['enabled']){
+        if(($input['qr']??false)===true&&$permissions['notifications']&&notification_active($pdo)){
             $mailIds=[];
             foreach($ids as $cardId){$s=$pdo->prepare('SELECT p.replied FROM qsl_reply_cards r JOIN qsl_reply_plans p ON p.id=r.plan_id WHERE r.card_id=?');$s->execute([$cardId]);if((int)$s->fetchColumn()===1)continue;notification_schedule($pdo,$cardId);$mailIds[]=$cardId;}
             register_shutdown_function(static function()use($pdo,$mailIds){if(function_exists('fastcgi_finish_request'))fastcgi_finish_request();foreach($mailIds as $cardId){try{notification_dispatch($pdo,$cardId);}catch(Throwable $e){error_log('Shipment notification requires retry');}}});

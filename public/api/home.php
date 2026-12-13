@@ -35,5 +35,7 @@ try{
         'log'=>$stations?['qsos'=>(int)$one['log_qsos'],'synced_at'=>$one['log_synced']?str_replace(' ','T',$one['log_synced']).'Z':null]:null,
         'wavelog'=>$wavelog,'requests'=>$wavelog&&$permissions['requests'],
         'recent'=>$recent,
+        // the banner greets the account by its station call sign (the user name when there is none)
+        'user'=>['name'=>mb_substr(trim((string)(app_config()['app']['admin_username']??'')),0,64),'callsign'=>strtoupper(trim((string)(app_config()['wavelog']['callsign']??''))?:trim((string)($GLOBALS['platform_tenant']['callsign']??'')))],
     ]]);
 }catch(Throwable $e){error_log('Home summary failed: '.get_class($e).': '.$e->getMessage());json_response(['error'=>'首页数据暂时无法读取。'],500);}

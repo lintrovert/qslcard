@@ -163,8 +163,8 @@ function qso_log_push(PDO $local, PDO $remote, array $bridge, ?callable $post = 
 }
 
 /**
- * Pull from Wavelog (automatic or manual). Pushing local QSOs to Wavelog only happens when $push is true,
- * which only the explicit "推送至 Wavelog" action passes; it pushes first, then pulls so linked rows refresh.
+ * Sync with Wavelog: queued changes first, then (with $push) this site's new QSOs, then the pull so linked rows refresh.
+ * The background sync (wavelog-sync.php) and "sync now" always push.
  * Both steps run under the per-scope lock (GET_LOCK is re-entrant on the same connection).
  */
 function qso_log_sync(PDO $local, PDO $remote, array $bridge, ?callable $post = null, bool $push = false): array {

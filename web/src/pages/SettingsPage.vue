@@ -5,7 +5,7 @@
 // server, backups) are in 系统设置 (/system); old #tab-platform links go there, or to the invite codes for a member.
 import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { AppWindow, Database, FileText, Globe, Mail, Map as MapIcon, ShieldCheck, Ticket, Truck } from 'lucide-vue-next'
+import { AppWindow, Database, FileText, Link2, Mail, Map as MapIcon, Palette, ShieldCheck, Ticket, Truck } from 'lucide-vue-next'
 import { t } from '@/lib/i18n'
 import { site, siteLoaded, systemAdmin } from '@/lib/site'
 import AccountTab from '@/components/settings/AccountTab.vue'
@@ -14,13 +14,15 @@ import MailTab from '@/components/settings/MailTab.vue'
 import ShippingTab from '@/components/settings/ShippingTab.vue'
 import MapsTab from '@/components/settings/MapsTab.vue'
 import SiteTab from '@/components/settings/SiteTab.vue'
+import IntegrationPage from '@/pages/IntegrationPage.vue'
 import PlatformTab from '@/components/settings/PlatformTab.vue'
 import WidgetsTab from '@/components/settings/WidgetsTab.vue'
 import NotificationsPage from '@/pages/NotificationsPage.vue'
 
 const allTabs = [
   { id: 'tab-account', label: '账号与安全', icon: ShieldCheck },
-  { id: 'tab-site', label: '站点', icon: Globe },
+  { id: 'tab-wavelog', label: 'Wavelog 配置', icon: Link2 },
+  { id: 'tab-site', label: '个性化', icon: Palette },
   { id: 'tab-widgets', label: '控件', icon: AppWindow },
   { id: 'tab-shipping', label: '寄送', icon: Truck },
   { id: 'tab-maps', label: '地图', icon: MapIcon },
@@ -74,6 +76,7 @@ function onKey(event: KeyboardEvent) {
     </div>
     </div>
     <section v-show="active === 'tab-account'" id="tab-account" role="tabpanel" aria-labelledby="tab-account-button"><AccountTab v-if="visited.has('tab-account')" /></section>
+    <section v-show="active === 'tab-wavelog'" id="tab-wavelog" role="tabpanel" aria-labelledby="tab-wavelog-button"><IntegrationPage v-if="visited.has('tab-wavelog')" /></section>
     <section v-show="active === 'tab-site'" id="tab-site" role="tabpanel" aria-labelledby="tab-site-button"><SiteTab v-if="visited.has('tab-site')" /></section>
     <section v-show="active === 'tab-widgets'" id="tab-widgets" role="tabpanel" aria-labelledby="tab-widgets-button"><WidgetsTab v-if="visited.has('tab-widgets')" :active="active === 'tab-widgets'" /></section>
     <section v-show="active === 'tab-shipping'" id="tab-shipping" role="tabpanel" aria-labelledby="tab-shipping-button"><ShippingTab v-if="visited.has('tab-shipping')" :active="active === 'tab-shipping'" /></section>

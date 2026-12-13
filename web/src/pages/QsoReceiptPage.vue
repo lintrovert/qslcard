@@ -47,8 +47,8 @@ const offlineText = computed(() => {
   const r = row.value
   if (!r) return ''
   const kinds = (r.queued || []).map(q => t(q.kind === 'paper' ? 'QSL卡' : 'eQSL卡') + (q.received ? t('已收妥（{0}）', [q.received_date]) : t('未收妥'))).join(t('、'))
-  if (r.offline) return t('Wavelog 暂时无法连接，当前显示本站保存的日志。保存后修改会先存在本站，恢复连接后自动写回 Wavelog；如果 Wavelog 那边在此期间也改过这条记录，以 Wavelog 为准，本站的修改会被放弃并记入业务操作记录。') + (kinds ? ' ' + t('等待写回：{0}。', [kinds]) : '')
-  return kinds ? t('这条 QSO 有离线期间的修改等待写回 Wavelog：{0}。下次拉取时自动处理；现在重新保存会以本次修改为准。', [kinds]) : ''
+  if (r.offline) return t('Wavelog 暂时无法连接，当前显示本站保存的日志。保存后修改会先存在本站，恢复连接后自动写回 Wavelog。') + (kinds ? ' ' + t('等待写回：{0}。', [kinds]) : '')
+  return kinds ? t('这条 QSO 有离线期间的修改等待写回 Wavelog：{0}。下次同步时自动写回；现在重新保存会以本次修改为准。', [kinds]) : ''
 })
 function fill() {
   const r = row.value!

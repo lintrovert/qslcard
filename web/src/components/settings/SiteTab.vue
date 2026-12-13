@@ -1,21 +1,21 @@
 <script setup lang="ts">
-// "Site": whether eQSL card requests are accepted (and the public notice when not), the Wavelog connection, the
-// Public Log, the footer (copyright and record numbers) and links to the other admin pages. The request box for other
-// sites (QRZ.com) is set up under 控件.
+// 个性化: whether eQSL card requests are accepted (and the public notice when not) and this account's Public Log.
+// The request box for other sites (QRZ.com) is set up under 控件, the Wavelog connection under Wavelog 配置; the
+// footer and the site-wide Public Log switch are site matters (系统设置 → 系统功能).
 import { onMounted, reactive } from 'vue'
-import { ArrowUpRight, Inbox, Link2, PanelBottom } from 'lucide-vue-next'
+import { Inbox } from 'lucide-vue-next'
 import { api } from '@/lib/api'
 import { t } from '@/lib/i18n'
 import { site, siteLoaded } from '@/lib/site'
 import { RouterLink } from 'vue-router'
 import Button from '@/components/ui/Button.vue'
 import Field from '@/components/ui/Field.vue'
-import Input from '@/components/ui/Input.vue'
 import Switch from '@/components/ui/Switch.vue'
 import Textarea from '@/components/ui/Textarea.vue'
 import SettingsCard from './SettingsCard.vue'
 import StatusLine from './StatusLine.vue'
 import PublicLogCard from './PublicLogCard.vue'
+import SiteFeatureNote from './SiteFeatureNote.vue'
 
 // the public "eQSL not accepted" notice in the five site languages; a blank language uses the built-in text
 const noticeLanguages = [['zh', '中文'], ['en', 'English'], ['ja', '日本語'], ['fr', 'Français'], ['ru', 'Русский']] as const
@@ -32,17 +32,10 @@ function fillEqsl(data: Options) {
   }
   if (!eqsl.notices.zh) eqsl.notices.zh = data.eqsl_notices?.zh || data.eqsl_notice || ''
 }
-const footer = reactive({ ready: false, busy: false, copyright_text: '', icp_number: '', police_number: '', police_url: '', status: '', error: false })
-const keys = ['copyright_text', 'icp_number', 'police_number', 'police_url'] as const
-
-function fillFooter(data: Record<string, string>) { for (const key of keys) footer[key] = data?.[key] || '' }
 onMounted(() => {
   api<Options>('/request-options.php', { cache: 'no-store' })
     .then(data => { fillEqsl(data); eqsl.ready = true })
     .catch(error => { eqsl.status = error.message; eqsl.error = true })
-  api<Record<string, string>>('/appearance.php', { cache: 'no-store' })
-    .then(data => { fillFooter(data); footer.ready = true })
-    .catch(error => { footer.status = error.message; footer.error = true })
 })
 async function saveEqsl() {
   if (!eqsl.ready || eqsl.busy) return
@@ -53,22 +46,13 @@ async function saveEqsl() {
   } catch (error) { eqsl.status = (error as Error).message; eqsl.error = true }
   finally { eqsl.busy = false }
 }
-async function saveFooter() {
-  if (!footer.ready || footer.busy) return
-  footer.busy = true; footer.status = ''
-  try {
-    const data = await api<Record<string, string>>('/appearance.php', { method: 'PUT', body: JSON.stringify(Object.fromEntries(keys.map(key => [key, footer[key]]))) })
-    fillFooter(data); site.footer = { ...data } // the page footer shows the new text at once
-    footer.status = t('页脚信息已保存'); footer.error = false
-  } catch (error) { footer.status = (error as Error).message; footer.error = true }
-  finally { footer.busy = false }
-}
-const link = 'inline-flex items-center gap-1.5 rounded-lg border bg-card px-3.5 py-2 text-sm font-medium transition-colors hover:bg-accent hover:text-accent-foreground'
 </script>
 
 <template>
   <div class="grid gap-5">
     <SettingsCard :hidden="siteLoaded && site.requests_available === false" :title="t('来卡申请与 eQSL卡')" :icon="Inbox">
+      <SiteFeatureNote feature="requests" />
+      <SiteFeatureNote feature="eqsl" />
       <form id="eqslSettingsForm" @submit.prevent="saveEqsl">
         <fieldset id="eqslSettingsFields" :disabled="!eqsl.ready || eqsl.busy" class="grid gap-4">
           <label class="flex items-center gap-3 text-sm font-medium"><Switch id="eqslEnabled" v-model="eqsl.enabled" />{{ t('接受 eQSL卡申请') }}</label>
@@ -93,25 +77,10 @@ const link = 'inline-flex items-center gap-1.5 rounded-lg border bg-card px-3.5 
       <p class="border-t pt-4 text-sm text-muted-foreground">{{ t('在 QRZ.com 或其他网站放置来卡申请框：') }}<RouterLink id="qrzWidgetLink" :to="{ hash: '#tab-widgets' }" class="font-medium text-primary hover:underline">{{ t('设置 → 控件') }}</RouterLink></p>
     </SettingsCard>
 
-    <SettingsCard :title="t('Wavelog 对接')" :icon="Link2">
-      <div><a href="/integration" :class="link">{{ t('配置或更换 Wavelog') }}<ArrowUpRight class="size-4" /></a></div>
-    </SettingsCard>
 
     <PublicLogCard />
 
 
-    <SettingsCard :title="t('页脚信息')" :icon="PanelBottom">
-      <form id="appearanceForm" @submit.prevent="saveFooter">
-        <fieldset id="appearanceFields" :disabled="!footer.ready || footer.busy" class="grid gap-4 sm:grid-cols-2">
-          <Field :label="t('版权声明')" for="copyrightText" class="sm:col-span-2"><Input id="copyrightText" v-model="footer.copyright_text" maxlength="200" /></Field>
-          <Field :label="t('ICP备案号')" for="icpNumber"><Input id="icpNumber" v-model="footer.icp_number" maxlength="100" /></Field>
-          <Field :label="t('公安备案号')" for="policeNumber"><Input id="policeNumber" v-model="footer.police_number" maxlength="100" /></Field>
-          <Field :label="t('公安备案链接')" for="policeUrl" class="sm:col-span-2"><Input id="policeUrl" v-model="footer.police_url" type="url" maxlength="500" /></Field>
-          <div class="sm:col-span-2"><Button type="submit">{{ t('保存页脚信息') }}</Button></div>
-        </fieldset>
-      </form>
-      <StatusLine id="appearanceStatus" :text="footer.status" :error="footer.error" />
-    </SettingsCard>
 
   </div>
 </template>

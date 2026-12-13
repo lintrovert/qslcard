@@ -67,7 +67,7 @@ const band = (row: Proof) => (row.frequency ? `${row.frequency} MHz` : row.band 
   <div v-if="siteLoaded && site.requests_available === false" id="featureUnavailable" class="mx-auto mt-10 grid max-w-md justify-items-center gap-3 rounded-xl border bg-card p-8 text-center shadow-xs">
     <span class="grid size-12 place-items-center rounded-full bg-warning/15 text-warning"><Inbox class="size-6" /></span>
     <p class="font-medium">{{ t('当前账号尚未配置 Wavelog。') }}</p>
-    <a href="/integration" class="text-sm font-medium text-primary hover:underline">{{ t('前往设置') }}</a>
+    <a href="/account#tab-wavelog" class="text-sm font-medium text-primary hover:underline">{{ t('前往设置') }}</a>
   </div>
   <div v-else class="mx-auto grid max-w-5xl gap-5">
     <p id="receiptStatus" role="status" class="text-sm text-destructive empty:hidden">{{ error }}</p>

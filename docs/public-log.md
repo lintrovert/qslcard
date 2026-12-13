@@ -8,8 +8,8 @@
 
 | 开关 | 位置 | 存储 | 审计 |
 | --- | --- | --- | --- |
-| 总开关（默认关） | 系统设置 → 系统功能 → 公开日志 `#publicLogAllowed`，仅系统管理员 | 平台根库 `qsl_platform_settings.public_log_allowed` | 平台审计 `public_log` |
-| 账号自己的开关（默认关） | 用户设置 → 站点 → 公开日志 `#publicLogSettings` | 账号业务库 `qsl_public_log_settings`（`database/public-log.sql`） | 业务审计 `settings_public_log` |
+| 总开关（默认关） | 系统设置 → 站点功能 → 公开日志 `#siteFeatureSwitch_public_log`，仅系统管理员（见 [site-features.md](site-features.md)） | 平台根库 `qsl_platform_settings.public_log_allowed` | 平台审计 `site_features`（旧接口 `public_log`） |
+| 账号自己的开关（默认关） | 用户设置 → 个性化 → 公开日志 `#publicLogSettings` | 账号业务库 `qsl_public_log_settings`（`database/public-log.sql`） | 业务审计 `settings_public_log` |
 
 账号设置还包括：显示通联时间（时:分，默认不显示）、允许访客查询呼号（默认开）、显示通联热力图（默认开）、每页 QSO 数（10 / 25 / 50，默认 25）。总开关关闭时卡片显示提示，开放开关不可用。成员还需要平台授予的 `wavelog` 权限。
 
@@ -20,7 +20,7 @@
 - 统计卡：QSO 数、不同呼号、DXCC 实体（已确认）、已确认 QSO 及比例。
 - 呼号查询：完全匹配；结果按模式 × 波段排成表格，W = 已通联，✓ = 已确认（纸质卡、eQSL 或 LoTW），并给出“申请 QSL 卡片”链接到 `/request`。
 - 最近通联：按页翻看，日期（UTC），时间仅在主人允许时显示；QSL 标记 P / E / L，▲ 已寄出，▼ 已收到。
-- 地图：只用 4 位网格，圆点大小按 QSO 数，底图使用“QSO 地图”的设置。
+- 地图：只用 4 位网格的热力图（小圆点带格号和 QSO 数），底图使用“QSO 地图”的设置。打开时以台站为中心，缩放到地图正好铺满整个框的最小级别（不能再缩小，不出现空白），放大后显示梅登黑德网格。
 - 通联日历（按年切换）、按波段 / 模式 / 年份的条形图、最近 24 个月、通联最多的 DXCC 实体。图表都可以展开为表格。
 
 ## 接口

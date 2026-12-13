@@ -12,7 +12,7 @@ async function sandbox(){
   "require_once __DIR__.'/http-security.php';",'qsl_security_headers();',
   `$GLOBALS['config']=['wavelog'=>['callsign'=>'${SITE_CALL}']];`,'function db() { return null; }',''].join('\n'));
  // the owner's switch (设置 → 控件; the real one is checked in tests/widgets-smoke.php): off while closed.txt exists
- fs.writeFileSync(path.join(root,'backend/lib/widgets.php'),"<?php\nfunction widget_enabled($pdo, string $name): bool { return !is_file(dirname(__DIR__, 2) . '/closed.txt'); }\n");
+ fs.writeFileSync(path.join(root,'backend/lib/widgets.php'),"<?php\nfunction widget_site_open(string $name): bool { return true; }   // 站点功能: on\nfunction widget_enabled($pdo, string $name): bool { return !is_file(dirname(__DIR__, 2) . '/closed.txt'); }\n");
  const port=await new Promise(r=>{const s=net.createServer();s.listen(0,'127.0.0.1',()=>{const p=s.address().port;s.close(()=>r(p));});});
  const server=spawn(process.env.QSL_PHP||'php',['-S','127.0.0.1:'+port,'-t',root,path.join(root,'dev-router.php')],{cwd:root,stdio:'ignore'});
  const base='http://127.0.0.1:'+port;

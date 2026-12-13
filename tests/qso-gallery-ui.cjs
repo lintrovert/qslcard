@@ -41,6 +41,7 @@ const {chromium} = require('./playwright.cjs');
           assert.match(u.searchParams.get('id'),/^qso:/);return route.fulfill({contentType:'image/jpeg',body:Buffer.from(png,'base64')});
         }
         if(endpoint==='received.php')return route.fulfill({json:{data:{cards:local.received?[{id:'qso:12',kind:'qso',qso_id:7,source,call_sign:row.COL_CALL,incoming_grid:local.incoming_grid,incoming_received_at:local.incoming_received_at,images}]:[],origin_grid:'OM89XP',map:{map_type:'xyz',tile_url:'https://tiles.example.test/{z}/{x}/{y}.png',origin_grid:'OM89XP',show_labels:0,attribution:'Test tiles'}}}});
+        if(endpoint==='sync.php')return route.fulfill({json:{data:{enabled:true,changed:false,version:1,error:''}}});   // the background Wavelog sync of signed-in pages
         throw new Error('Unexpected API '+u);
       });
       await page.goto('http://127.0.0.1:8090/qso-receipt?qso_id=7');

@@ -6,7 +6,8 @@ const {chromium}=require('./playwright.cjs');
 const base='http://127.0.0.1:8090';
 const full={shipments:{review:3,pending:12,sent:1234,received:56,declined:2},received:{cards:40,qsos:7},eqsl_waiting:4,log:{qsos:15873,synced_at:new Date(Date.now()-5*60000).toISOString().replace(/\.\d+Z$/,'Z')},wavelog:true,requests:true,
  recent:[{id:'9',action:'card_create',label:'新建寄送记录',call_sign:'JA1ZZZ',count:null,created_at:new Date(Date.now()-3600000).toISOString().replace(/\.\d+Z$/,'Z')},{id:'8',action:'card_bulk_create',label:'批量新建寄送记录',call_sign:'',count:5,created_at:'2026-12-01T08:00:00Z'}]};
-const member={...full,eqsl_waiting:null,log:null,wavelog:false,requests:false,recent:[]};
+full.user={name:'fixture',callsign:'BA1TEST'};
+const member={...full,eqsl_waiting:null,log:null,wavelog:false,requests:false,recent:[],user:{name:'member_b',callsign:''}};
 (async()=>{
  const browser=await chromium.launch({headless:true,channel:'chrome'});
  try{
@@ -33,6 +34,11 @@ const member={...full,eqsl_waiting:null,log:null,wavelog:false,requests:false,re
    await page.waitForSelector('#homeShipments [data-stage="sent"] strong:text("1,234")');
    assert.equal(shipmentCalls,0,'home page never loads the shipping list');
    assert.equal(await page.title(),'Fixture Station · 首页');
+   // the banner: site name, date and UTC time on the small line; the greeting with the call sign as the title
+   assert.equal(await page.textContent('#homeSiteName'),'Fixture Station');
+   assert.match(await page.textContent('#homeClock'),/ · UTC \d\d:\d\d$/);
+   assert.match(await page.textContent('#homeTitle'),/^(早上好|下午好|晚上好)，BA1TEST$/);
+   assert.match(await page.textContent('#homeMotto'),/[\u4e00-\u9fff].*。$/,'an amateur-radio line under the greeting');
    if(width<1024)await page.locator('#navigationToggle').click();
    assert.equal(await page.locator('#siteNavigation a[aria-current="page"]').getAttribute('href'),'/');
    assert.equal(await page.locator('#siteNavigation [data-nav-section="home"] p').count(),0,'the home entry has no section title');
@@ -79,6 +85,7 @@ const member={...full,eqsl_waiting:null,log:null,wavelog:false,requests:false,re
    await page.goto(base+'/');await page.waitForSelector('#homeRecent p:text("暂无业务操作记录。")');
    assert.equal(await page.locator('[data-stat="log"], [data-stat="eqsl"], #homeRequestPage').count(),0);
    assert.equal(await page.locator('[data-stat="received"]').count(),1);
+   assert.match(await page.textContent('#homeTitle'),/^(早上好|下午好|晚上好)，member_b$/,'no call sign: greeted by user name');
 
    // the server failing: the message, and the refresh button tries again
    homeStatus=500;await page.evaluate(()=>sessionStorage.removeItem('qsl-home-v1:root'));await page.reload();
@@ -91,6 +98,8 @@ const member={...full,eqsl_waiting:null,log:null,wavelog:false,requests:false,re
    await page.evaluate(()=>localStorage.setItem('qsl_language','en'));await page.reload();
    await page.waitForSelector('#homeOverviewTitle:text("Overview")');
    assert.match(await page.textContent('[data-stat="eqsl"]'),/eQSL proofs to confirm/);
+   assert.match(await page.textContent('#homeTitle'),/^Good (morning|afternoon|evening), BA1TEST$/);
+   assert.doesNotMatch(await page.textContent('#homeMotto'),/[\u4e00-\u9fff]/,'the line is translated');
    assert.equal(await page.evaluate(()=>new Set([...document.querySelectorAll('[id]')].map(e=>e.id)).size===document.querySelectorAll('[id]').length),true,'no duplicate ids');
    assert.deepEqual(errors,[]);
    await page.close();

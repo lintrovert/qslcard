@@ -48,10 +48,13 @@ try {
     platform_root_only();
     if($action==='invite_policy'){
         $days=filter_var($input['days']??null,FILTER_VALIDATE_INT);
-        if(!is_bool($input['enabled']??null)||$days===false||$days<1||$days>3650)throw new InvalidArgumentException('有效期须为 1–3650 天。');
+        // the invite-code switch itself is in 站点功能; left out here = unchanged
+        $enabled=$input['enabled']??null;
+        if(($enabled!==null&&!is_bool($enabled))||$days===false||$days<1||$days>3650)throw new InvalidArgumentException('有效期须为 1–3650 天。');
         $pdo->beginTransaction();
-        $pdo->prepare('INSERT INTO qsl_platform_settings (id,invites_enabled,invite_days) VALUES (1,?,?) ON DUPLICATE KEY UPDATE invites_enabled=VALUES(invites_enabled),invite_days=VALUES(invite_days)')->execute([(int)$input['enabled'],$days]);
-        platform_audit($pdo,$issuer,$action,'platform',['enabled'=>$input['enabled'],'days'=>$days]);$pdo->commit();
+        $pdo->prepare('INSERT INTO qsl_platform_settings (id,invite_days) VALUES (1,?) ON DUPLICATE KEY UPDATE invite_days=VALUES(invite_days)')->execute([$days]);
+        if($enabled!==null)$pdo->prepare('UPDATE qsl_platform_settings SET invites_enabled=? WHERE id=1')->execute([(int)$enabled]);
+        platform_audit($pdo,$issuer,$action,'platform',($enabled!==null?['enabled'=>$enabled]:[])+['days'=>$days]);$pdo->commit();
     }elseif($action==='registration'){
         if(!is_bool($input['enabled']??null))throw new InvalidArgumentException('开关格式不正确。');
         $pdo->beginTransaction();

@@ -43,7 +43,7 @@ async function sandbox(){
   "function db() { return null; }","function oqrs_config(): array { return ['enabled'=>true,'station_ids'=>[1]]; }",''].join('\n'));
  fs.writeFileSync(path.join(root,'backend/lib/public-log.php'),STANDIN);
  // the box's own switch (设置 → 控件) stands in as fixture.json's "enabled"
- fs.writeFileSync(path.join(root,'backend/lib/widgets.php'),"<?php\nfunction widget_enabled($pdo, string $name): bool { return !empty(public_log_fixture()['enabled']); }\n");
+ fs.writeFileSync(path.join(root,'backend/lib/widgets.php'),"<?php\nfunction widget_site_open(string $name): bool { return true; }   // 站点功能: on\nfunction widget_enabled($pdo, string $name): bool { return !empty(public_log_fixture()['enabled']); }\n");
  const fixture=state=>fs.writeFileSync(path.join(root,'fixture.json'),JSON.stringify({enabled:1,show_time:0,search:1,...state}));
  fixture({});
  const port=await new Promise(r=>{const s=net.createServer();s.listen(0,'127.0.0.1',()=>{const p=s.address().port;s.close(()=>r(p));});});

@@ -9,6 +9,7 @@ import Button from '@/components/ui/Button.vue'
 import Field from '@/components/ui/Field.vue'
 import NativeSelect from '@/components/ui/NativeSelect.vue'
 import type { Member } from './MemberCard.vue'
+import { siteFeatureLabels } from '@/lib/site-features'
 
 const props = defineProps<{ users: Member[] }>()
 interface Row { id: string; actor: string; actor_name?: string; actor_callsign?: string; target: string; target_name?: string; target_callsign?: string; action: string; details?: Record<string, unknown>; created_at: string }
@@ -19,7 +20,7 @@ let cursors = [''], next: string | null = null, serial = 0, controller: AbortCon
 const page = ref(0), hasNext = ref(false)
 
 const people: Record<string, string> = { root: '系统管理员', system: '系统' }
-const fields: Record<string, string> = { status: '状态', until: '封禁截止（UTC）', enabled: '启用', days: '有效天数', permissions: '功能权限', method: '注册方式', expires_at: '到期时间（UTC）', mb: '配额（MB，0 不限，空为默认）', email_verified: '邮箱已验证' }
+const fields: Record<string, string> = { status: '状态', until: '封禁截止（UTC）', enabled: '启用', days: '有效天数', permissions: '功能权限', method: '注册方式', expires_at: '到期时间（UTC）', mb: '配额（MB，0 不限，空为默认）', email_verified: '邮箱已验证', features: '站点功能' }
 const values: Record<string, string> = { active: '已启用', pending: '待开通', banned: '已封禁', deleted: '已删除', admin: '管理员创建', public: '公开注册', invite: '邀请码注册' }
 const features: Record<string, string> = { cards: '寄送记录', gallery: '收卡图库与图片', wavelog: 'Wavelog 日志', requests: '访客来卡申请', notifications: '寄卡邮件通知', map: '地图设置', address: '回邮地址设置' }
 const text = (value: unknown) => (value === null ? t('长期') : typeof value === 'boolean' ? t(value ? '是' : '否') : t(values[String(value)] || String(value)))
@@ -30,6 +31,7 @@ function person(row: Row, prefix: 'actor' | 'target') {
 const target = (row: Row) => (row.target === 'platform' ? t('全平台') : row.target.length === 64 ? t('邀请码 {0}', [row.target.slice(0, 12)]) : person(row, 'target'))
 const detail = (row: Row) => Object.entries(row.details || {}).map(([key, value]) => key === 'permissions'
   ? t('功能权限：') + Object.entries(value as Record<string, boolean>).map(([name, on]) => t(features[name] || name) + ' ' + text(on)).join(t('、'))
+  : key === 'features' ? t('站点功能：') + Object.entries(value as Record<string, boolean>).map(([name, on]) => t(siteFeatureLabels[name] || name) + ' ' + t(on ? '开' : '关')).join(t('、'))
   : t(fields[key] || key) + t('：') + text(value)).join(' · ')
 
 async function load() {

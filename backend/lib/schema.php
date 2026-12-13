@@ -8,13 +8,14 @@ function qsl_schema_manifest(): array
     return [
         'schema.sql' => ['qsl_cards' => 'id,record_no,call_sign,sent_date,address,received_date,return_address,incoming_card_received,visitor_message,status,public_token,created_at,updated_at'],
         'integrations.sql'=>['qsl_integrations'=>'owner,mode,envelope,updated_at','qsl_integration_audit'=>'id,actor,owner,action,created_at'],
+        'account-mail.sql'=>['qsl_account_mail'=>'owner,envelope,updated_at'],
         'platform-audit.sql'=>['qsl_platform_audit'=>'id,actor,action,target,details,created_at'],
         'security-events.sql'=>['admin_security_events'=>'id,install_version,event,affected_count,created_at'],
         'recovery-directory.sql'=>['qsl_recovery_directory'=>'owner,email_hash,install_version','qsl_recovery_directory_state'=>'id,install_version'],
         'email-verification.sql'=>['admin_email_verifications'=>'install_version,verified_email_hash,verified_at,challenge_email_hash,challenge_auth_version,challenge_hash,expires_at,failures,sent_at,window_start,sends'],
         'password-recovery.sql'=>['qsl_password_resets'=>'owner,install_version,auth_version,email_hash,token_hash,expires_at,failures,requested_at,window_start,requests','qsl_recovery_mail'=>'owner,kind,install_version,auth_version,email_hash,token_hash,envelope,expires_at,next_attempt,attempts','qsl_recovery_limits'=>'client_hash,window_start,attempts'],
         'request-options.sql' => ['qsl_request_options'=>'id,eqsl_enabled,eqsl_notice,eyeball_requires_card','qsl_eqsl_proofs'=>'id,request_key,callsign,station_id,qso_utc,frequency,email,message,image_data,remote_id,created_at','qsl_eqsl_targets'=>'proof_id,qso_id,source,band,mode,approved_at,image_synced'],
-        'platform.sql' => ['qsl_platform_users'=>'id,username,password_hash,email,callsign,status,can_invite,ban_until,permissions,database_name,install_version,created_at,approved_at,email_verified_at,storage_quota_mb','qsl_platform_invites'=>'token_hash,issuer,expires_at,used_by,revoked,created_at,code_cipher,banned,deleted','qsl_platform_settings'=>'id,registration_open,invites_enabled,invite_days,default_quota_mb,public_log_allowed'],
+        'platform.sql' => ['qsl_platform_users'=>'id,username,password_hash,email,callsign,status,can_invite,ban_until,permissions,database_name,install_version,created_at,approved_at,email_verified_at,storage_quota_mb','qsl_platform_invites'=>'token_hash,issuer,expires_at,used_by,revoked,created_at,code_cipher,banned,deleted','qsl_platform_settings'=>'id,registration_open,invites_enabled,invite_days,default_quota_mb,public_log_allowed,site_features'],
         'registration-codes.sql'=>['qsl_registration_codes'=>'email_hash,code_hash,expires_at,failures,sent_at,window_start,sends'],
         'auth.sql' => ['admin_sessions' => 'token_hash,auth_version,expires_at', 'admin_login_attempts' => 'client_hash,failures,blocked_until', 'qsl_admin_accounts' => 'install_version,password_hash,email,auth_version,updated_at', 'admin_session_details' => 'token_hash,created_at,last_seen_at,user_agent'],
         'settings.sql' => ['qsl_owner_settings' => 'id,return_address,updated_at'],
@@ -24,7 +25,7 @@ function qsl_schema_manifest(): array
         'mail-jobs.sql' => ['qsl_mail_jobs'=>'id,kind,target,due_at,status,attempts,last_error,created_at,sent_at','qsl_mail_log'=>'id,kind,target,email,status,manual,error,created_at'],
         'wavelog.sql' => ['wavelog_qsos' => 'source,qso_id,call_sign,payload,fetched_at', 'qsl_wavelog_links' => 'card_id,source,qso_id'],
         'oqrs.sql' => ['qsl_oqrs_rate_limits' => 'client_hash,window_start,attempts'],
-        'received.sql' => ['qsl_incoming_details' => 'card_id,incoming_received_at,incoming_grid', 'qsl_card_images' => 'id,card_id,image_data,thumbnail,width,height,created_at', 'qsl_map_settings' => 'id,map_type,tile_url,origin_grid,attribution,show_labels'],
+        'received.sql' => ['qsl_incoming_details' => 'card_id,incoming_received_at,incoming_grid', 'qsl_card_images' => 'id,card_id,image_data,thumbnail,width,height,created_at', 'qsl_map_settings' => 'id,map_type,tile_url,origin_grid,attribution,show_labels,use_site_map'],
         'qso-gallery.sql' => ['qsl_qso_receipts'=>'id,source,remote_source,qso_id,call_sign,qso_time,station_id,received,incoming_received_at,incoming_grid,created_at','qsl_qso_images'=>'id,receipt_id,image_data,thumbnail,width,height,created_at'],
         'reply-plans.sql' => ['qsl_reply_plans'=>'id,source,remote_source,qso_id,call_sign,qso_time,station_id,origin,approval,band,mode,qsl_route,dispatched_date,sync_status,sync_error,received,replied,scheduled,planned_date,recipient_name,address,email,notes,address_source,revision,notice_status,notice_email,notice_language,notice_subject,notice_body,notice_attempts,notice_attempted_at,notice_sent_at,notice_error,created_at,updated_at,request_mail_at','qsl_reply_requests'=>'remote_source,request_id,plan_id,native_status','qsl_reply_mail_templates'=>'language,subject,body','qsl_reply_import_cursors'=>'scope,last_id,refresh_id'],
         'shipment-requests.sql'=>['qsl_reply_cards'=>'plan_id,card_id'],
@@ -72,6 +73,10 @@ function qsl_platform_columns(): array {
         'default_quota_mb'=>['qsl_platform_settings','INT NOT NULL DEFAULT 200'],
         // Public Log: the system administrator's switch for every account's public log (0 = none may open one)
         'public_log_allowed'=>['qsl_platform_settings','TINYINT NOT NULL DEFAULT 0'],
+        // 站点功能 (site-features.php): the site-wide switches kept nowhere else, JSON of those set away from their default
+        'site_features'=>['qsl_platform_settings','TEXT NULL'],
+        // a member's maps: 1 = the site map (the system administrator's), 0 = their own, NULL = not chosen (map-settings.php)
+        'use_site_map'=>['qsl_map_settings','TINYINT NULL'],
         // Eyeball cards: 1 = mailed only after the visitor's card arrives (default), 0 = may be mailed first
         'eyeball_requires_card'=>['qsl_request_options','TINYINT NOT NULL DEFAULT 1'],
         // when the applicant was told their request has been received (request-mails.php); NULL = not yet

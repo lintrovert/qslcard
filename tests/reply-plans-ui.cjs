@@ -29,6 +29,7 @@ const {chromium}=require('./playwright.cjs');
    }
    if(name==='tracking.php'&&method==='GET')return route.fulfill({json:{data:{carriers:[{code:'cn_letter',name:'中国邮政平信'}],default:'cn_letter',auto:false}}});
    if(new URL(page.url()).pathname==='/shipments')return route.fulfill({json:{data:{}}}); // shipments page after the redirect
+   if(name==='sync.php')return route.fulfill({json:{data:{enabled:true,changed:false,version:1,error:''}}});   // the background Wavelog sync of signed-in pages
    throw Error('Unexpected API '+name);
   });
   await page.goto('http://127.0.0.1:8090/qso-receipt?qso_id=7');await page.waitForFunction(()=>document.getElementById('receiptFields')?.disabled===false);

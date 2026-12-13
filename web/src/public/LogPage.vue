@@ -129,7 +129,7 @@ const monthTotals = computed(() => {
 
 // ---- heat map of grid squares (the same heat as the QSO map: √QSOs per square, small dots on top for the labels) ----
 const mapEl = ref<HTMLElement>(), mapState = ref<'loading' | 'ready' | 'error' | 'empty'>('loading'), mapNote = ref('')
-let map: Leaflet = null, station: Leaflet = null
+let map: Leaflet = null, station: Leaflet = null, gridLayer: Leaflet = null
 const legend = heatGradient('light')   // the map tiles are light in both themes
 async function loadMap() {
   try {
@@ -138,18 +138,33 @@ async function loadMap() {
     mapState.value = 'ready'; await nextTick()
     if (!mapEl.value) return
     const home = w.QslGrid.center(squares.origin_grid) ? squares.origin_grid : 'OM89XP'
-    ;({ map, origin: station } = createBaseMap(mapEl.value, squares.map, home, { grid: false, stationLabel: t('台站位置'), onTileError: () => { mapNote.value = '地图底图暂时无法加载。' } }))
+    ;({ map, gridLayer, origin: station } = createBaseMap(mapEl.value, squares.map, home, { grid: false, stationLabel: t('台站位置'), onTileError: () => { mapNote.value = '地图底图暂时无法加载。' } }))
     const L = w.L, top = Math.max(1, ...squares.squares.map(s => s.qsos))
-    const renderer = L.canvas({ padding: 0.5, tolerance: 6 }), points: [number, number][] = [w.QslGrid.center(home)!], spots: { lat: number; lng: number; weight: number }[] = []
+    const renderer = L.canvas({ padding: 0.5, tolerance: 6 }), spots: { lat: number; lng: number; weight: number }[] = []
     for (const square of squares.squares) {
       const point = w.QslGrid.center(square.grid)
       if (!point) continue
-      points.push(point); spots.push({ lat: point[0], lng: point[1], weight: heatWeight(square.qsos) })
+      spots.push({ lat: point[0], lng: point[1], weight: heatWeight(square.qsos) })
       L.circleMarker(point, { renderer, radius: 2, color: '#0e3d7e', weight: 0.75, opacity: 0.7, fillColor: '#fff', fillOpacity: 1 })
         .bindTooltip(`${square.grid} · ${t('{0} 条 QSO', [square.qsos])}`, { direction: 'top' }).addTo(map)
     }
     createHeatLayer(L, () => spots, () => heatReference(top)).addTo(map)
-    map.fitBounds(L.latLngBounds(points), { padding: [24, 32], maxZoom: 5, animate: false })
+    // The station in the middle, at the smallest zoom where the map fills the whole frame (no empty bands above, below
+    // or beside it); the visitor cannot zoom out past that. The Maidenhead grid shows once they zoom in further.
+    const edge = map.options.crs === L.CRS.EPSG3857 ? 85.0511 : 90
+    const world = L.latLngBounds([-edge, -180], [edge, 180])
+    let fill = 0
+    const showGrid = () => { if (map.getZoom() > fill) gridLayer.addTo(map); else gridLayer.remove() }
+    const fit = () => {
+      fill = map.getBoundsZoom(world, true)
+      map.setMinZoom(fill)
+      if (map.getZoom() < fill) map.setZoom(fill, { animate: false })
+      showGrid()
+    }
+    map.setMaxBounds(L.latLngBounds([-edge, -540], [edge, 540])); map.options.maxBoundsViscosity = 1
+    fill = map.getBoundsZoom(world, true); map.setMinZoom(fill)
+    map.setView(w.QslGrid.center(home), fill, { animate: false })
+    map.on('zoomend', showGrid); map.on('resize', fit); showGrid()
     Object.assign(window, { publicLogMap: map })   // for tests
   } catch { mapState.value = 'error' }
 }

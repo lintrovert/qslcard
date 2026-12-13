@@ -1,8 +1,7 @@
 <script setup lang="ts">
 // Settings → Site: this account's Public Log (/log?station=CALL) — on / off and what visitors see. The Public Log box
 // for other sites (/widgets/log/CALL) has its own switch, size and code under 控件 and shows what is set here.
-// It can only be switched on while public logs are allowed site-wide; the system administrator has that switch here
-// too (the same one as in 系统设置 → 系统功能), so both are set in one place.
+// It can only be switched on while public logs are allowed site-wide (系统设置 → 系统功能, system administrator only).
 import { computed, onMounted, reactive } from 'vue'
 import { RouterLink } from 'vue-router'
 import { BookOpenText } from 'lucide-vue-next'
@@ -37,29 +36,16 @@ async function save() {
   finally { state.busy = false }
 }
 onMounted(load)
-// site-wide switch (system administrator only; the server refuses anyone else)
-const global = reactive({ busy: false })
-async function allowAll(on: boolean) {
-  if (global.busy) return
-  global.busy = true
-  try {
-    await api('/platform.php', { method: 'POST', body: JSON.stringify({ action: 'public_log', enabled: on }) })
-    await load()
-    state.status = t(on ? '已允许开放公开日志' : '已关闭全站公开日志'); state.error = false
-  } catch (error) { state.status = (error as Error).message; state.error = true; await load().catch(() => {}) }
-  finally { global.busy = false }
-}
 
 const pageUrl = computed(() => `${location.origin}/log?${state.tenant && !state.station ? 'tenant=' + state.tenant : 'station=' + encodeURIComponent(state.station)}`)
 </script>
 
 <template>
   <SettingsCard id="publicLogSettings" :hidden="site.wavelog_available === false" :title="t('公开日志')" :description="t('让访客查看你的通联日志：统计、最近 QSO、呼号查询和网格地图。不会公开对方姓名、QTH、备注或完整网格。')" :icon="BookOpenText">
-    <div v-if="state.ready && !site.tenant_id" id="publicLogGlobal" class="grid gap-1 rounded-lg border border-dashed px-3 py-2.5">
-      <label class="flex items-center gap-3 text-sm font-medium"><Switch id="publicLogAllowAll" :model-value="state.allowed" :disabled="global.busy" @update:model-value="allowAll" />{{ t('允许开放公开日志') }}</label>
-      <p class="text-xs leading-relaxed text-muted-foreground">{{ t('全站开关，本站和所有成员共用：关闭会立即关闭所有公开日志。') }}</p>
-    </div>
-    <p v-else-if="state.ready && !state.allowed" id="publicLogNotAllowed" class="rounded-lg border border-dashed px-3 py-2 text-sm text-muted-foreground">{{ t('系统管理员尚未允许公开日志，暂时不能开启。') }}</p>
+    <p v-if="state.ready && !state.allowed" id="publicLogNotAllowed" class="rounded-lg border border-dashed px-3 py-2 text-sm text-muted-foreground">
+      <template v-if="!site.tenant_id">{{ t('全站尚未允许公开日志，请先在系统设置 → 站点功能中打开。') }} <RouterLink id="publicLogSystemLink" to="/system#tab-site-features" class="font-medium text-primary hover:underline">{{ t('前往系统设置') }}</RouterLink></template>
+      <template v-else>{{ t('系统管理员尚未允许公开日志，暂时不能开启。') }}</template>
+    </p>
     <p v-if="state.ready && !state.configured" class="text-sm text-muted-foreground">{{ t('尚未连接 Wavelog，公开日志暂无数据。') }}</p>
     <form id="publicLogForm" @submit.prevent="save">
       <fieldset :disabled="!state.ready || state.busy" class="grid gap-4">

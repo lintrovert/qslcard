@@ -25,6 +25,7 @@ const {chromium} = require('./playwright.cjs');
           return route.fulfill({json:{data:{rows:[{id:1,call:'BG5TEST',qso_date:'2026-11-13 10:20:00',band:'20m',mode:'FT8',receipt_indicators:{paper_image:false,eqsl_image:false,paper_received:true,eqsl_received:false}}],meta:{total:1,total_pages:1,has_more:false}}}});
         }
         if(url.pathname.endsWith('/qso-log.php')){if(route.request().method()!=='GET')throw new Error('Unexpected mirror sync');return route.fulfill({json:{data:{configured:false}}});}
+        if(url.pathname.endsWith('/sync.php'))return route.fulfill({json:{data:{enabled:true,changed:false,version:1,error:''}}});   // the background Wavelog sync of signed-in pages
         throw new Error('Unexpected API: '+url.pathname);
       });
       await page.goto('http://127.0.0.1:8090/logbook', {waitUntil:'domcontentloaded'});

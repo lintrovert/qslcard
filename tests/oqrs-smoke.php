@@ -34,7 +34,7 @@ try {
     require __DIR__.'/vault-fixture.php';copy_vault_fixture($root);
     mkdir($root . '/database');
     foreach (glob(__DIR__ . '/../database/*.sql') as $file) { copy($file, $root . '/database/' . basename($file)); }
-    foreach (['bootstrap.php', 'schema.php', 'oqrs.php', 'notification-language.php','request-options.php','wavelog.php','wavelog-receipt.php','tracking.php','business-audit.php','public-cache.php','local-cache.php','credential-vault.php','password-policy.php','http-security.php','operations-lock.php'] as $file) { copy(__DIR__ . '/../backend/lib/' . $file, $root . '/backend/lib/' . $file); }
+    foreach (['bootstrap.php', 'schema.php', 'site-features.php', 'oqrs.php', 'notification-language.php','request-options.php','wavelog.php','wavelog-receipt.php','tracking.php','business-audit.php','public-cache.php','local-cache.php','credential-vault.php','password-policy.php','http-security.php','operations-lock.php'] as $file) { copy(__DIR__ . '/../backend/lib/' . $file, $root . '/backend/lib/' . $file); }
     copy(__DIR__ . '/../public/api/oqrs.php', $root . '/public/api/oqrs.php');
     $db = ['host' => '127.0.0.1', 'port' => 3306, 'database' => $name, 'username' => $user, 'password' => $pass];
     file_put_contents($root . '/backend/config.php', '<?php return ' . var_export(['db' => array_replace($db, ['database' => $localName]), 'app' => []], true) . ';');

@@ -1,11 +1,12 @@
 <?php
 declare(strict_types=1);
-// LogBook editing: add, edit and delete QSOs. Wavelog stays the primary log, so every change is written to it:
+// LogBook editing: add, edit and delete QSOs. This site's log is the primary one, and every change is written to Wavelog:
 // edits and deletions of Wavelog QSOs go through Wavelog API v2 (PATCH / DELETE /qso/{id}); a new QSO is stored in
 // the local log and pushed at once (POST /qso, the same path as ADIF imports, with the ±50 minute duplicate rule).
 // While Wavelog cannot be reached the change is applied to the local log and queued in qsl_log_edit_queue; before
-// every pull (automatic or manual) the queue is replayed under the sync lock. Conflict rule as for receipts:
-// Wavelog wins — a queued edit or deletion is written only while Wavelog still holds the values it was based on.
+// every pull the queue is replayed under the sync lock. Conflict rule as for receipts: this site wins — a queued
+// edit or deletion is written even when the QSO was changed in Wavelog meanwhile (only a QSO gone from Wavelog cannot
+// take it).
 require_once __DIR__ . '/qso-log-push.php';
 require_once __DIR__ . '/business-audit.php';
 
@@ -420,20 +421,19 @@ function qso_log_replay_edits(PDO $local, PDO $remote, array $bridge, ?callable 
             $id = (int) $item['remote_id']; $base = json_decode((string) $item['base'], true) ?: [];
             $current = qso_edit_remote_row($remote, $bridge, $id);
             $outcome = 'discarded'; $reason = '';
-            if (!$current) $reason = $item['kind'] === 'delete' ? '' : 'Wavelog 中已找不到这条 QSO（可能已删除或不在授权台站），以 Wavelog 为准';
+            if (!$current) $reason = $item['kind'] === 'delete' ? '' : 'Wavelog 中已找不到这条 QSO（可能已删除或不在授权台站）';
             if (!$current && $item['kind'] === 'delete') $outcome = 'applied';
             if ($current) {
                 $now = qso_edit_from_wavelog($current);
                 $changes = json_decode((string) $item['changes'], true) ?: [];
                 if ($item['kind'] === 'update' && array_intersect_key($now, $changes) == $changes) $outcome = 'applied';   // Wavelog already has it
-                elseif (array_intersect_key($now, $base) != $base) $reason = 'Wavelog 中这条 QSO 在离线期间已被修改，以 Wavelog 为准';
                 elseif ($item['kind'] === 'delete') {
                     [$status, $answer] = $call('DELETE', '/qso/' . $id, null);
                     if (!in_array($status, [200, 204, 404], true)) throw qso_edit_api_error($status, $answer, true);
                     $outcome = 'applied';
                 } else {
                     [$status, $answer] = $call('PATCH', '/qso/' . $id, qso_edit_patch($now, $changes + $now));
-                    if ($status === 404) $reason = 'Wavelog 中已找不到这条 QSO，以 Wavelog 为准';
+                    if ($status === 404) $reason = 'Wavelog 中已找不到这条 QSO';
                     elseif (!in_array($status, [200, 204], true)) throw qso_edit_api_error($status, $answer, false);
                     else { $outcome = 'applied'; if ($fresh = qso_edit_remote_row($remote, $bridge, $id)) qso_edit_store_mirror($local, $bridge, $fresh); }
                 }

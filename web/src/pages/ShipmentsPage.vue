@@ -2,12 +2,13 @@
 // Card shipping: every shipping record and QSL request by stage (review → to send → in transit → delivered),
 // filters, selection across pages, batch label / envelope printing, CSV export and the request actions. Also the
 // former "shipping records" page: new record (or from a Wavelog QSO), CSV import, edit / delete in a side panel.
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import {
   ArrowLeft, ArrowRight, BellOff, Check, CheckCheck, Download, Ellipsis, Filter, Inbox, ListChecks, Mail, MessageSquareText, Plus, Printer, RefreshCw, RotateCcw, Search, Send, Truck, Upload, X,
 } from 'lucide-vue-next'
 import { t } from '@/lib/i18n'
+import { onSynced } from '@/lib/sync'
 import {
   download, flow, flowName, hooks, load, mailAction, planAction, printable, refreshCardMail, sendNotice, setSkip, skipAction, store, describe,
   type ShipmentCard,
@@ -153,6 +154,9 @@ const origin = (card: ShipmentCard) => t(card.plan?.origin === 'receipt' ? '收�
 const eyeballMailed = (card: ShipmentCard) => card.plan?.origin !== 'eyeball' ? '' : String(card.plan?.notes || '').split('\n')[0].replace(/^Eyeball：/, '')
 const tone = (card: ShipmentCard) => ({ review: 'warning', pending: 'neutral', sent: 'info', received: 'success', declined: 'danger' } as const)[flow(card) as 'review'] || 'neutral'
 
+// a Wavelog sync brought new or changed requests: show them without a click
+const stopSynced = onSynced(() => { if (!store.loading) void load() })
+onBeforeUnmount(stopSynced)
 onMounted(async () => {
   store.selected.clear(); store.message = null
   // coming from the QSO log with a QSO picked: a new record for it

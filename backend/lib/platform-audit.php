@@ -10,6 +10,7 @@ function platform_audit_actions(): array {
         'delete_invite'=>'删除邀请码', 'ban_invite'=>'封禁邀请码', 'unban_invite'=>'解封邀请码',
         'invite_expiry'=>'修改邀请码有效期', 'invite_policy'=>'修改邀请策略', 'registration'=>'修改注册开关',
         'quota_default'=>'修改默认存储配额', 'quota'=>'修改账号存储配额', 'public_log'=>'修改公开日志总开关',
+        'site_features'=>'修改站点功能',
     ];
 }
 
@@ -18,7 +19,7 @@ function platform_audit(PDO $pdo, string $actor, string $action, string $target,
         || !preg_match('/^(platform|[a-f0-9]{32}|[a-f0-9]{64})$/D', $target)) {
         throw new InvalidArgumentException('审计记录格式无效。');
     }
-    $fields = ['status','until','enabled','days','permissions','method','expires_at','mb','email_verified'];
+    $fields = ['status','until','enabled','days','permissions','method','expires_at','mb','email_verified','features'];
     if (array_diff(array_keys($details), $fields)) throw new InvalidArgumentException('审计记录包含不支持的字段。');
     $pdo->prepare('INSERT INTO qsl_platform_audit (actor,action,target,details,created_at) VALUES (?,?,?,?,UTC_TIMESTAMP())')
         ->execute([$actor,$action,$target,json_encode($details,JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE)]);

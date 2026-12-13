@@ -22,6 +22,7 @@ async function sandbox(){
   "$GLOBALS['config']=['wavelog'=>['callsign'=>'BA1TEST']];",
   'function db() { return null; }','function oqrs_config(): array { return []; }',"function platform_permissions(array $user): array { return ['wavelog' => true]; }",''].join('\n'));
  for(const stub of ['oqrs.php','local-cache.php'])fs.writeFileSync(path.join(root,'backend/lib',stub),'<?php\n');
+ fs.writeFileSync(path.join(root,'backend/lib/site-features.php'),'<?php\n// 站点功能: everything on\nfunction site_features(): array { return [\'widgets\' => true, \'requests\' => true]; }\nfunction site_feature(string $key): bool { return true; }\n');
  // the real widgets.php, its settings and radio reads swapped for fixture.json
  const real=fs.readFileSync(path.join(project,'backend/lib/widgets.php'),'utf8').replace('function widget_settings(','function widget_settings_real(').replace('function widget_radios(','function widget_radios_real(');
  fs.writeFileSync(path.join(root,'backend/lib/widgets.php'),real+String.raw`

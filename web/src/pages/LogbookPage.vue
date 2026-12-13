@@ -3,7 +3,8 @@
 // marks with explanations, shortcuts to the receipt page and to shipping records, bulk shipping records for selected
 // QSOs, and — when the site keeps a local copy of the log — the sync bar, adding / editing / deleting QSOs (written to
 // Wavelog; kept here and written back later while it cannot be reached), statistics, and ADIF / CSV / Excel / image tools.
-// QSOs added here but not yet in Wavelog lead the first page with their push state.
+// The rows are this site's own log (kept in step with Wavelog by the background sync); QSOs added here but not yet in
+// Wavelog are listed in place with their state.
 // Other pages can reuse it with their own four mark columns: `marks` (key, label) and `loadMarks` (QSO ids → one cell
 // per key). Such a page shows the QSO view only, without the local-log bar and tools; the `top` slot goes under the filters.
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
@@ -13,7 +14,8 @@ import { ArrowLeft, ArrowRight, BarChart3, CloudDownload, Download, Ellipsis, Fi
 import { api, ApiError } from '@/lib/api'
 import { t as translate, untranslated } from '@/lib/i18n'
 import { frequencyLabel, parseQsoDateTime } from '@/lib/qso'
-import { deleteQso, loadEdits, loadLog, loadPending, loadReceipts, log, pendingCount, pull, statusLine, type EditResult } from '@/lib/qsolog'
+import { deleteQso, loadEdits, loadLog, loadPending, loadReceipts, log, pendingCount, refreshStatus, statusLine, sync, type EditResult } from '@/lib/qsolog'
+import { onSynced } from '@/lib/sync'
 import * as tooltip from '@/lib/receiptTooltip'
 import type { LoadMarks, MarkCell } from '@/lib/logMarks'
 import { site, siteLoaded } from '@/lib/site'
@@ -38,7 +40,7 @@ interface Row {
   receipt_indicators?: Record<string, unknown> & { errors?: Record<string, tooltip.ReceiptProblem> }
 }
 interface Meta { total?: number; total_pages?: number; has_more?: boolean; offline?: boolean; mirror_synced_at?: string }
-// cacheFirst: show this site's cached rows and marks at once, then sync with Wavelog and refresh without a reload.
+// cacheFirst: the page's own marks show from what is stored first, then refresh without a reload.
 // actionsLabel + the `actions` slot (row) replace the shipping-record column; such a page has no row selection.
 // chinese: the reusing page is not translated, so this page's own text stays in Chinese there too
 const props = defineProps<{ marks?: { key: string; label: string }[]; loadMarks?: LoadMarks; cacheFirst?: boolean; actionsLabel?: string; chinese?: boolean }>()
@@ -115,24 +117,16 @@ async function load(refresh = false, fromCache = false, quiet = false): Promise<
   } finally { if (mine === generation) { loading.value = false; if (!fromCache) syncing.value = false } }
 }
 const syncing = ref(false), showingCache = ref(false), syncError = ref('')
-// cacheFirst pages: the stored copy first, then the live rows replace it
-async function fetchPage(refresh = false) {
-  if (!props.cacheFirst) { await load(refresh); return }
-  const shown = await load(refresh, true)
-  await load(refresh, false, shown)
-}
+async function fetchPage(refresh = false) { await load(refresh) }
 let displayed = 1
 function search() { page.value = 1; void fetchPage() }
 function go(by: number) { page.value += by; void fetchPage() }
 
 const statusText = computed(() => {
-  if (loading.value) return t('正在读取 Wavelog')
+  if (loading.value) return t('正在读取日志')
   if (error.value) return error.value
   return rows.value.length ? t('共 {0} 条记录', [meta.value.total ?? rows.value.length]) : t('没有符合条件的记录')
 })
-const offlineText = computed(() => (!loading.value && !error.value && meta.value.offline
-  ? t('Wavelog 暂时无法连接，以下为本地保存的日志；收卡状态仍可修改，恢复连接后自动写回 Wavelog') + (meta.value.mirror_synced_at ? t('，同步于 {0}', [new Date(meta.value.mirror_synced_at).toLocaleString()]) : '')
-  : ''))
 const pages = computed(() => Math.max(1, meta.value.total_pages || 1))
 
 function newRecord(row: Row) {
@@ -194,9 +188,13 @@ const kindName = (kind: string) => (kind === 'paper' ? t('QSL卡') : t('eQSL卡'
 const target = (item: { received: boolean; received_date?: string }) => (item.received ? t('已收妥（{0}）', [item.received_date]) : t('未收妥'))
 
 onMounted(() => { tooltip.mount(); void fetchPage(); if (!custom.value) void loadLog() })
+// a Wavelog sync changed this site's log: show it without a click (the filters and page stay)
+const stopSynced = onSynced(() => { if (!loading.value) void fetchPage(); if (!custom.value) void refreshStatus() })
+// the refresh button also asks for a sync now (accounts with the log bar)
+function refreshNow() { void fetchPage(true); if (log.visible && !custom.value) void sync() }
 // a page reusing this one can reload the rows (and their marks) after its own changes
 defineExpose({ reload: () => fetchPage() })
-onBeforeUnmount(() => { tooltip.unmount(); controller?.abort() })
+onBeforeUnmount(() => { tooltip.unmount(); controller?.abort(); stopSynced() })
 const cell = 'md:px-3 md:py-3 md:align-top'
 const caption = 'mr-1.5 text-muted-foreground/80 md:hidden'
 const action = 'flex min-h-9 w-full items-center justify-center rounded-md border bg-card px-2.5 py-1.5 text-center text-[13px] leading-5 font-medium whitespace-normal no-underline [overflow-wrap:anywhere] transition-colors hover:bg-accent hover:text-accent-foreground'
@@ -206,7 +204,7 @@ const action = 'flex min-h-9 w-full items-center justify-center rounded-md borde
   <div v-if="!available" id="featureUnavailable" class="mx-auto mt-10 grid max-w-md justify-items-center gap-3 rounded-xl border bg-card p-8 text-center shadow-xs">
     <span class="grid size-12 place-items-center rounded-full bg-warning/15 text-warning"><TriangleAlert class="size-6" /></span>
     <p class="font-medium">{{ t('当前账号尚未配置 Wavelog。') }}</p>
-    <a href="/integration" class="text-sm font-medium text-primary hover:underline">{{ t('前往设置') }}</a>
+    <a href="/account#tab-wavelog" class="text-sm font-medium text-primary hover:underline">{{ t('前往设置') }}</a>
   </div>
   <div v-else class="mx-auto grid max-w-7xl gap-5">
     <!-- filters -->
@@ -228,7 +226,7 @@ const action = 'flex min-h-9 w-full items-center justify-center rounded-md borde
       </Field>
       <div class="flex items-end gap-2 sm:col-span-2 2xl:col-span-1">
         <Button type="submit" class="flex-1 2xl:flex-none"><Search />{{ t('查询') }}</Button>
-        <Button id="wlRefresh" variant="outline" size="icon" :disabled="loading || syncing" :title="t('刷新最新日志')" :aria-label="t('刷新最新日志')" @click="fetchPage(true)"><RefreshCw :class="(loading || syncing) && 'animate-spin'" /></Button>
+        <Button id="wlRefresh" variant="outline" size="icon" :disabled="loading || syncing" :title="t('刷新最新日志')" :aria-label="t('刷新最新日志')" @click="refreshNow"><RefreshCw :class="(loading || syncing) && 'animate-spin'" /></Button>
         <DropdownMenuRoot v-if="log.visible && !custom">
           <DropdownMenuTrigger as-child>
             <Button id="toolsMenu" variant="outline" size="icon" :title="t('更多工具')" :aria-label="t('更多工具')"><Ellipsis /></Button>
@@ -252,19 +250,19 @@ const action = 'flex min-h-9 w-full items-center justify-center rounded-md borde
       <div class="flex items-start gap-3">
         <span class="grid size-8 shrink-0 place-items-center rounded-lg bg-sky-500/12 text-sky-600 dark:text-sky-400"><CloudDownload class="size-4" /></span>
         <span id="logSyncState" role="status" aria-live="polite" class="min-w-0 flex-1 pt-1 text-sm leading-relaxed text-muted-foreground">{{ syncText }}</span>
-        <Button id="logSyncNow" variant="outline" size="sm" :disabled="log.busy" :title="t('从 Wavelog 读取最新日志到本站，不会向 Wavelog 写入')" @click="pull(false)">{{ t('从 Wavelog 拉取') }}</Button>
+        <Button id="logSyncNow" variant="outline" size="sm" :disabled="log.busy" :title="t('把本站的修改写入 Wavelog，并读取 Wavelog 中的新记录')" @click="sync">{{ t('立即同步') }}</Button>
       </div>
       <div v-if="pendingCount() || log.status?.receipt_pending || log.status?.receipt_discarded || log.status?.edit_pending || log.status?.edit_discarded" class="flex flex-wrap gap-2 pl-11">
-        <Button id="logPendingToggle" :hidden="!pendingCount()" variant="secondary" size="sm" :aria-expanded="log.pendingOpen" class="rounded-full bg-warning/12 text-warning hover:bg-warning/20" @click="togglePending">{{ t('待推送 {0} 条', [pendingCount()]) + (log.status?.counts?.push_failed ? t('（{0} 条失败）', [log.status.counts.push_failed]) : '') }}</Button>
-        <Button id="logReceiptToggle" :hidden="!(log.status?.receipt_pending || log.status?.receipt_discarded)" variant="secondary" size="sm" :aria-expanded="log.receiptsOpen" class="rounded-full" @click="toggleReceipts">{{ log.status?.receipt_discarded ? t('离线修改：{0} 条以 Wavelog 为准被放弃', [log.status.receipt_discarded]) : t('查看离线修改') }}</Button>
-        <Button id="logEditsToggle" :hidden="!(log.status?.edit_pending || log.status?.edit_discarded)" variant="secondary" size="sm" :aria-expanded="log.editsOpen" class="rounded-full" @click="toggleEdits">{{ log.status?.edit_discarded ? t('QSO 离线修改：{0} 条以 Wavelog 为准被放弃', [log.status.edit_discarded]) : t('QSO 离线修改 {0} 条等待写回', [log.status?.edit_pending || 0]) }}</Button>
+        <Button id="logPendingToggle" :hidden="!pendingCount()" variant="secondary" size="sm" :aria-expanded="log.pendingOpen" class="rounded-full bg-warning/12 text-warning hover:bg-warning/20" @click="togglePending">{{ t('待写入 Wavelog {0} 条', [pendingCount()]) + (log.status?.counts?.push_failed ? t('（{0} 条失败）', [log.status.counts.push_failed]) : '') }}</Button>
+        <Button id="logReceiptToggle" :hidden="!(log.status?.receipt_pending || log.status?.receipt_discarded)" variant="secondary" size="sm" :aria-expanded="log.receiptsOpen" class="rounded-full" @click="toggleReceipts">{{ log.status?.receipt_discarded ? t('离线修改：{0} 条未能写回', [log.status.receipt_discarded]) : t('查看离线修改') }}</Button>
+        <Button id="logEditsToggle" :hidden="!(log.status?.edit_pending || log.status?.edit_discarded)" variant="secondary" size="sm" :aria-expanded="log.editsOpen" class="rounded-full" @click="toggleEdits">{{ log.status?.edit_discarded ? t('QSO 离线修改：{0} 条未能写回', [log.status.edit_discarded]) : t('QSO 离线修改 {0} 条等待写回', [log.status?.edit_pending || 0]) }}</Button>
       </div>
       <div id="logPendingList" :hidden="!log.pendingOpen" class="grid gap-1 border-t pt-3 text-sm">
         <p v-if="log.pending === null" class="text-muted-foreground">{{ t('正在读取') }}</p>
         <p v-else-if="typeof log.pending === 'string'" class="text-destructive">{{ t(log.pending) }}</p>
         <template v-else>
-          <div v-for="item in log.pending.items" :key="item.id" class="flex flex-wrap gap-x-2"><strong>{{ item.call_sign }}</strong><span class="text-muted-foreground">{{ ` ${item.time_on} UTC · ${item.band} · ${item.mode} · ` + (item.sync_state === 'push_failed' ? t('推送失败：') + item.sync_error : t('等待推送')) }}</span></div>
-          <p v-if="!log.pending.items.length" class="text-muted-foreground">{{ t('没有待推送的 QSO。') }}</p>
+          <div v-for="item in log.pending.items" :key="item.id" class="flex flex-wrap gap-x-2"><strong>{{ item.call_sign }}</strong><span class="text-muted-foreground">{{ ` ${item.time_on} UTC · ${item.band} · ${item.mode} · ` + (item.sync_state === 'push_failed' ? t('写入失败：') + item.sync_error : t('等待写入')) }}</span></div>
+          <p v-if="!log.pending.items.length" class="text-muted-foreground">{{ t('没有等待写入 Wavelog 的 QSO。') }}</p>
         </template>
       </div>
       <div id="logEditList" :hidden="!log.editsOpen" class="grid gap-1 border-t pt-3 text-sm">
@@ -291,11 +289,9 @@ const action = 'flex min-h-9 w-full items-center justify-center rounded-md borde
     <!-- log -->
     <section class="overflow-hidden rounded-xl border bg-card shadow-xs">
       <div class="flex flex-wrap items-center gap-2 border-b px-4 py-3">
-        <p id="wlStatus" role="status" :class="['text-sm', error ? 'text-destructive' : 'text-muted-foreground', offlineText && 'wl-offline']">
-          {{ statusText }}<template v-if="offlineText"> · <span class="text-warning">{{ offlineText }}</span></template>
+        <p id="wlStatus" role="status" :class="['text-sm', error ? 'text-destructive' : 'text-muted-foreground']">
+          {{ statusText }}
           <template v-if="cellsError"> · <span class="text-destructive">{{ t(cellsError) }}</span></template>
-          <template v-if="syncing"> · <span id="wlSyncing">{{ t('显示的是本站缓存，正在与 Wavelog 同步…') }}</span></template>
-          <template v-else-if="syncError"> · <span id="wlSyncError" class="text-warning">{{ t('与 Wavelog 同步失败，显示的是本站缓存：') + t(syncError) }}</span></template>
           <template v-if="editNote"> · <span id="logEditNote" class="text-foreground">{{ editNote }}</span></template>
         </p>
         <Button v-if="editable" id="logAdd" variant="outline" size="sm" class="ml-auto" @click="editing = ''"><Plus />{{ t('新增 QSO') }}</Button>
@@ -312,7 +308,7 @@ const action = 'flex min-h-9 w-full items-center justify-center rounded-md borde
               <td :class="[cell, 'font-mono text-[15px] font-semibold tracking-wide whitespace-nowrap md:pl-4 max-md:order-1']">
                 <label v-if="!custom && shownResource === 'qso' && row.id && !row.card_id && !row.plan_id" class="wl-select mr-2 inline-flex align-[-2px]" :title="t('选择')">
                   <input type="checkbox" class="size-4 accent-primary" :value="String(row.id)" :checked="selected.has(String(row.id))" :aria-label="t('选择 {0}', [row.call])" @change="toggle(row, ($event.target as HTMLInputElement).checked)">
-                </label>{{ row.call || row.callsign }}<span v-if="localOnly(row)" class="wl-local ml-2 rounded-full bg-warning/12 px-2 py-0.5 align-[1px] font-sans text-[11px] font-medium tracking-normal text-warning" :title="row.sync_error || t('还没有写入 Wavelog')">{{ t(row.sync_state === 'push_failed' ? '推送失败' : '待推送') }}</span></td>
+                </label>{{ row.call || row.callsign }}<span v-if="localOnly(row)" class="wl-local ml-2 rounded-full bg-warning/12 px-2 py-0.5 align-[1px] font-sans text-[11px] font-medium tracking-normal text-warning" :title="row.sync_error || t('还没有写入 Wavelog')">{{ t(row.sync_state === 'push_failed' ? '写入失败' : '待写入') }}</span></td>
               <td :class="[cell, 'text-xs whitespace-nowrap text-muted-foreground tabular-nums max-md:order-2']">{{ row.qso_date }}</td>
               <td :class="[cell, 'max-md:order-3 max-md:basis-full max-md:text-xs']">{{ frequencyLabel(row.frequency_hz, row.band, row.frequency_rx_hz) }}<div class="text-xs text-muted-foreground">{{ row.submode || row.mode || '-' }}</div></td>
               <td :class="[cell, 'text-xs tabular-nums max-md:order-4 max-md:basis-full']"><span :class="caption">{{ t(shownResource === 'qso' ? '信号' : '收卡日期') }}</span>{{ shownResource === 'qso' ? `${row.rst_sent || '-'} / ${row.rst_rcvd || '-'}` : row.confirmation_date || '-' }}</td>

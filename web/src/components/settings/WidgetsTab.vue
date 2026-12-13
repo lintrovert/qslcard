@@ -13,6 +13,7 @@ import NativeSelect from '@/components/ui/NativeSelect.vue'
 import Switch from '@/components/ui/Switch.vue'
 import StatusLine from './StatusLine.vue'
 import WidgetCard, { type Embed } from './WidgetCard.vue'
+import SiteFeatureNote from './SiteFeatureNote.vue'
 
 type Name = 'radio' | 'qcr' | 'log'
 type Preset = 's' | 'm' | 'l'
@@ -124,6 +125,7 @@ const fresh = (radio: Radio) => !!info.value && !!form.radio?.options && info.va
 <template>
   <div class="grid gap-5">
     <p class="text-sm leading-relaxed text-muted-foreground">{{ t('这些控件可以嵌入 QRZ.com 个人简介或任何网站：复制嵌入代码，粘贴到网页的 HTML 中即可。控件不运行脚本，在 QRZ 中也能正常显示。') }}</p>
+    <SiteFeatureNote feature="widgets" />
     <StatusLine id="widgetsStatus" :text="ui.status" :error="ui.error" />
     <template v-if="info && form.radio && form.qcr && form.log">
       <WidgetCard

@@ -9,6 +9,7 @@ import { api } from '@/lib/api'
 import { t } from '@/lib/i18n'
 import Button from '@/components/ui/Button.vue'
 import WavelogFields from '@/components/WavelogFields.vue'
+import SiteFeatureNote from '@/components/settings/SiteFeatureNote.vue'
 
 interface State { mode: string; configured?: boolean; is_admin?: boolean }
 interface Check { id: string; label: string; status: string; code: string; message: string }
@@ -59,6 +60,7 @@ const card = 'grid gap-4 rounded-xl border bg-card p-4 shadow-xs sm:p-5'
 
 <template>
   <div class="mx-auto grid max-w-3xl grid-cols-[minmax(0,1fr)] gap-5">
+    <SiteFeatureNote feature="wavelog_sync" />
     <section :class="card">
       <div class="flex flex-wrap items-center gap-3">
         <span :class="['grid size-10 shrink-0 place-items-center rounded-xl', configured ? 'bg-success/15 text-success' : 'bg-muted text-muted-foreground']"><Link2 class="size-5" /></span>

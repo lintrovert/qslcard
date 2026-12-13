@@ -1,7 +1,9 @@
 <?php
 declare(strict_types=1);
-// PHP-native periodic sync (no cron/systemd): ordinary page requests that hit site.php check a timestamp file;
-// at most once per interval per account scope, the sync runs after the response has been sent to the browser.
+// PHP-native periodic sync (no cron/systemd). Visitor pages that hit site.php start the Wavelog sync
+// (backend/lib/wavelog-sync.php) after their response has been sent, about once a minute per account; signed-in pages
+// run it themselves through api/sync.php so they can reload what changed. qso_log_claim_slot is the older per-scope
+// tick (kept for its callers and tests).
 
 const QSO_LOG_INTERVAL = 600;
 
@@ -24,27 +26,21 @@ function qso_log_claim_slot(string $root, string $scope, int $interval = QSO_LOG
 }
 
 /** Called from site.php. Never throws and never delays the response. */
-function qso_log_schedule_background(): void {
+function qso_log_schedule_background(bool $signedIn = false): void {
     try {
-        if (PHP_SAPI === 'cli') return;
-        if (!empty($GLOBALS['platform_tenant']) && !platform_permissions($GLOBALS['platform_tenant'])['wavelog']) return;
-        require_once __DIR__ . '/qso-log.php';
+        if (PHP_SAPI === 'cli' || $signedIn) return;
+        $permissions = !empty($GLOBALS['platform_tenant']) ? platform_permissions($GLOBALS['platform_tenant']) : ['wavelog' => true, 'requests' => true];
+        if (!$permissions['wavelog']) return;
+        require_once __DIR__ . '/site-features.php';
+        if (!site_feature('wavelog_sync')) return;   // 站点功能: automatic sync paused for the whole site
+        require_once __DIR__ . '/wavelog-sync.php';
         $bridge = oqrs_config();
-        if (empty($bridge['enabled']) || !($bridge['station_ids'] ?? [])) return;
-        if (empty($bridge['database']) && (empty($bridge['database_config']) || !is_readable($bridge['database_config']))) return;
-        if (!qso_log_claim_slot(dirname(__DIR__, 2), qso_log_scope($bridge))) return;
-        register_shutdown_function(static function () use ($bridge): void {
+        if (!wavelog_sync_ready($bridge) || !wavelog_sync_claim($bridge, WAVELOG_SYNC_INTERVAL)) return;
+        $requests = !empty($permissions['requests']) && !empty($GLOBALS['integration_ready']);
+        register_shutdown_function(static function () use ($bridge, $requests): void {
             if (function_exists('fastcgi_finish_request')) fastcgi_finish_request();
             @set_time_limit(300); ignore_user_abort(true);
-            try {
-                require_once __DIR__ . '/qso-log-push.php';
-                // Writes back offline receipt changes, then pulls; pushing new QSOs to Wavelog is always manual.
-                qso_log_sync(db(), oqrs_db($bridge), $bridge);
-                qso_log_retry_reply_plans(db(), $bridge);
-                require_once __DIR__ . '/wavelog-database.php'; wavelog_database_invalidate($bridge);
-            } catch (Throwable $error) {
-                if (!($error instanceof InvalidArgumentException && $error->getMessage() === 'QSO_LOG_BUSY')) error_log('Background QSO log sync failed: ' . get_class($error));
-            }
+            wavelog_sync_run($bridge, $requests);
         });
-    } catch (Throwable $error) { error_log('QSO log scheduling skipped: ' . get_class($error)); }
+    } catch (Throwable $error) { error_log('Wavelog sync scheduling skipped: ' . get_class($error)); }
 }

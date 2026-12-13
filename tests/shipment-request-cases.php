@@ -4,7 +4,12 @@ $pdo->exec('CREATE TABLE `'.$remoteName.'`.TABLE_HRD_CONTACTS_V01(COL_PRIMARY_KE
 $pdo->exec("INSERT INTO `".$remoteName."`.TABLE_HRD_CONTACTS_V01 VALUES(301,1,'JA3FIX','2026-01-02 12:00:00','20m','FT8','','PM95',14074000,NULL,'N',NULL,'N',NULL,'N',NULL)");
 $s=$pdo->prepare('INSERT INTO `'.$remoteName.'`.oqrs(`date`,`time`,band,mode,requestcallsign,station_id,note,email,qslroute,status,qsoid) VALUES(?,?,?,?,?,?,?,?,?,0,301)');$s->execute(['2026-01-02','12:00','20m','FT8','JA3FIX',1,"[QSL-NOTIFY-LANG:ja]\nPostal address:\nFixture address\n\n73",'fixture@example.test','D']);$requestId=(int)$pdo->lastInsertId();
 verify_notice(notice_http('shipments.php',null,'GET',false)[0]===401,'Unified list requires authentication');
-$response=notice_http('shipments.php?refresh=1');verify_notice($response[0]===200,'Unified list readable: '.$response[2]);
+// new requests come in through the Wavelog sync (the list itself only reads this site's data)
+$listOnly=notice_http('shipments.php');verify_notice($listOnly[0]===200&&!array_filter($listOnly[1]['data']['cards'],fn($r)=>$r['call_sign']==='JA3FIX'),'The list alone does not read Wavelog');
+// a sync now (the run state is cleared first so back-to-back syncs in this test are never 'not due yet')
+$syncNow=function()use($root){foreach(glob($root.'/backend/cache/wavelog-sync-*.json')?:[] as $f)@unlink($f);return notice_http('sync.php',['force'=>true],'POST');};
+$sync=$syncNow();verify_notice($sync[0]===200&&$sync[1]['data']['enabled']===true&&$sync[1]['data']['changed']===true,'Sync brings the new request: '.$sync[2]);
+$response=notice_http('shipments.php');verify_notice($response[0]===200,'Unified list readable: '.$response[2]);
 $getPlan=function()use($pdo){return $pdo->query("SELECT * FROM qsl_reply_plans WHERE call_sign='JA3FIX'")->fetch();};
 $plan=$getPlan();verify_notice($plan&&$plan['approval']==='pending','New request auto-imported without approval');
 $rows=array_values(array_filter($response[1]['data']['cards'],fn($r)=>$r['call_sign']==='JA3FIX'));verify_notice(count($rows)===1&&$rows[0]['flow_status']==='review','Request appears directly in shipment list');
@@ -81,12 +86,12 @@ verify_notice($scan[0]===200&&$scan[1]['data']['status']==='received','Sent card
 // Request completed natively in Wavelog after the card was reserved: import marks the linked card as sent.
 $pdo->exec("INSERT INTO `".$remoteName."`.TABLE_HRD_CONTACTS_V01 VALUES(302,1,'JA4END','2026-01-04 08:00:00','40m','CW','','PM74',7020000,NULL,'N',NULL,'N',NULL,'N',NULL)");
 $s=$pdo->prepare('INSERT INTO `'.$remoteName.'`.oqrs(`date`,`time`,band,mode,requestcallsign,station_id,note,email,qslroute,status,qsoid) VALUES(?,?,?,?,?,?,?,?,?,0,302)');$s->execute(['2026-01-04','08:00','40m','CW','JA4END',1,"Postal address:\nEnd address\n\n73",'','D']);$endRequest=(int)$pdo->lastInsertId();
-notice_http('shipments.php?refresh=1');$endPlan=$pdo->query("SELECT * FROM qsl_reply_plans WHERE call_sign='JA4END'")->fetch();
+$syncNow();$endPlan=$pdo->query("SELECT * FROM qsl_reply_plans WHERE call_sign='JA4END'")->fetch();
 verify_notice((bool)$endPlan,'Second request imported');
 $endCard=notice_http('shipments.php',['action'=>'prepare','plans'=>[['id'=>(int)$endPlan['id'],'revision'=>(int)$endPlan['revision']]]],'POST')[1]['data'][0];
 verify_notice($endCard['status']==='pending','Reserved card starts pending');
 $pdo->exec('UPDATE `'.$remoteName.'`.oqrs SET status=2 WHERE id='.$endRequest);
-for($i=0;$i<3&&$pdo->query('SELECT status FROM qsl_cards WHERE id='.(int)$endCard['id'])->fetchColumn()==='pending';$i++)notice_http('shipments.php?refresh=1');
+for($i=0;$i<3&&$pdo->query('SELECT status FROM qsl_cards WHERE id='.(int)$endCard['id'])->fetchColumn()==='pending';$i++)$syncNow();
 verify_notice((int)$pdo->query('SELECT replied FROM qsl_reply_plans WHERE id='.(int)$endPlan['id'])->fetchColumn()===1,'Native completion marks plan replied');
 verify_notice($pdo->query('SELECT status FROM qsl_cards WHERE id='.(int)$endCard['id'])->fetchColumn()==='sent','Native completion marks linked pending card sent');
 // Business change audit

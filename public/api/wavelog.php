@@ -65,49 +65,44 @@ try {
         $body['meta']['cached'] = true; $body['meta']['mirror_synced_at'] = $mirror['last_run']['finished_at'] ?? null;
         json_response(['data' => ['rows' => $attachLinks($body['data']), 'meta' => $body['meta']]]);
     }
-    $offline=false;
-    try { $body = wavelog_database_page($receiptConfig,$resource,$query,$keyword,($_GET['refresh']??'')==='1'); }
-    catch (PDOException $remoteError) {
-        // Wavelog unreachable: serve the local full mirror (read-only) when it has data for this source.
-        require_once __DIR__ . '/../../backend/lib/qso-log.php';
-        $mirror = qso_log_status(db(), $receiptConfig);
-        if ($mirror['total'] === 0) throw $remoteError;
+    // This site's copy of the log is the primary one (the background sync keeps it in step with Wavelog), so pages read
+    // it; Wavelog itself is read only until the first sync has filled the copy. Card images and receipt marks still come
+    // from Wavelog's own tables (shown as unavailable while Wavelog cannot be reached).
+    require_once __DIR__ . '/../../backend/lib/qso-log.php';
+    $mirror = null;
+    try { $mirror = qso_log_status(db(), $receiptConfig); } catch (Throwable $ignored) {}
+    $fromMirror = $mirror !== null && $mirror['total'] > 0;
+    if ($fromMirror) {
         $body = qso_log_query(db(), $receiptConfig, $resource, $query, $keyword);
-        $body['meta']['offline_reason'] = receipt_db_problem($remoteError, 'Wavelog QSO 日志')['message'];
+        unset($body['meta']['offline']);   // this is the normal read now, not a fallback
         $body['meta']['mirror_synced_at'] = $mirror['last_run']['finished_at'] ?? null;
-        $offline = true;
-    }
-    if ($offline) {
-        // Same row shape as the live path: linked shipping record and (unavailable) receipt indicators.
-        $ids = array_values(array_filter(array_column($body['data'], 'id')));
-        $links = [];
-        if ($ids) { $s = db()->prepare('SELECT qso_id,card_id FROM qsl_wavelog_links WHERE source=? AND qso_id IN (' . implode(',', array_fill(0, count($ids), '?')) . ')'); $s->execute(array_merge([wavelog_source()], $ids)); $links = $s->fetchAll(PDO::FETCH_KEY_PAIR); }
-        $unavailable = receipt_unavailable(receipt_problem('WAVELOG_OFFLINE', 'Wavelog 暂时无法连接，收妥与图片状态暂不可用。', 'Debug：恢复 Wavelog 数据库连接后刷新。'));
-        foreach ($body['data'] as &$row) { $row['card_id'] = $links[$row['id']] ?? null; if ($resource === 'qso') $row['receipt_indicators'] = $unavailable; }
-        unset($row);
-        json_response(['data' => ['rows' => $attachLinks($body['data']), 'meta' => $body['meta']]]);
-    }
+    } else $body = wavelog_database_page($receiptConfig,$resource,$query,$keyword,($_GET['refresh']??'')==='1');
     if (!is_array($body['data'])) {
         throw new RuntimeException('Invalid data shape');
     }
     if ($resource === 'qso') {
         $pdo = db();
-        $body['data']=wavelog_store_page($pdo,wavelog_source(),$body['data']);
+        // rows that are in Wavelog are remembered for shipping records (QSOs added here but not in Wavelog yet are not)
+        $inWavelog=array_values(array_filter($body['data'],static fn($r)=>!empty($r['id'])));
+        $cards=array_column(wavelog_store_page($pdo,wavelog_source(),array_map(static fn($r)=>array_diff_key($r,['local_id'=>0,'sync_state'=>0,'sync_error'=>0]),$inWavelog)),'card_id','id');
+        foreach($body['data'] as &$row)$row['card_id']=empty($row['id'])?null:($cards[$row['id']]??null);
+        unset($row);
         $indicators=[];$problem=receipt_problem('DB_NOT_CONFIGURED','尚未配置可读取的 Wavelog 数据库连接。','Debug：检查当前账号的 Wavelog 数据库配置文件及 database_config 路径；仅配置 API 密钥不能读取图片表。');
         try {
             if(!empty($receiptConfig['database'])||(!empty($receiptConfig['database_config'])&&is_readable($receiptConfig['database_config']))){
                 $receiptDb=oqrs_db($receiptConfig);
-                $indicators=receipt_indicators($receiptDb,$receiptConfig,array_column($body['data'],'id'));
+                $indicators=receipt_indicators($receiptDb,$receiptConfig,array_column($inWavelog,'id'));
             }
         }catch(Throwable $error){$problem=receipt_db_problem($error,'数据库连接',true);}
         foreach($body['data'] as &$row){
+            if(empty($row['id']))continue;
             $value=$indicators[(int)$row['id']]??receipt_unavailable($problem);
             if(isset($value['identity'])&&(strtoupper($value['identity']['call'])!==strtoupper($row['call'])||(!empty($row['qso_date'])&&substr($value['identity']['time'],0,10)!==substr($row['qso_date'],0,10))))$value=receipt_unavailable(receipt_problem('QSO_IDENTITY_MISMATCH','缓存与数据库中同编号 QSO 的呼号或日期不一致。','Debug：点击刷新最新日志并核对记录；检查当前账号的 Wavelog 数据库和台站范围。'));
             unset($value['identity']);$row['receipt_indicators']=$value;
         }unset($row);
-        // QSOs added on this site but not yet in Wavelog (waiting for the push, or refused) lead the first page,
-        // marked with their state, so they can be edited, deleted or pushed from the log.
-        if ($query['page'] === 1) {
+        // read from Wavelog (before the first sync): QSOs added on this site but not yet in Wavelog lead the first page,
+        // marked with their state, so they can be edited or deleted from the log (the copy lists them in place)
+        if (!$fromMirror && $query['page'] === 1) {
             try {
                 require_once __DIR__ . '/../../backend/lib/qso-log.php';
                 [$where, $params] = qso_log_filter($receiptConfig, $query, $keyword);

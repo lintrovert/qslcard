@@ -1,11 +1,12 @@
 <script setup lang="ts">
 // The account platform, shown in parts (`section`): in 系统设置 (system administrator) 用户管理 = new accounts and
-// every member with their permissions and quota, 注册与邀请 = registration / invite policy, invite codes and the sign-up
-// address, 系统功能 = the public-log switch and the default image quota, 操作记录 = the platform
+// every member with their permissions and quota, 注册与邀请 = how long invite codes last, invite codes and the sign-up
+// address (the sign-up and invite switches are in 站点功能), 系统功能 = default image quota, 操作记录 = the platform
 // log; in 用户设置 a member's own invite codes. All parts stay built (only shown or hidden), so drafts survive switching. Read each time it is shown or switches part (other tabs can change the
 // same switches); every action reloads the data afterwards.
 import { computed, reactive, ref, watch } from 'vue'
-import { BookOpen, Check, Copy, ExternalLink, HardDrive, KeyRound, Ticket, UserPlus, Users } from 'lucide-vue-next'
+import { RouterLink } from 'vue-router'
+import { Check, Copy, ExternalLink, HardDrive, KeyRound, Ticket, ToggleRight, UserPlus, Users } from 'lucide-vue-next'
 import { api } from '@/lib/api'
 import { t } from '@/lib/i18n'
 import { passwordMessage, passwordValid } from '@/lib/password'
@@ -22,7 +23,7 @@ interface Platform { is_admin: boolean; can_invite: boolean; registration_open: 
 export type PlatformSection = 'users' | 'registration' | 'features' | 'audit' | 'invites'
 const props = withDefaults(defineProps<{ active: boolean; section?: PlatformSection }>(), { section: 'invites' })
 const data = ref<Platform | null>(null), busy = ref(false), status = ref(''), version = ref(0)
-const policy = reactive({ enabled: false, days: '7' }), defaultQuota = ref('200')
+const policy = reactive({ days: '7' }), defaultQuota = ref('200')
 const newUser = reactive({ callsign: '', username: '', password: '', email: '' })
 const inviteCode = ref('')
 const expiry = reactive<Record<string, string>>({})
@@ -30,7 +31,7 @@ const expiry = reactive<Record<string, string>>({})
 async function load() {
   const result = await api<Platform>('/platform.php', { cache: 'no-store' })
   data.value = result; version.value++ // redraw cards and switches from the server's answer
-  policy.enabled = !!Number(result.invites_enabled); policy.days = String(result.invite_days)
+  policy.days = String(result.invite_days)
   defaultQuota.value = String(result.default_quota_mb ?? 200)
   for (const invite of result.invites || []) expiry[invite.token_hash] = invite.expires_at.replace(' ', 'T').slice(0, 16)
   status.value = ''
@@ -44,8 +45,6 @@ async function act(input: Record<string, unknown>) {
 }
 const note = (text: string) => { status.value = text }
 
-const toggleRegistration = (event: Event) => act({ action: 'registration', enabled: (event.target as HTMLInputElement).checked })
-const togglePublicLog = (event: Event) => act({ action: 'public_log', enabled: (event.target as HTMLInputElement).checked })
 async function createUser(event: Event) {
   if (!passwordValid(newUser.password)) { status.value = t(passwordMessage); return }
   const result = await act({ action: 'create', ...newUser })
@@ -78,22 +77,20 @@ const heading = 'flex items-center gap-2 text-sm font-semibold'
 
     <fieldset :disabled="busy" class="grid min-w-0 gap-5">
       <section v-show="section === 'registration'" id="platformRegistration" :hidden="!admin" class="grid gap-5">
-        <form :class="card" @submit.prevent="act({ action: 'invite_policy', enabled: policy.enabled, days: Number(policy.days) })">
+        <form :class="card" @submit.prevent="act({ action: 'invite_policy', days: Number(policy.days) })">
           <h2 :class="heading"><KeyRound class="size-4 text-muted-foreground" />{{ t('注册与邀请码') }}</h2>
-          <label class="flex items-center gap-2.5 text-sm"><input id="registrationOpen" :key="version" type="checkbox" class="size-4 accent-primary" :checked="!!Number(data?.registration_open)" @change="toggleRegistration">{{ t('开放注册（需审核）') }}</label>
-          <label class="flex items-center gap-2.5 text-sm"><input id="invitesEnabled" v-model="policy.enabled" type="checkbox" class="size-4 accent-primary">{{ t('允许使用邀请码注册') }}</label>
+          <p id="registrationSwitches" class="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted-foreground">
+            <ToggleRight class="size-4 shrink-0" aria-hidden="true" />
+            <span>{{ t('开放注册：{0} · 邀请码注册：{1}', [t(Number(data?.registration_open) ? '已开启' : '已关闭'), t(Number(data?.invites_enabled) ? '已开启' : '已关闭')]) }}</span>
+            <RouterLink id="registrationSwitchesLink" to="/system#tab-site-features" class="font-medium text-primary hover:underline">{{ t('在站点功能中修改') }}</RouterLink>
+          </p>
           <Field :label="t('新邀请码有效天数')" for="inviteDays"><Input id="inviteDays" v-model="policy.days" type="number" min="1" max="3650" required /></Field>
           <div><Button type="submit">{{ t('保存策略') }}</Button></div>
         </form>
       </section>
 
       <section v-show="section === 'features'" id="platformFeatures" :hidden="!admin" class="grid gap-5">
-        <div class="grid gap-5 md:grid-cols-2">
-          <div :class="card">
-            <h2 :class="heading"><BookOpen class="size-4 text-muted-foreground" />{{ t('公开日志') }}</h2>
-            <label class="flex items-center gap-2.5 text-sm"><input id="publicLogAllowed" :key="version" type="checkbox" class="size-4 accent-primary" :checked="!!Number(data?.public_log_allowed)" @change="togglePublicLog">{{ t('允许开放公开日志') }}</label>
-            <p class="text-xs leading-relaxed text-muted-foreground">{{ t('开启后，本站和各成员可在“用户设置 → 站点”中开放自己的公开日志；关闭会立即关闭所有公开日志。') }}</p>
-          </div>
+        <div class="grid gap-5">
           <form :class="card" @submit.prevent="act({ action: 'quota_default', mb: Number(defaultQuota) })">
             <h2 :class="heading"><HardDrive class="size-4 text-muted-foreground" />{{ t('图片存储配额') }}</h2>
             <Field :label="t('成员默认配额（MB，0 表示不限）')" for="defaultQuota"><Input id="defaultQuota" v-model="defaultQuota" type="number" min="0" max="1048576" step="1" required /></Field>

@@ -24,5 +24,6 @@ CREATE TABLE IF NOT EXISTS qsl_map_settings (
     tile_url TEXT NOT NULL,
     origin_grid VARCHAR(8) NOT NULL DEFAULT 'OM89XP',
     attribution VARCHAR(180) NOT NULL DEFAULT '',
-    show_labels TINYINT(1) NOT NULL DEFAULT 1
+    show_labels TINYINT(1) NOT NULL DEFAULT 1,
+    use_site_map TINYINT NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

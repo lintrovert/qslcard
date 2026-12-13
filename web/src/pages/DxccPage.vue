@@ -125,7 +125,7 @@ onBeforeUnmount(() => { map?.remove(); map = null })
 <template>
   <div class="mx-auto grid max-w-7xl gap-4">
     <div v-if="!configured" id="dxccNotConfigured" class="rounded-xl border bg-card p-6 text-sm text-muted-foreground">
-      {{ t('尚未配置 Wavelog，无法读取 DXCC 实体和通联记录。') }} <a href="/integration" class="font-medium text-primary hover:underline">{{ t('前往 Wavelog 配置') }}</a>
+      {{ t('尚未配置 Wavelog，无法读取 DXCC 实体和通联记录。') }} <a href="/account#tab-wavelog" class="font-medium text-primary hover:underline">{{ t('前往 Wavelog 配置') }}</a>
     </div>
     <template v-else>
       <!-- search above the map, totals and legend -->

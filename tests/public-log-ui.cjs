@@ -5,8 +5,8 @@ const {chromium}=require('./playwright.cjs');
 // (band × mode grid with ✓ / W, request link with the station, "not in the log", refusals); the activity calendar
 // and its year switch; the grid-square map; band / mode / year bars, 24 months, top DXCC; only the public endpoint is
 // used, never an admin token; no sideways scrolling at 1280 / 390 / 320 in light and dark. Then the owner's card in
-// Settings → 站点 (not allowed → note and switch locked; saving; page link; QRZ code with theme / rows / height; copy)
-// and the system administrator's switch on the account platform.
+// Settings → 个性化 (not allowed → note, link to 系统设置 for the system administrator, switch locked; saving; page
+// link; link to 控件) and the system administrator's switch in 系统设置 → 系统功能.
 const base='http://127.0.0.1:8090';
 const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==','base64');
 const map={map_type:'osm',tile_url:'https://tile.openstreetmap.org/{z}/{x}/{y}.png',attribution:'',show_labels:false};
@@ -92,6 +92,12 @@ async function visitorPage(browser,{theme='light',width=1280,settings={show_time
       assert.match(await page.textContent('#logMapLegend'),/QSO 密度\s*少\s*多/);
       assert.equal(await page.textContent('section[aria-label="通联热力图"] h2'),'通联热力图');
       await page.locator('#logMap').screenshot({path:require('node:path').join(require('node:os').tmpdir(),'qsl-public-log-heat.png')});
+      // centred on the station at the smallest zoom where the map fills the frame; no zooming out past it; grid only when zoomed in
+      const view=await page.evaluate(()=>{const m=window.publicLogMap,s=window.QslGrid.center('OL72'),c=m.getCenter(),w=m.getPixelWorldBounds().getSize(),z=m.getSize();return {lng:Math.abs(c.lng-s[1]),fills:w.x>=z.x&&w.y>=z.y,atMin:m.getZoom()===m.getMinZoom(),grid:document.querySelectorAll('#logMap canvas.maidenhead-grid').length};});
+      assert.ok(view.lng<0.5&&view.fills&&view.atMin&&view.grid===0,'Station-centred, frame filled, no grid at first: '+JSON.stringify(view));
+      await page.evaluate(()=>window.publicLogMap.setZoom(0,{animate:false}));assert.ok(await page.evaluate(()=>{const m=window.publicLogMap;return m.getZoom()===m.getMinZoom()&&m.getMinZoom()>0||m.getMinZoom()===0;}),'Cannot zoom out past the filled view');
+      await page.evaluate(()=>{const m=window.publicLogMap;m.setZoom(m.getMinZoom()+2,{animate:false});});await page.waitForSelector('#logMap canvas.maidenhead-grid');
+      await page.evaluate(()=>{const m=window.publicLogMap;m.setZoom(m.getMinZoom(),{animate:false});});await page.waitForFunction(()=>!document.querySelector('#logMap canvas.maidenhead-grid'));
       // bars, months, DXCC
       assert.deepEqual(await page.locator('[data-chart="band"] .truncate').allInnerTexts(),['20m','40m','15m']);
       assert.deepEqual(await page.locator('[data-chart="year"] .truncate').allInnerTexts(),['2026','2025','2024'],'Newest year first');
@@ -113,7 +119,7 @@ async function visitorPage(browser,{theme='light',width=1280,settings={show_time
    assert.equal(await page.locator('#logSearch').count(),0);assert.equal(await page.locator('#logMap, #logMapStatus').count(),0);
    assert.ok(!requests.some(r=>r.query.map),'Map not asked for');assert.deepEqual(errors,[]);await page.close();}
 
-  // the owner's card (Settings → 站点)
+  // the owner's card (Settings → 个性化)
   for(const width of [1280,320]){
     const context=await browser.newContext({locale:'zh-CN',viewport:{width,height:1000},permissions:['clipboard-read','clipboard-write']});
     const page=await context.newPage(),errors=[],puts=[],posts=[];page.on('pageerror',e=>errors.push(e.message));
@@ -126,13 +132,13 @@ async function visitorPage(browser,{theme='light',width=1280,settings={show_time
       if(name==='public-log-settings.php'){if(r.request().method()==='PUT'){const body=r.request().postDataJSON();puts.push(body);
         Object.assign(stored,{enabled:+body.enabled,show_time:+body.show_time,search_enabled:+body.search_enabled,map_enabled:+body.map_enabled,recent_count:body.recent_count});}return json(stored);}
       return json({});});   // other Settings reads are not part of this test
-    // the system administrator turns the site-wide switch on right here (the same one as in 账号平台)
-    await page.goto(`${base}/account#tab-site`);await page.waitForSelector('#publicLogGlobal');
+    // the site-wide switch is in 系统设置 → 系统功能 only: here the system administrator gets a note with a link there
+    await page.goto(`${base}/account#tab-site`);await page.waitForSelector('#publicLogNotAllowed');
     assert.ok(await page.locator('#publicLogEnabled').isDisabled(),'Locked while not allowed');
-    assert.equal(await page.getAttribute('#publicLogAllowAll','aria-checked'),'false');assert.equal(await page.locator('#publicLogNotAllowed').count(),0);
-    await page.click('#publicLogAllowAll');await page.waitForFunction(()=>document.getElementById('publicLogStatus')?.textContent.includes('已允许开放公开日志'));
-    assert.deepEqual(posts.at(-1),{action:'public_log',enabled:true});assert.equal(await page.getAttribute('#publicLogAllowAll','aria-checked'),'true','Redrawn from the answer');
-    await page.waitForFunction(()=>document.querySelector('#publicLogForm fieldset')?.disabled===false);
+    assert.equal(await page.locator('#publicLogGlobal, #publicLogAllowAll').count(),0,'No site-wide switch in 用户设置');
+    assert.match(await page.textContent('#publicLogNotAllowed'),/系统设置 → 站点功能/);assert.equal(await page.getAttribute('#publicLogSystemLink','href'),'/system#tab-site-features');
+    stored.allowed=true;await page.reload();await page.waitForFunction(()=>document.querySelector('#publicLogForm fieldset')?.disabled===false);
+    assert.equal(await page.locator('#publicLogNotAllowed').count(),0);
     assert.equal(await page.locator('#publicLogEnabled').isDisabled(),false,'Unlocked once allowed');
     await page.click('#publicLogEnabled');await page.click('#publicLogTime');await page.selectOption('#publicLogCount','50');
     await page.click('#publicLogForm button[type=submit]');await page.waitForFunction(()=>document.getElementById('publicLogStatus')?.textContent.includes('公开日志设置已保存'));
@@ -157,17 +163,18 @@ async function visitorPage(browser,{theme='light',width=1280,settings={show_time
    assert.match(await page.textContent('#publicLogNotAllowed'),/系统管理员尚未允许公开日志/);assert.equal(await page.locator('#publicLogGlobal, #publicLogNotAllowed a').count(),0,'No site-wide switch for members');
    assert.ok(await page.locator('#publicLogEnabled').isDisabled());assert.deepEqual(errors,[]);await page.close();}
 
-  // the system administrator's switch (系统设置 → 系统功能)
+  // the system administrator's switch (系统设置 → 站点功能 → 公开日志)
   {const page=await browser.newPage({locale:'zh-CN',viewport:{width:1280,height:1000}}),writes=[],errors=[];page.on('pageerror',e=>errors.push(e.message));
-   const data={is_admin:true,can_invite:true,registration_open:0,public_log_allowed:0,invites_enabled:1,invite_days:7,features:{},users:[],invites:[]};
-   await page.route('**/api/**',async r=>{if(r.request().url().includes('site.php'))return r.fulfill({json:{data:{site_name:'QSL',account_login:false}}});
-     if(r.request().method()==='POST'){const body=r.request().postDataJSON();writes.push(body);if(body.action==='public_log')data.public_log_allowed=body.enabled?1:0;return r.fulfill({json:{data:{ok:true}}});}
-     return r.fulfill({json:{data}});});
-   await page.goto(`${base}/system#tab-features`);await page.waitForSelector('#publicLogAllowed',{state:'visible'});
-   assert.equal(await page.isChecked('#publicLogAllowed'),false);
-   await page.click('#publicLogAllowed');await page.waitForFunction(()=>document.getElementById('platformStatus')?.textContent==='');
-   assert.deepEqual(writes.at(-1),{action:'public_log',enabled:true});assert.equal(await page.isChecked('#publicLogAllowed'),true,'Redrawn from the answer');
-   await page.click('#publicLogAllowed');await page.waitForFunction(()=>document.getElementById('platformStatus')?.textContent==='');
-   assert.deepEqual(writes.at(-1),{action:'public_log',enabled:false});assert.deepEqual(errors,[]);await page.close();}
+   let allowed=false;
+   await page.route('**/api/**',async r=>{const url=r.request().url();if(url.includes('/site.php'))return r.fulfill({json:{data:{site_name:'QSL',account_login:false}}});
+     if(url.includes('site-features.php')){let changed=[];if(r.request().method()==='POST'){const body=r.request().postDataJSON();writes.push(body);if(body.enabled!==allowed)changed=['public_log'];allowed=body.enabled;}
+       return r.fulfill({json:{data:{features:[{key:'public_log',enabled:allowed,default:false}],changed}}});}
+     return r.fulfill({json:{data:{}}});});
+   await page.goto(`${base}/system#tab-site-features`);await page.waitForSelector('#siteFeature_public_log[data-enabled]');
+   assert.equal(await page.getAttribute('#siteFeatureSwitch_public_log','aria-checked'),'false');
+   await page.click('#siteFeatureSwitch_public_log');await page.waitForFunction(()=>document.getElementById('siteFeatureSwitch_public_log')?.getAttribute('aria-checked')==='true');
+   assert.deepEqual(writes.at(-1),{action:'set',key:'public_log',enabled:true});
+   await page.click('#siteFeatureSwitch_public_log');await page.waitForFunction(()=>document.getElementById('siteFeatureSwitch_public_log')?.getAttribute('aria-checked')==='false');
+   assert.deepEqual(writes.at(-1),{action:'set',key:'public_log',enabled:false});assert.deepEqual(errors,[]);await page.close();}
   console.log('PASS: Public Log page (closed message, totals, paging with labelled QSL marks, time only when allowed, exact search grid with ✓ / W and request link, not found, refusals, calendar and year switch, grid-square heat map, bars / 24 months / top DXCC, public endpoint only, no admin token, 1280 / 390 / 320 light and dark without sideways scrolling, search / map switched off); owner card (locked until allowed, save, page link, QRZ code with theme / rows / height, copy); administrator switch. Mock APIs only.');
 }finally{await browser.close();}})().catch(e=>{console.error(e);process.exit(1);});

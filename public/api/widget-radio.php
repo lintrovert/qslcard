@@ -21,7 +21,7 @@ try {
     $matches = !isset($_GET['station']) || (is_string($_GET['station']) && strtoupper(trim($_GET['station'])) === $station);
     if ($permitted && $matches) {
         $settings = widget_settings(db())['radio'];
-        $open = $settings['enabled'];
+        $open = $settings['enabled'] && widget_site_open('radio');
         $options = $settings['options'];
     }
     if ($open) {

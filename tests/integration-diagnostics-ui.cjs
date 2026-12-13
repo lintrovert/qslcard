@@ -9,7 +9,8 @@ const {chromium}=require('./playwright.cjs');
   await page.route('**/api/**',async route=>{
    const req=route.request(),endpoint=new URL(req.url()).pathname.split('/').pop();
    if(endpoint==='site.php')return route.fulfill({json:{data:{site_name:'QSL Test',wavelog_available:configured,requests_available:configured}}});
-   if(endpoint!=='integration.php')throw new Error('Unexpected API request');
+   if(endpoint==='sync.php')return route.fulfill({json:{data:{enabled:true,changed:false,version:1,error:null,synced_at:null}}});   // background Wavelog sync (lib/sync.ts)
+   if(endpoint!=='integration.php')throw new Error('Unexpected API request: '+endpoint);
    if(req.method()==='GET')return route.fulfill({json:{data:{mode:configured?'own':'none',configured,is_admin:true}}});
    const input=req.postDataJSON();posts.push(input);assert.equal(input.action,'test','Connection test must not save or export');
    await new Promise(resolve=>{release=resolve;});
@@ -21,8 +22,8 @@ const {chromium}=require('./playwright.cjs');
     {id:'write_permissions',label:'写入权限',status:'skip',code:'READ_ONLY_TEST',message:'未执行 INSERT / UPDATE，不代表已验证写入权限。'}
    ]}}});
   });
-  await page.goto('http://127.0.0.1:8090/integration');
-  await page.waitForFunction(()=>!document.getElementById('integrationFields').disabled);
+  await page.goto('http://127.0.0.1:8090/account#tab-wavelog');   // Wavelog 配置 is a 用户设置 tab
+  await page.waitForFunction(()=>document.getElementById('integrationFields')?.disabled===false);
   await page.locator('#integrationTestSaved').click();await page.waitForFunction(()=>document.getElementById('integrationStatus').textContent==='正在测试连接');
   assert.ok(await page.locator('#integrationTestSaved').isDisabled());assert.ok(await page.locator('#integrationTestDraft').isDisabled());assert.ok(await page.locator('#integrationForm button[type=submit]').isDisabled());
   while(!release)await new Promise(r=>setTimeout(r,10));release();release=null;
@@ -53,7 +54,7 @@ const {chromium}=require('./playwright.cjs');
   const page=await browser.newPage({locale:'zh-CN',viewport:{width:1280,height:1000},locale:'zh-CN'});
   if(process.env.QSL_TEST_ADMIN_TOKEN)await page.addInitScript(token=>sessionStorage.setItem('qsl_admin_token',token),process.env.QSL_TEST_ADMIN_TOKEN);
   await page.route('**/api/**',route=>{const req=route.request();if(req.method()==='GET')return route.continue();assert.ok(req.url().includes('/integration.php'));assert.deepEqual(req.postDataJSON(),{action:'test',source:'saved'});return route.continue();});
-  await page.goto('http://127.0.0.1:8090/integration');await page.waitForFunction(()=>!document.getElementById('integrationTestSaved').disabled);
+  await page.goto('http://127.0.0.1:8090/account#tab-wavelog');await page.waitForFunction(()=>document.getElementById('integrationTestSaved')?.disabled===false);
   await page.locator('#integrationTestSaved').click();await page.waitForFunction(()=>!document.getElementById('integrationTestResults').hidden,{},{timeout:60000});
   assert.equal(await page.locator('#integrationTestChecks li').count(),11);assert.equal(await page.locator('.connection-check-state.fail').count(),0);
   assert.match(await page.locator('#integrationTestChecks').textContent(),/READ_ONLY_TEST/);

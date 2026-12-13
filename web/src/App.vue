@@ -6,6 +6,7 @@ import { Toaster, toast } from 'vue-sonner'
 import { ChevronDown, LogOut, Menu, X } from 'lucide-vue-next'
 import { t } from '@/lib/i18n'
 import { loadSite, logout, site, siteLoaded, siteName, systemAdmin, theme } from '@/lib/site'
+import { startSync, stopSync } from '@/lib/sync'
 import { navSections, type NavEntry } from '@/lib/nav'
 import { watchSession } from '@/lib/session'
 import Button from '@/components/ui/Button.vue'
@@ -59,9 +60,13 @@ async function signOut() {
 // a saved one keeps its 30-day cookie fresh
 let stopWatch = () => {}
 onMounted(() => {
-  loadSite().then(() => { if (site.account_login && !window.QSL_CONFIG?.adminToken) stopWatch = watchSession(() => { void logout(true) }) }).catch(() => {})
+  loadSite().then(() => {
+    if (site.account_login && !window.QSL_CONFIG?.adminToken) stopWatch = watchSession(() => { void logout(true) })
+    // this site's data stays in step with Wavelog while the site is open (accounts with Wavelog only)
+    if (site.wavelog_available === true) startSync()
+  }).catch(() => {})
 })
-onBeforeUnmount(() => stopWatch())
+onBeforeUnmount(() => { stopWatch(); stopSync() })
 </script>
 
 <template>

@@ -25,7 +25,7 @@ try {
     $matches = !isset($_GET['station']) || (is_string($_GET['station']) && strtoupper(trim($_GET['station'])) === $station);
     if ($permitted && $matches) {
         $pdo = db(); $settings = public_log_settings($pdo); $bridge = oqrs_config();
-        $open = widget_enabled($pdo, 'log') && public_log_allowed() && !empty($bridge['enabled']) && ($bridge['station_ids'] ?? []);
+        $open = widget_site_open('log') && widget_enabled($pdo, 'log') && public_log_allowed() && !empty($bridge['enabled']) && ($bridge['station_ids'] ?? []);
     }
     if ($open) {
         $showTime = $settings['show_time'] === 1;

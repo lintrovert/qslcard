@@ -13,6 +13,7 @@ try {
             $ids=array_values(array_unique(array_map('intval',$ids)));$pdo=db();
             $enabled=false;
             if(!empty(app_config()['mail']['enabled'])){$stored=$pdo->query('SELECT enabled FROM qsl_notification_settings WHERE id=1')->fetchColumn();$enabled=$stored===false?!empty(app_config()['notifications']['enabled']):(bool)$stored;}
+            require_once __DIR__.'/../../backend/lib/site-features.php';$enabled=$enabled&&site_feature('notifications');   // 站点功能 off: nothing can be sent
             $sql="SELECT c.id,n.status,n.last_error,n.sent_at,n.attempted_at,n.attempts,(n.attempted_at<DATE_SUB(UTC_TIMESTAMP(),INTERVAL 5 MINUTE)) AS stale,p.approval,p.replied,p.scheduled FROM qsl_cards c LEFT JOIN qsl_card_notifications n ON n.card_id=c.id LEFT JOIN qsl_reply_cards r ON r.card_id=c.id LEFT JOIN qsl_reply_plans p ON p.id=r.plan_id WHERE c.id IN (".implode(',',array_fill(0,count($ids),'?')).')';
             $s=$pdo->prepare($sql);$s->execute($ids);$rows=[];
             foreach($s->fetchAll() as $row){
@@ -41,7 +42,9 @@ try {
         business_audit($pdo, 'notice_' . $action, 'card', (string) $id, []);
         json_response(['data' => ['status' => $to, 'last_error' => '', 'sent_at' => null]]);
     }
-    if (!notification_settings($pdo)['enabled'] || empty(app_config()['mail']['enabled'])) throw new InvalidArgumentException('寄卡通知或邮件服务未启用。');
+    require_once __DIR__ . '/../../backend/lib/site-features.php';
+    if (!site_feature('notifications')) throw new InvalidArgumentException('系统管理员已关闭寄卡邮件通知。');
+    if (!notification_active($pdo)) throw new InvalidArgumentException('寄卡通知或邮件服务未启用。');
     if ($action === 'print') {
         $ids = $input['card_ids'] ?? null;
         if (!is_array($ids) || !$ids || count($ids) > 100) throw new InvalidArgumentException('每次打印最多触发 100 条通知。');

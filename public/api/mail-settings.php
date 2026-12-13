@@ -1,7 +1,7 @@
 <?php
 declare(strict_types=1);
 require __DIR__ . '/../../backend/lib/bootstrap.php';
-require __DIR__ . '/../../backend/lib/mail-settings.php';
+require_once __DIR__ . '/../../backend/lib/mail-settings.php';
 handle_cors(); header('Cache-Control: no-store');
 platform_root_only();   // the outgoing mail server is shared by the whole site
 try {

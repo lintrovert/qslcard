@@ -1,7 +1,12 @@
 <?php
 declare(strict_types=1);
+// The footer (copyright and record numbers) is one for the whole site: kept in the system administrator's database
+// and set only in 系统设置, so member pages show the same footer as everyone else.
+function appearance_db(): PDO {
+    return function_exists('platform_db') && isset($GLOBALS['platform_root_config']['db']) ? platform_db() : db();
+}
 function appearance_settings(): array {
-    return db()->query('SELECT copyright_text,icp_number,police_number,police_url FROM qsl_appearance_settings WHERE id=1')->fetch(PDO::FETCH_ASSOC) ?: ['copyright_text'=>'','icp_number'=>'','police_number'=>'','police_url'=>''];
+    return appearance_db()->query('SELECT copyright_text,icp_number,police_number,police_url FROM qsl_appearance_settings WHERE id=1')->fetch(PDO::FETCH_ASSOC) ?: ['copyright_text'=>'','icp_number'=>'','police_number'=>'','police_url'=>''];
 }
 function appearance_validate(array $input): array {
     $limits=['copyright_text'=>200,'icp_number'=>100,'police_number'=>100,'police_url'=>500];

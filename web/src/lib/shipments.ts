@@ -3,6 +3,7 @@
 import { reactive } from 'vue'
 import { api } from './api'
 import { t } from './i18n'
+import { syncNow } from './sync'
 
 export interface Plan {
   id: number; revision: number; approval: string; replied: boolean; scheduled: boolean; origin?: string
@@ -76,11 +77,13 @@ export const hooks = { printsQr: () => true, afterLoad: () => {} }
 const post = <T>(path: string, body: unknown, signal?: AbortSignal) => api<T>(path, { method: 'POST', body: JSON.stringify(body), signal })
 
 let generation = 0
+// The list is this site's own data and shows at once; force (the refresh button) also asks for a Wavelog sync now,
+// and the page reloads by itself when that sync brings new or changed requests.
 export async function load(force = false): Promise<boolean> {
   const mine = ++generation
   store.loading = true; store.loadError = ''
   try {
-    const data = await api<ShipmentCard[] | { cards: ShipmentCard[]; requests_allowed?: boolean; mail_enabled?: boolean; sync_error?: string; import?: { has_more?: boolean } }>('/shipments.php' + (force ? '?refresh=1' : ''), { cache: 'no-store' })
+    const data = await api<ShipmentCard[] | { cards: ShipmentCard[]; requests_allowed?: boolean; mail_enabled?: boolean; sync_error?: string }>('/shipments.php', { cache: 'no-store' })
     const cards = Array.isArray(data) ? data : data?.cards
     if (!Array.isArray(cards)) throw new Error(t('寄送列表响应无效，请刷新。'))
     if (mine !== generation) return false
@@ -89,9 +92,10 @@ export async function load(force = false): Promise<boolean> {
     else {
       store.requestsAllowed = !!data.requests_allowed
       if (typeof data.mail_enabled === 'boolean') store.mailEnabled = data.mail_enabled
-      store.syncNote = data.sync_error || (data.import?.has_more ? '还有更多申请，点击刷新继续载入。' : !data.mail_enabled ? '寄卡通知未启用，请检查邮件模板开关和邮件配置。' : '')
+      store.syncNote = data.sync_error || (!data.mail_enabled ? '寄卡通知未启用，请检查邮件模板开关和邮件配置。' : '')
     }
     hooks.afterLoad()
+    if (force) void syncNow(true)
     return true
   } catch (error) {
     if (mine !== generation) return false

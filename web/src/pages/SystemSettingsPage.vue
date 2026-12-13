@@ -1,19 +1,22 @@
 <script setup lang="ts">
-// 系统设置 (system administrator only): 用户管理 (accounts, member permissions and quotas), 注册与邀请, 系统功能 (the
-// public-log switch, default image quota), 发信服务器 (site-wide SMTP), 数据备份 (encrypted whole-site backups) and the
+// 系统设置 (system administrator only): 用户管理 (accounts, member permissions and quotas), 站点功能 (site-wide
+// switches with their defaults), 注册与邀请, 系统功能 (default image quota, the site-wide footer), 发信服务器 (site-wide SMTP), 数据备份 (encrypted whole-site backups) and the
 // platform 操作记录. The chosen tab is remembered in the address (#tab-users …). The four platform tabs share one
 // PlatformTab, so drafts survive switching between them. Members get a short notice; every API checks again.
 import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { Archive, ClipboardList, Server, SlidersHorizontal, Ticket, Users } from 'lucide-vue-next'
+import { Archive, ClipboardList, Server, SlidersHorizontal, Ticket, ToggleRight, Users } from 'lucide-vue-next'
 import { t } from '@/lib/i18n'
 import { siteLoaded, systemAdmin } from '@/lib/site'
 import PlatformTab, { type PlatformSection } from '@/components/settings/PlatformTab.vue'
 import MailServerCard from '@/components/settings/MailServerCard.vue'
 import BackupCard from '@/components/settings/BackupCard.vue'
+import FooterCard from '@/components/settings/FooterCard.vue'
+import SiteFeaturesCard from '@/components/settings/SiteFeaturesCard.vue'
 
 const tabs = [
   { id: 'tab-users', label: '用户管理', icon: Users, platform: 'users' },
+  { id: 'tab-site-features', label: '站点功能', icon: ToggleRight },
   { id: 'tab-registration', label: '注册与邀请', icon: Ticket, platform: 'registration' },
   { id: 'tab-features', label: '系统功能', icon: SlidersHorizontal, platform: 'features' },
   { id: 'tab-mail', label: '发信服务器', icon: Server },
@@ -25,7 +28,7 @@ const route = useRoute(), router = useRouter()
 const pick = (hash: string): TabId => (tabs.find(tab => '#' + tab.id === hash)?.id ?? tabs[0].id)
 const active = ref<TabId>(pick(route.hash))
 watch(() => route.hash, hash => { active.value = pick(hash) })
-// the mail server and backup cards are built (and read) the first time their tab is shown, then kept
+// the site features, mail server and backup cards are built (and read) the first time their tab is shown, then kept
 const visited = reactive(new Set<string>())
 watch(active, id => visited.add(id), { immediate: true })
 const current = computed(() => tabs.find(tab => tab.id === active.value)!)
@@ -63,7 +66,9 @@ function onKey(event: KeyboardEvent) {
 
       <section v-show="platformSection" id="systemPlatformPanel" role="tabpanel" :aria-labelledby="active + '-button'">
         <PlatformTab :active="!!platformSection" :section="platformSection || 'users'" />
+        <div v-if="visited.has('tab-features')" v-show="active === 'tab-features'" class="mt-5"><FooterCard /></div>
       </section>
+      <section v-show="active === 'tab-site-features'" id="tab-site-features" role="tabpanel" aria-labelledby="tab-site-features-button"><SiteFeaturesCard v-if="visited.has('tab-site-features')" /></section>
       <section v-show="active === 'tab-mail'" id="tab-mail" role="tabpanel" aria-labelledby="tab-mail-button"><MailServerCard v-if="visited.has('tab-mail')" /></section>
       <section v-show="active === 'tab-backup'" id="tab-backup" role="tabpanel" aria-labelledby="tab-backup-button"><BackupCard v-if="visited.has('tab-backup')" /></section>
     </template>

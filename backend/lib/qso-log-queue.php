@@ -105,15 +105,16 @@ function qso_log_replay_receipts(PDO $local, PDO $remote, array $bridge): array 
             $remote->beginTransaction();
             try { $row = receipt_qso($remote, $bridge, (int) $item['qso_id'], true); }
             catch (InvalidArgumentException $missing) { $row = null; }
-            if (!$row) $reason = 'Wavelog 中已找不到这条 QSO（可能已删除或不在授权台站），以 Wavelog 为准';
-            elseif (strcasecmp((string) $row['COL_CALL'], $item['call_sign']) !== 0 || $row['COL_TIME_ON'] !== $item['qso_time']) $reason = 'Wavelog 中这条 QSO 的呼号或时间已改变，以 Wavelog 为准';
+            // this site wins: the saved status is written even when Wavelog changed it meanwhile; only a QSO that is gone
+            // from Wavelog cannot take it
+            if (!$row) $reason = 'Wavelog 中已找不到这条 QSO（可能已删除或不在授权台站）';
             else {
                 $current = qso_log_status_value($row[$statusField]); $currentDate = qso_log_date_value($row[$dateField]);
                 if (qso_log_receipt_same($current, $currentDate, $targetStatus, $targetDate)) { $outcome = 'applied'; $reason = 'Wavelog 中已是相同状态'; }
-                elseif (qso_log_receipt_same($current, $currentDate, $item['base_status'], $item['base_date'])) {
+                else {
                     receipt_update($remote, $bridge, (int) $item['qso_id'], $item['kind'], (bool) $item['received'], $item['received'] ? (string) $item['received_date'] : gmdate('Y-m-d'));
                     $outcome = 'applied';
-                } else $reason = 'Wavelog 中的收卡状态在离线期间已被修改，以 Wavelog 为准';
+                }
             }
             $remote->commit();
         } catch (Throwable $error) {
