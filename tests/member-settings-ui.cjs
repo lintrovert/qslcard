@@ -2,7 +2,7 @@
 // a reminder with official links to get your own key, their own map starting from the built-in one, the saved
 // choice; the system administrator gets no choice. 邮件 → 发信邮箱 — the site mailbox by default; their own with a
 // provider list that fills in server / port / encryption, names what goes in the password box (授权码, app password,
-// password) and links to the provider's guide; test and save payloads; a saved password kept when left blank; back to
+// password) and links to the provider's guide (Outlook.com: account sign-in only, see mail-oauth-ui.cjs); test and save payloads; a saved password kept when left blank; back to
 // the site mailbox; the system administrator is pointed to 系统设置 → 发信服务器. 1280 / 390 px, light and dark.
 const assert=require('node:assert/strict'),path=require('node:path'),os=require('node:os');
 const {chromium}=require('./playwright.cjs');
@@ -14,7 +14,7 @@ const osm='https://tile.openstreetmap.org/{z}/{x}/{y}.png';
   for(const width of [1280,390])for(const theme of ['light','dark']){
    const page=await browser.newPage({locale:'zh-CN',viewport:{width,height:950},colorScheme:theme}),errors=[],writes=[];let member=true;
    const maps={map_type:'xyz',tile_url:osm,origin_grid:'PM95',attribution:'OpenStreetMap contributors',show_labels:0,overrides:{qso:null,dxcc:null,cards:null},use_site:true,site:{map_type:'tianditu_w',keyed:true}};
-   let mailbox={member:true,site_ready:true,mode:'site',settings:null};
+   let mailbox={member:true,site_ready:true,mode:'site',settings:null,oauth:{available:[],account:null}};
    page.on('pageerror',e=>errors.push(e.message));
    await page.addInitScript(theme=>{localStorage.setItem('qsl_theme',theme);localStorage.setItem('qsl_language','zh');sessionStorage.setItem('qsl_admin_token','fixture');},theme);
    await page.route('**/api/**',async route=>{
@@ -29,7 +29,7 @@ const osm='https://tile.openstreetmap.org/{z}/{x}/{y}.png';
      if(!member)return json({member:false,site_ready:true});
      if(req.method()==='POST'){writes.push(['mail-test',req.postDataJSON()]);return json({tested:true,message:'SMTP 连接及登录成功，未发送邮件。'});}
      if(req.method()==='PUT'){const body=req.postDataJSON();writes.push(['mail',body]);
-      mailbox=body.mode==='site'?{...mailbox,mode:'site',settings:null}:{...mailbox,mode:'own',settings:{provider:body.provider,host:body.host,port:body.port,encryption:body.encryption,username:body.username,from_name:body.from_name,password_set:true}};}
+      mailbox=body.mode==='site'?{...mailbox,mode:'site',settings:null}:{...mailbox,mode:'own',settings:{provider:body.provider,auth_type:body.auth_type,host:body.host,port:body.port,encryption:body.encryption,username:body.username,from_name:body.from_name,password_set:true}};}
      return json(mailbox);
     }
     if(name==='receipt-alerts.php')return json({enabled:false,include_message:true,recipient:{ready:true,email:'me@example.test'}});
@@ -71,8 +71,12 @@ const osm='https://tile.openstreetmap.org/{z}/{x}/{y}.png';
    assert.deepEqual([f.host,f.port,f.enc,f.secret,f.link],['smtp.qq.com','465','ssl','授权码','https://help.mail.qq.com/detail/106/985'],'QQ preset');
    assert.match(f.guide,/密码框填写：授权码/);assert.match(f.guide,/生成授权码/);
    assert.equal(await page.getAttribute('#mailboxHost','readonly'),'','Preset server is fixed');
-   await page.selectOption('#mailboxProvider','outlook');f=await fields();
-   assert.deepEqual([f.host,f.port,f.enc,f.secret],['smtp-mail.outlook.com','587','tls','密码'],'Outlook preset');assert.match(f.guide,/OAuth/);
+   await page.selectOption('#mailboxProvider','outlook');
+   assert.deepEqual([await page.inputValue('#mailboxHost'),await page.inputValue('#mailboxPort'),await page.inputValue('#mailboxEncryption')],['smtp-mail.outlook.com','587','tls'],'Outlook preset');
+   assert.equal(await page.locator('#mailboxPassword').count(),0,'Outlook.com has no password box');assert.equal(await page.locator('#mailboxAuthPassword').count(),0,'Outlook.com signs in with OAuth only');
+   assert.match(await page.textContent('#mailboxGuide'),/不再接受用密码发信/);assert.match(await page.textContent('#mailboxOAuthMissing'),/系统管理员尚未开放 Microsoft 账号授权/);
+   await page.selectOption('#mailboxProvider','office365');f=await fields();
+   assert.deepEqual([f.host,f.port,f.enc,f.secret],['smtp.office365.com','587','tls','密码'],'Microsoft 365 opens on its password while no app is set up');assert.match(f.guide,/经过身份验证的 SMTP/);assert.match(f.guide,/默认关闭/);
    await page.selectOption('#mailboxProvider','gmail');f=await fields();
    assert.deepEqual([f.host,f.secret,f.link],['smtp.gmail.com','应用专用密码','https://support.google.com/accounts/answer/185833'],'Gmail preset');
    await page.selectOption('#mailboxProvider','exmail');f=await fields();assert.equal(f.host,'smtp.exmail.qq.com');assert.match(f.guide,/客户端专用密码/);
@@ -81,9 +85,9 @@ const osm='https://tile.openstreetmap.org/{z}/{x}/{y}.png';
    await page.selectOption('#mailboxProvider','qq');
    await page.fill('#mailboxUsername','12345@qq.com');await page.fill('#mailboxPassword','abcdabcdabcdabcd');await page.fill('#mailboxFromName','VR2ABC');
    await page.click('#mailboxTest');await page.waitForFunction(()=>document.getElementById('mailboxStatus')?.textContent==='SMTP 连接及登录成功，未发送邮件。');
-   assert.deepEqual(writes.at(-1),['mail-test',{action:'test',settings:{provider:'qq',host:'smtp.qq.com',port:465,encryption:'ssl',username:'12345@qq.com',password:'abcdabcdabcdabcd',from_name:'VR2ABC'}}]);
+   assert.deepEqual(writes.at(-1),['mail-test',{action:'test',settings:{provider:'qq',auth_type:'password',host:'smtp.qq.com',port:465,encryption:'ssl',username:'12345@qq.com',password:'abcdabcdabcdabcd',from_name:'VR2ABC'}}]);
    await page.click('#mailboxSave');await page.waitForFunction(()=>document.getElementById('mailboxStatus')?.textContent==='发信邮箱已保存');
-   assert.deepEqual(writes.at(-1),['mail',{mode:'own',provider:'qq',host:'smtp.qq.com',port:465,encryption:'ssl',username:'12345@qq.com',password:'abcdabcdabcdabcd',from_name:'VR2ABC'}]);
+   assert.deepEqual(writes.at(-1),['mail',{mode:'own',provider:'qq',auth_type:'password',host:'smtp.qq.com',port:465,encryption:'ssl',username:'12345@qq.com',password:'abcdabcdabcdabcd',from_name:'VR2ABC'}]);
    assert.equal(await page.inputValue('#mailboxPassword'),'','Password cleared after saving');
    assert.equal(await page.getAttribute('#mailboxPassword','placeholder'),'已保存，留空不修改');assert.equal(await page.getAttribute('#mailboxPassword','required'),null);
    await page.click('#mailboxSave');await page.waitForFunction(()=>document.getElementById('mailboxStatus')?.textContent==='发信邮箱已保存');

@@ -25,6 +25,16 @@ function create_mailer(array $config): \PHPMailer\PHPMailer\PHPMailer
         if ($mail->SMTPAuth && $mail->SMTPSecure === '') { throw new RuntimeException('SMTP 身份验证需要加密连接。'); }
         $mail->SMTPAutoTLS = $config['encryption'] !== 'none';
         $mail->SMTPOptions = ['ssl' => ['verify_peer' => true, 'verify_peer_name' => true, 'allow_self_signed' => false]];
+        if ($mail->SMTPAuth && ($config['auth_type'] ?? 'password') === 'oauth') {
+            // signed in with Google / Microsoft (mail-oauth.php): the authorized account signs in and sends
+            require_once __DIR__ . '/mail-oauth-token.php';
+            $owner = (string) ($config['oauth_owner'] ?? MAIL_OAUTH_SITE);
+            $account = mail_oauth_account($owner);
+            if ($account === null) { throw new MailOAuthError('发信邮箱尚未授权，请在设置中完成授权。'); }
+            $mail->AuthType = 'XOAUTH2'; $mail->Username = $account['email']; $mail->Password = '';
+            $mail->setOAuth(new QslMailOAuth($owner));
+            $config['from_address'] = $account['email'];
+        }
     } elseif ($config['transport'] === 'mail') {
         $mail->isMail();
     } else { throw new RuntimeException('不支持的邮件传输方式。'); }
@@ -46,6 +56,8 @@ function send_site_mail(string $recipient, string $subject, string $body, string
     site_mail_apply($mail, $body, $language, $station);   // automatic-mail line + station / Powered By NPCTeam signature
     try { $mail->send(); }
     catch (\Throwable $error) {
+        // an authorization that needs the person (expired, app removed) says so; nothing else of the server's answer is shown
+        for ($cause = $error; $cause; $cause = $cause->getPrevious()) if ($cause instanceof MailOAuthError) throw new RuntimeException($cause->getMessage());
         // Never expose SMTP server responses, credentials or recipient data.
         throw new RuntimeException('邮件发送失败，请检查服务器、端口、加密方式及授权码。');
     } finally { $mail->smtpClose(); }

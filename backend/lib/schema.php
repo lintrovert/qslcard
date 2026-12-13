@@ -9,6 +9,7 @@ function qsl_schema_manifest(): array
         'schema.sql' => ['qsl_cards' => 'id,record_no,call_sign,sent_date,address,received_date,return_address,incoming_card_received,visitor_message,status,public_token,created_at,updated_at'],
         'integrations.sql'=>['qsl_integrations'=>'owner,mode,envelope,updated_at','qsl_integration_audit'=>'id,actor,owner,action,created_at'],
         'account-mail.sql'=>['qsl_account_mail'=>'owner,envelope,updated_at'],
+        'mail-oauth.sql'=>['qsl_mail_oauth'=>'owner,provider,email,envelope,status,updated_at','qsl_mail_oauth_pending'=>'state_hash,owner,mailbox,verifier,redirect_uri,expires_at'],
         'platform-audit.sql'=>['qsl_platform_audit'=>'id,actor,action,target,details,created_at'],
         'security-events.sql'=>['admin_security_events'=>'id,install_version,event,affected_count,created_at'],
         'recovery-directory.sql'=>['qsl_recovery_directory'=>'owner,email_hash,install_version','qsl_recovery_directory_state'=>'id,install_version'],

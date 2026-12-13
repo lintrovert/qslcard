@@ -1,6 +1,7 @@
 const assert=require('node:assert/strict'),path=require('node:path'),os=require('node:os');
 const {chromium}=require('./playwright.cjs');
-const stored={enabled:true,transport:'smtp',host:'smtp.office365.com',port:587,encryption:'tls',auth:true,username:'station@example.test',from_address:'station@example.test',from_name:'Station',reply_to:'',timeout:15,password_set:true};
+const oauth={available:[],account:null,apps:{google:{client_id:'',secret_set:false},microsoft:{client_id:'',secret_set:false}},redirect_uri:'https://qsl.example.test/api/mail-oauth.php'};
+const stored={provider:'custom',auth_type:'password',oauth,enabled:true,transport:'smtp',host:'smtp.office365.com',port:587,encryption:'tls',auth:true,username:'station@example.test',from_address:'station@example.test',from_name:'Station',reply_to:'',timeout:15,password_set:true};
 const template={settings:{enabled:true,bilingual:false,subject_zh:'s',body_zh:'b',subject_en:'s',body_en:'b',subject_ja:'s',body_ja:'b',subject_fr:'s',body_fr:'b',subject_ru:'s',body_ru:'b'},defaults:{},footers:{},mail_ready:true,from_address:'station@example.test'};
 async function open(browser,{width,theme,role,address='/account#tab-mail'}){
   const page=await browser.newPage({locale:'zh-CN',viewport:{width,height:1100}});const errors=[],calls=[];
@@ -38,13 +39,13 @@ async function open(browser,{width,theme,role,address='/account#tab-mail'}){
    const {page,errors,calls}=await open(browser,{width,theme,role:'root',address:'/system#tab-mail'});
    await page.waitForFunction(()=>document.getElementById('mailServerSection')?.hidden===false);
    await page.waitForFunction(()=>document.getElementById('mailServerDetails')?.open); // the 系统设置 tab opens it
-   assert.equal(await page.inputValue('#mailHost'),'smtp.office365.com');assert.equal(await page.inputValue('#mailPassword'),'','Password never prefilled');
+   assert.equal(await page.inputValue('#mailProvider'),'custom');assert.equal(await page.inputValue('#mailHost'),'smtp.office365.com');assert.equal(await page.inputValue('#mailPassword'),'','Password never prefilled');
    assert.match(await page.textContent('#mailPasswordState'),/已设置/);
    await page.fill('#mailHost','smtp.new.example.test');assert.match(await page.textContent('#mailPasswordState'),/须重新填写密码/);
    await page.click('#mailServerSave');await page.waitForFunction(()=>/须重新填写密码或授权码/.test(document.getElementById('mailServerStatus').textContent));
    await page.fill('#mailHost','smtp.office365.com');await page.fill('#mailFromName','New Name');await page.click('#mailServerSave');
    await page.waitForFunction(()=>document.getElementById('mailServerStatus')?.textContent.includes('已保存'));
-   const put=calls.filter(c=>c.method==='PUT').at(-1).body;assert.equal(put.password,'');assert.equal(put.from_name,'New Name');assert.equal(put.port,587);assert.equal(put.auth,true);
+   const put=calls.filter(c=>c.method==='PUT').at(-1).body;assert.equal(put.password,'');assert.equal(put.from_name,'New Name');assert.equal(put.port,587);assert.equal(put.auth,true);assert.equal(put.provider,'custom');assert.equal(put.auth_type,'password');
    await page.click('#mailServerTest');await page.waitForFunction(()=>document.getElementById('mailServerStatus')?.textContent.includes('未发送邮件'));
    assert.equal(calls.filter(c=>c.method==='POST').at(-1).body.action,'test');
    await page.uncheck('#mailAuth');assert.ok(await page.locator('#mailAuthFields').isHidden());await page.selectOption('#mailTransport','mail');assert.ok(await page.locator('#mailSmtpFields').isHidden());

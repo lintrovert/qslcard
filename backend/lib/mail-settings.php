@@ -2,7 +2,9 @@
 declare(strict_types=1);
 // Site-wide outgoing mail (SMTP) settings editable from the web by the root administrator.
 // Stored in backend/config.php ('mail'); the password is write-only and, when the file already
-// uses the credential vault, sealed together with the Wavelog credentials.
+// uses the credential vault, sealed together with the Wavelog credentials. A preset (mail-providers.php) fixes the
+// server and makes the account the sender; OAuth mailboxes sign in with an authorization from mail-oauth.php.
+require_once __DIR__ . '/mail-providers.php';
 
 function mail_settings_public(array $mail): array {
     $out = [];
@@ -12,12 +14,17 @@ function mail_settings_public(array $mail): array {
     $out['enabled'] = (bool) $out['enabled']; $out['auth'] = (bool) $out['auth'];
     $out['port'] = (int) $out['port']; $out['timeout'] = (int) $out['timeout'];
     $out['password_set'] = is_string($mail['password'] ?? null) && $mail['password'] !== '';
+    $out['provider'] = is_string($mail['provider'] ?? null) && isset(MAIL_PROVIDERS[$mail['provider']]) ? $mail['provider'] : mail_provider_guess($mail);
+    $out['auth_type'] = ($mail['auth_type'] ?? 'password') === 'oauth' ? 'oauth' : 'password';
     return $out;
 }
 
-/** Validates a full candidate configuration; reuses the stored password only when the destination is unchanged. */
-function mail_settings_validate(array $input, array $current): array {
-    $text = static function (string $key, int $max, bool $required = false) use ($input): string {
+/**
+ * Validates a full candidate configuration; reuses the stored password only when the destination is unchanged.
+ * $oauth: this mailbox's authorization (mail_oauth_account), needed when it signs in with OAuth.
+ */
+function mail_settings_validate(array $input, array $current, ?array $oauth = null): array {
+    $text = static function (string $key, int $max, bool $required = false) use (&$input): string {   // by reference: sees the preset's server below
         $value = $input[$key] ?? '';
         if (!is_string($value) || strlen($value) > $max || preg_match('/[\x00-\x1F\x7F]/', $value)) throw new InvalidArgumentException('邮件设置字段格式无效：' . $key);
         $value = trim($value);
@@ -30,13 +37,16 @@ function mail_settings_validate(array $input, array $current): array {
     $mail['from_address'] = $text('from_address', 254);
     $mail['from_name'] = $text('from_name', 128);
     $mail['reply_to'] = $text('reply_to', 254);
-    if (($mail['enabled'] || $mail['from_address'] !== '') && !filter_var($mail['from_address'], FILTER_VALIDATE_EMAIL)) throw new InvalidArgumentException('请填写有效的发件人邮箱。');
     if ($mail['reply_to'] !== '' && !filter_var($mail['reply_to'], FILTER_VALIDATE_EMAIL)) throw new InvalidArgumentException('回复邮箱格式不正确。');
     $timeout = filter_var($input['timeout'] ?? 15, FILTER_VALIDATE_INT, ['options' => ['min_range' => 3, 'max_range' => 60]]);
     if ($timeout === false) throw new InvalidArgumentException('发信超时须为 3–60 秒。');
     $mail['timeout'] = $timeout;
-    $mail += ['host' => '', 'port' => 587, 'encryption' => 'tls', 'auth' => false, 'username' => '', 'password' => ''];
+    $mail += ['provider' => 'custom', 'auth_type' => 'password', 'host' => '', 'port' => 587, 'encryption' => 'tls', 'auth' => false, 'username' => '', 'password' => ''];
     if ($mail['transport'] === 'smtp') {
+        $mail['provider'] = $input['provider'] ?? 'custom';
+        $preset = mail_provider($mail['provider']);
+        if (isset($preset['host'])) $input = array_replace($input, ['host' => $preset['host'], 'port' => $preset['port'], 'encryption' => $preset['encryption'], 'auth' => true]);
+        $mail['auth_type'] = mail_provider_auth($mail['provider'], $input['auth_type'] ?? null);
         $mail['host'] = $text('host', 253, $mail['enabled']);
         if ($mail['host'] !== '' && !preg_match('/^(?:[a-zA-Z0-9][a-zA-Z0-9.-]*|\[[a-fA-F0-9:]+\])$/D', $mail['host'])) throw new InvalidArgumentException('SMTP 主机格式不正确。');
         $port = filter_var($input['port'] ?? 587, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1, 'max_range' => 65535]]);
@@ -46,19 +56,28 @@ function mail_settings_validate(array $input, array $current): array {
         if (!in_array($mail['encryption'], ['tls', 'ssl', 'none'], true)) throw new InvalidArgumentException('加密方式只能是 STARTTLS、SSL/TLS 或不加密。');
         if (!is_bool($input['auth'] ?? null)) throw new InvalidArgumentException('请选择是否需要 SMTP 身份验证。');
         $mail['auth'] = $input['auth'];
-        if ($mail['auth']) {
+        if ($mail['auth_type'] === 'oauth') {
+            $google = $preset['oauth'] === 'google';   // whole sentences, so each one can be translated
+            if ($oauth === null || $oauth['provider'] !== $preset['oauth']) throw new InvalidArgumentException($google ? '请先用 Google 账号授权。' : '请先用 Microsoft 账号授权。');
+            if ($oauth['status'] !== 'ok') throw new InvalidArgumentException($google ? 'Google 账号授权已失效，请重新授权。' : 'Microsoft 账号授权已失效，请重新授权。');
+            // the authorized account signs in and is the sender; no password is kept
+            $mail['auth'] = true; $mail['username'] = $oauth['email']; $mail['from_address'] = $oauth['email'];
+        } elseif ($mail['auth']) {
             if ($mail['encryption'] === 'none') throw new InvalidArgumentException('SMTP 身份验证请使用 STARTTLS 或 SSL/TLS。');
             $mail['username'] = $text('username', 254, true);
             $password = $input['password'] ?? '';
             if (!is_string($password) || strlen($password) > 1024 || str_contains($password, "\0")) throw new InvalidArgumentException('密码或授权码格式无效。');
             if ($password === '') {
-                $sameDestination = ($current['transport'] ?? 'smtp') === 'smtp' && ($current['host'] ?? '') === $mail['host'] && ($current['username'] ?? '') === $mail['username'] && !empty($current['auth']);
+                $sameDestination = ($current['transport'] ?? 'smtp') === 'smtp' && ($current['host'] ?? '') === $mail['host'] && ($current['username'] ?? '') === $mail['username'] && !empty($current['auth'])
+                    && ($current['auth_type'] ?? 'password') === 'password';
                 if (!$sameDestination || !is_string($current['password'] ?? null) || $current['password'] === '') throw new InvalidArgumentException('修改了主机、用户名或首次启用身份验证时，须重新填写密码或授权码。');
                 $password = $current['password'];
             }
             $mail['password'] = $password;
+            if ($mail['provider'] !== 'custom') $mail['from_address'] = $mail['username'];   // a mail service sends only as the signed-in account
         }
     }
+    if (($mail['enabled'] || $mail['from_address'] !== '') && !filter_var($mail['from_address'], FILTER_VALIDATE_EMAIL)) throw new InvalidArgumentException('请填写有效的发件人邮箱。');
     return $mail;
 }
 
@@ -70,7 +89,11 @@ function mail_settings_test(array $mail): void {
     if (!filter_var($probe['from_address'], FILTER_VALIDATE_EMAIL)) throw new InvalidArgumentException('测试连接前请填写有效的发件人邮箱。');
     try { $mailer = create_mailer($probe); } catch (Throwable $e) { throw new InvalidArgumentException('邮件设置不完整：' . $e->getMessage()); }
     try { if (!$mailer->smtpConnect()) throw new RuntimeException('connect'); }
-    catch (Throwable $e) { throw new InvalidArgumentException('无法连接或登录 SMTP 服务器，请检查主机、端口、加密方式、用户名和授权码。'); }
+    catch (Throwable $e) {
+        for ($cause = $e; $cause; $cause = $cause->getPrevious()) if ($cause instanceof MailOAuthError) throw new InvalidArgumentException($cause->getMessage());
+        throw new InvalidArgumentException(($mail['auth_type'] ?? '') === 'oauth' ? '授权的账号无法登录 SMTP 服务器。请确认这个邮箱允许 SMTP 发信（Microsoft 365 需由组织管理员开启“经过身份验证的 SMTP”），或重新授权。'
+            : '无法连接或登录 SMTP 服务器，请检查主机、端口、加密方式、用户名和授权码。');
+    }
     finally { $mailer->smtpClose(); }
 }
 
