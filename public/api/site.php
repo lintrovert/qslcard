@@ -21,4 +21,6 @@ require_once __DIR__.'/../../backend/lib/qso-log-scheduler.php';qso_log_schedule
 // Optional automatic tracking lookup (off until an API key is configured): at most hourly, after the response.
 require_once __DIR__.'/../../backend/lib/tracking.php';tracking_schedule_background();
 require_once __DIR__.'/../../backend/lib/visitor-mails.php';visitor_mail_background();
+// Operation log retention: once a day, after the response, records past the period move into the archives.
+require_once __DIR__.'/../../backend/lib/audit-archive.php';audit_retention_background();
 json_response(['data' => ['footer'=>$footer,'authenticated'=>$session, 'site_name' => app_config()['app']['site_name'] ?? 'QSL 卡片寄送管理', 'account_login' => !empty(app_config()['app']['admin_password_hash']), 'mail_enabled' => !empty(app_config()['mail']['enabled']), 'wavelog_available'=>$ready&&$permissions['wavelog'],'requests_available'=>$ready&&$permissions['requests'],'site_features'=>$siteFeatures,'tenant_id'=>$GLOBALS['platform_tenant']['id']??null]]);

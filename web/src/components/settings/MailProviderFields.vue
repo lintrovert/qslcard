@@ -72,7 +72,8 @@ async function disconnect() {
 
     <div v-if="form.auth_type === 'oauth'" :id="id('OAuth')" class="grid gap-3 rounded-lg border bg-muted/30 p-3 sm:col-span-2">
       <p v-if="!appReady" :id="id('OAuthMissing')" class="text-sm text-warning">
-        {{ site ? t('请先在下方“OAuth 应用”中填写 {0} 的客户端 ID 和客户端密钥。', [oauthName]) : t('系统管理员尚未开放 {0} 账号授权，请改用其他邮箱或登录方式。', [oauthName]) }}
+        {{ site ? t('请先在“系统设置 → 账户管理 → OAuth 应用”中填写 {0} 的客户端 ID 和客户端密钥。', [oauthName]) : t('系统管理员尚未开放 {0} 账号授权，请改用其他邮箱或登录方式。', [oauthName]) }}
+        <RouterLink v-if="site" :id="id('OAuthAppsLink')" :to="{ path: '/system', hash: '#tab-users' }" class="font-medium text-primary hover:underline">{{ t('前往设置') }}</RouterLink>
       </p>
       <template v-else>
         <p :id="id('OAuthAccount')" :class="['flex flex-wrap items-center gap-1.5 text-sm', account?.status === 'expired' ? 'text-warning' : '']">

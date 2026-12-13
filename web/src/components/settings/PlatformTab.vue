@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// The account platform, shown in parts (`section`): in 系统设置 (system administrator) 用户管理 = new accounts and
+// The account platform, shown in parts (`section`): in 系统设置 (system administrator) 账户管理 = new accounts and
 // every member with their permissions and quota, 注册与邀请 = how long invite codes last, invite codes and the sign-up
 // address (the sign-up and invite switches are in 站点功能), 系统功能 = default image quota, 操作记录 = the platform
 // log; in 用户设置 a member's own invite codes. All parts stay built (only shown or hidden), so drafts survive switching. Read each time it is shown or switches part (other tabs can change the

@@ -19,7 +19,7 @@
 
 ## OAuth 应用（只需系统管理员设置一次）
 
-账号授权需要系统管理员先在 Google 和 / 或 Microsoft 注册一个应用，把客户端 ID 和客户端密钥填到「系统设置 → 发信服务器 → OAuth 应用」。两边都填页面上显示的同一个重定向 URI：`https://<本站域名>/api/mail-oauth.php`。只填一边时，另一边的服务商只能用密码（Outlook.com 则无法使用）。
+账号授权需要系统管理员先在 Google 和 / 或 Microsoft 注册一个应用，把客户端 ID 和客户端密钥填到「系统设置 → 账户管理 → OAuth 应用」（「发信服务器」页有一句提示和链接；尚未设置应用时，选了授权的邮箱也会提示去那里填写）。两边都填页面上显示的同一个重定向 URI：`https://<本站域名>/api/mail-oauth.php`。只填一边时，另一边的服务商只能用密码（Outlook.com 则无法使用）。
 
 同一套应用也用于[用 Google / Microsoft 账号登录](login-oauth.md)：只用来登录时，下面与发信有关的步骤（Gmail API、`https://mail.google.com/`、`SMTP.Send`、`offline_access`）可以省略。
 
@@ -91,4 +91,4 @@
 ## 测试
 
 - `tests/mail-oauth-smoke.php`：假的令牌服务器和 SMTP 服务器，覆盖授权地址与 PKCE、回跳的各种结果、`state` 只能用一次、加密保存、刷新与 refresh token 轮换、`invalid_grant`、XOAUTH2 登录、OAuth 应用的保存与移除、权限和操作记录。
-- `tests/mail-oauth-ui.cjs`：两张设置卡在 1280 / 390 / 320 宽度、浅色和深色下的显示与操作（接口为模拟）。
+- `tests/mail-oauth-ui.cjs`：两张设置卡在 1280 / 390 / 320 宽度、浅色和深色下的显示与操作（接口为模拟）；发信服务器页没有 OAuth 应用卡，从提示链接到「账户管理」设置后，回到发信服务器页未保存的选择可以直接授权。

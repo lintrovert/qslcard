@@ -3,7 +3,7 @@
 系统管理员和成员都可以在「用户设置 → 账号与安全 → 第三方账号登录」绑定一个 Google 账号、一个 Microsoft 账号，之后在登录页点「使用 Google 账号登录」「使用 Microsoft 账号登录」，不用输入密码。
 
 - 只能登录已有账号：没有绑定的 Google / Microsoft 账号不会自动注册，登录页提示先用账号和密码登录再去绑定。
-- 使用发信邮箱的同一套 OAuth 应用（「系统设置 → 发信服务器 → OAuth 应用」，见[发信邮箱与账号授权](mail-oauth.md)），重定向 URI 也是同一个 `https://<本站域名>/api/mail-oauth.php`，不需要另外注册。只设置了一边时，登录页和绑定卡片只显示那一边。
+- 使用发信邮箱的同一套 OAuth 应用（「系统设置 → 账户管理 → OAuth 应用」，见[发信邮箱与账号授权](mail-oauth.md)），重定向 URI 也是同一个 `https://<本站域名>/api/mail-oauth.php`，不需要另外注册。只设置了一边时，登录页和绑定卡片只显示那一边。
 - 登录后同样会问“保存登录信息？”，与密码登录一样：保存则 30 天内保持登录，否则一小时无操作自动退出。
 
 ## OAuth 应用需要的范围
@@ -17,7 +17,7 @@
 
 ## 绑定
 
-1. 在「第三方账号登录」填当前密码，点「绑定 Google 账号」或「绑定 Microsoft 账号」。页面 POST `api/account-security.php {action:'oauth_bind', provider, current_password}`：与改邮箱、改密码共用当前密码验证和限流；密码正确才返回服务商的授权地址，整页跳转。
+1. 在「第三方账号登录」点「绑定 Google 账号」或「绑定 Microsoft 账号」，在弹出的窗口中输入当前密码后点「继续」（密码不对时窗口保留并显示原因，可直接重试；「取消」或 Esc 关闭，不发送任何请求）。页面 POST `api/account-security.php {action:'oauth_bind', provider, current_password}`：与改邮箱、改密码共用当前密码验证和限流；密码正确才返回服务商的授权地址，整页跳转。
 2. 服务商带着 `code` 和 `state` 回到 `GET /api/mail-oauth.php`（`state` 以 `l.` 开头的交给登录流程）。后端用 PKCE 校验码换取 ID token，核对 `aud`（本站客户端 ID）、`iss`（Google / Microsoft 的签发方）和有效期。ID token 直接从服务商的令牌接口经 TLS 取得，按 OpenID Connect 规范可不再验签。
 3. 账号以服务商给的稳定 ID 识别，不用邮箱（邮箱可能换主人）：Google 用 `sub`，且要求邮箱已验证；Microsoft 用 `tid` + `oid`（同一个人在同一租户下不变），缺少时用 `sub`。
 4. 跳回 `/account?login_oauth=bound|taken|denied|expired|failed&provider=…#tab-account`，页面显示结果后从地址中去掉这些参数。`taken` 表示这个 Google / Microsoft 账号已经绑定了本站的另一个账号。重新绑定同一服务商会替换原来的绑定。

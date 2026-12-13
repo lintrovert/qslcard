@@ -1,5 +1,6 @@
 <script setup lang="ts">
-// 用户设置 → 数据: the business operation log of this account (loaded when opened). The site-wide encrypted backups
+// 用户设置 → 数据: the business operation log of this account (loaded when opened), with its retention period and
+// archives (AuditRetention). The site-wide encrypted backups
 // are in 系统设置 → 数据备份 (BackupCard).
 import { reactive } from 'vue'
 import { ClipboardList, RefreshCw } from 'lucide-vue-next'
@@ -9,13 +10,14 @@ import Button from '@/components/ui/Button.vue'
 import Field from '@/components/ui/Field.vue'
 import NativeSelect from '@/components/ui/NativeSelect.vue'
 import SettingsCard from './SettingsCard.vue'
+import AuditRetention, { type ArchivedItem } from './AuditRetention.vue'
 
 // ---- business log (loaded when opened) ----
 const entityNames: Record<string, string> = { card: '寄送记录', plan: '申请', qso: 'QSO', qso_receipt: 'QSO 收卡', template: '邮件模板', settings: '设置', eqsl_proof: 'eQSL 凭证' }
 const fieldNames: Record<string, string> = {
   call_sign: '呼号', sent_date: '寄出日期', address: '地址', received_date: '签收日期', return_address: '回邮地址', incoming_card_received: '来卡状态', visitor_message: '留言', status: '状态', notification: '通知邮箱',
   incoming_details: '来卡详情', recipient_name: '收件人', email: '邮箱', planned_date: '计划日期', approval: '审核', received: '收妥', replied: '已回卡', scheduled: '排期', notes: '备注', dispatched_date: '实际寄出日期',
-  notice_status: '邮件状态', sync_status: '同步状态', reply_plan: '回卡安排', enabled: '开关', bilingual: '双语', eqsl_enabled: 'eQSL 开关', eqsl_notice: 'eQSL 提示', map_type: '地图类型', tile_url: '瓦片地址', attribution: '署名', show_labels: '标签', map_qso: 'QSO 地图', map_dxcc: 'DXCC 地图', map_cards: '卡片地图', use_site_map: '使用站点地图', own_mailbox: '发信邮箱', auth_type: '登录方式', oauth: '账号授权', oauth_google: 'Google OAuth 应用', oauth_microsoft: 'Microsoft OAuth 应用', transport: '发信方式', from_address: '发件人邮箱', provider: '邮箱服务商', host: 'SMTP 服务器', port: '端口', encryption: '加密方式', username: '账号', password: '密码', from_name: '发件人名称', show_time: '显示通联时间', search_enabled: '呼号查询', map_enabled: '网格地图', recent_count: '每页 QSO 数',
+  notice_status: '邮件状态', sync_status: '同步状态', reply_plan: '回卡安排', enabled: '开关', bilingual: '双语', eqsl_enabled: 'eQSL 开关', eqsl_notice: 'eQSL 提示', map_type: '地图类型', tile_url: '瓦片地址', attribution: '署名', show_labels: '标签', map_qso: 'QSO 地图', map_dxcc: 'DXCC 地图', map_cards: '卡片地图', use_site_map: '使用站点地图', own_mailbox: '发信邮箱', auth_type: '登录方式', oauth: '账号授权', oauth_google: 'Google OAuth 应用', oauth_microsoft: 'Microsoft OAuth 应用', transport: '发信方式', from_address: '发件人邮箱', provider: '邮箱服务商', host: 'SMTP 服务器', port: '端口', encryption: '加密方式', username: '账号', password: '密码', from_name: '发件人名称', retention_days: '保留期', show_time: '显示通联时间', search_enabled: '呼号查询', map_enabled: '网格地图', recent_count: '每页 QSO 数',
 }
 const kinds: Record<string, string> = { qr: '含二维码', address: '仅地址', paper: '纸卡', eqsl: 'eQSL', D: '直邮回卡', B: '卡片局回卡', create: '新增', update: '修改', delete: '删除',
   requests: '来卡申请', request_previews: '来卡申请查询', confirm: '访客扫码签收', eqsl_upload: 'eQSL 凭证图片', request_alert: '新申请提醒（发给本站）', registration_code: '注册验证码' }
@@ -32,7 +34,7 @@ function describe(item: AuditItem) {
   const target = [d.record_no, d.call_sign].filter(Boolean).join(' ')
   if (target) parts.push(target); else if (item.entity_id) parts.push(t(entityNames[item.entity] || item.entity) + ' #' + item.entity_id)
   if (Array.isArray(d.fields)) parts.push(d.fields.length ? t('修改：') + d.fields.map(name => field(name, item.entity)).join(t('、')) : t('无字段变化'))
-  if (d.count !== undefined) parts.push(t('{0} 张', [d.count]))
+  if (d.count !== undefined) parts.push(item.action === 'audit_archive' ? t('{0} 条', [d.count]) : t('{0} 张', [d.count]))
   if (d.kind) parts.push(t(kinds[d.kind] || d.kind))
   if (d.received !== undefined) parts.push(t(d.received ? '已收到' : '未收到'))
   if (d.sent_date) parts.push(t('寄出 {0}', [d.sent_date]))
@@ -55,6 +57,7 @@ async function loadAudit(reset: boolean) {
   } catch (error) { audit.message = (error as Error).message }
   finally { audit.busy = false }
 }
+const archived = (item: ArchivedItem) => item as unknown as AuditItem
 const when = (value: string) => { const date = new Date(value); return Number.isNaN(date.getTime()) ? t('时间未知') : date.toLocaleString() }
 
 </script>
@@ -78,6 +81,14 @@ const when = (value: string) => { const date = new Date(value); return Number.is
         </div>
       </div>
       <div><Button id="businessAuditMore" :hidden="!audit.cursor" variant="outline" size="sm" :disabled="audit.busy" @click="loadAudit(false)">{{ t('加载更早记录') }}</Button></div>
+      <AuditRetention log="business" id-prefix="businessAudit" :active="audit.open" :filters="{ entity: audit.entity }" @changed="loadAudit(true)">
+        <template #row="{ item, actions }">
+          <div class="flex flex-wrap items-start justify-between gap-x-4 gap-y-1 px-3.5 py-2.5 text-sm">
+            <div class="min-w-0 flex-1 [overflow-wrap:anywhere]"><strong class="font-medium">{{ t(actions[item.action] || item.action) }}</strong><span class="text-muted-foreground">{{ ' ' + describe(archived(item)) }}</span></div>
+            <time class="text-xs text-muted-foreground tabular-nums">{{ when(item.created_at) }}</time>
+          </div>
+        </template>
+      </AuditRetention>
     </SettingsCard>
   </div>
 </template>

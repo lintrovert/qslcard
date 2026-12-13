@@ -2,12 +2,13 @@
 // 系统设置 → 发信服务器: the outgoing mail server shared by the whole site (system administrator only; the server
 // answers 403 to anyone else and the card stays hidden). The mailbox part is MailProviderFields: provider presets with
 // their guides, a password / authorization code (write-only) or Google / Microsoft sign-in (OAuth). A preset sends as
-// the signed-in account, so the sender address follows it. Below, the OAuth apps that sign-in uses (MailOAuthAppsCard).
-import { computed, onMounted, reactive, ref } from 'vue'
-import { Server } from 'lucide-vue-next'
+// the signed-in account, so the sender address follows it. The Google / Microsoft apps that OAuth sign-in uses are set in
+// 系统设置 → 账户管理 → OAuth 应用 (MailOAuthAppsCard); apps saved there while this card is open are picked up here.
+import { computed, onMounted, reactive, ref, watch } from 'vue'
+import { ArrowRight, Server } from 'lucide-vue-next'
 import { api, ApiError } from '@/lib/api'
 import { t } from '@/lib/i18n'
-import { mailOAuthReturnText, mailPresets, takeMailOAuthReturn, type MailAuth, type MailForm, type MailOAuthInfo, type MailOAuthReturn, type MailProvider } from '@/lib/mail-providers'
+import { mailOAuthReturnText, mailPresets, savedOAuthApps, takeMailOAuthReturn, type MailAuth, type MailForm, type MailOAuthInfo, type MailOAuthReturn, type MailProvider } from '@/lib/mail-providers'
 import Button from '@/components/ui/Button.vue'
 import Field from '@/components/ui/Field.vue'
 import Input from '@/components/ui/Input.vue'
@@ -15,7 +16,6 @@ import NativeSelect from '@/components/ui/NativeSelect.vue'
 import SettingsCard from './SettingsCard.vue'
 import StatusLine from './StatusLine.vue'
 import MailProviderFields from './MailProviderFields.vue'
-import MailOAuthAppsCard from './MailOAuthAppsCard.vue'
 
 interface Mail {
   enabled: boolean; transport: string; provider: MailProvider; auth_type: MailAuth; host: string; port: number; encryption: string; auth: boolean; username: string
@@ -52,6 +52,8 @@ const saveMail = () => runMail('正在保存', async () => { fillMail(await api<
 const testMail = () => runMail('正在连接', async () => t((await api<{ message: string }>('/mail-settings.php', { method: 'POST', body: JSON.stringify({ action: 'test', settings: collect() }) }, true)).message))
 const load = () => api<Mail>('/mail-settings.php', { cache: 'no-store' }, true)
 const reload = () => load().then(fillMail).catch(() => {})
+// apps saved in 账户管理 while this card is open: only which providers can sign in changes, the unsaved form stays
+watch(savedOAuthApps, apps => { if (apps && oauth.value) oauth.value = { ...oauth.value, available: apps.available, apps: apps.apps } })
 const report = (text: string, error: boolean) => { mail.status = text; mail.error = error }
 
 /** Back from Google / Microsoft: reopen that mailbox with OAuth and say how it went. */
@@ -79,6 +81,7 @@ const check = 'size-4 accent-primary'
   <details id="mailServerDetails" open class="grid gap-4">
     <summary class="sr-only">{{ t('发信服务器（SMTP）') }}</summary>
     <p class="text-xs leading-relaxed text-muted-foreground">{{ t('全站共用，仅系统管理员可修改。选择邮箱服务商会自动填好服务器；Gmail、Outlook 和 Microsoft 365 可以用账号授权，不必填写密码。密码或授权码只写不回显。保存后立即生效。') }}</p>
+    <p id="mailOAuthAppsNote" class="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">{{ t('账号授权用的 Google / Microsoft OAuth 应用在“账户管理”中设置，和账号登录共用。') }}<RouterLink id="mailOAuthAppsNoteLink" :to="{ path: '/system', hash: '#tab-users' }" class="inline-flex items-center gap-1 font-medium text-primary hover:underline">{{ t('前往设置') }}<ArrowRight class="size-3" /></RouterLink></p>
     <form id="mailServerForm" class="mt-4" @submit.prevent="saveMail">
       <fieldset id="mailServerFields" :disabled="!mail.ready || mail.busy" class="grid gap-4 sm:grid-cols-2">
         <label class="flex items-center gap-2.5 text-sm font-medium sm:col-span-2"><input id="mailEnabled" v-model="mail.enabled" type="checkbox" role="switch" :class="check">{{ t('启用邮件发送') }}</label>
@@ -102,6 +105,5 @@ const check = 'size-4 accent-primary'
     <StatusLine id="mailServerStatus" class="mt-3" :text="mail.status" :error="mail.error" />
   </details>
 </SettingsCard>
-<MailOAuthAppsCard v-if="mail.ready && oauth?.apps" :info="oauth" @saved="info => { oauth = info }" />
 </div>
 </template>

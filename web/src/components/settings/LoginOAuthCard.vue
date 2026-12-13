@@ -1,11 +1,12 @@
 <script setup lang="ts">
 // 用户设置 → 账号与安全 → 第三方账号登录: bind a Google or Microsoft account to sign in with (lib/login-oauth.ts,
-// backend/lib/login-oauth.php). Binding asks for the current password and then sends the browser to the provider; it
+// backend/lib/login-oauth.php). 绑定 opens a dialog asking for the current password (checked by the server, the dialog stays
+// open with the reason when it is wrong), then sends the browser to the provider; it
 // comes back here with ?login_oauth=bound|taken|denied|expired|failed&provider=…, read once and cleaned from the
 // address. Unbinding needs only this session. Providers the system administrator has not set up are not offered.
-import { onMounted, reactive, ref } from 'vue'
+import { nextTick, onMounted, reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { Link2 } from 'lucide-vue-next'
+import { Link2, LogIn } from 'lucide-vue-next'
 import { api } from '@/lib/api'
 import { t } from '@/lib/i18n'
 import type { OAuthProvider } from '@/lib/mail-providers'
@@ -14,13 +15,17 @@ import Badge from '@/components/ui/Badge.vue'
 import Button from '@/components/ui/Button.vue'
 import Field from '@/components/ui/Field.vue'
 import Input from '@/components/ui/Input.vue'
+import NativeDialog from '@/components/ui/NativeDialog.vue'
 import SettingsCard from './SettingsCard.vue'
 import StatusLine from './StatusLine.vue'
 
 const route = useRoute(), router = useRouter()
 const info = ref<LoginOAuthInfo | null>(null)
-const password = ref('')
 const state = reactive({ busy: false, status: '', error: false, loading: true })
+// the password dialog of 绑定: which provider, the password typed, and its own status line
+const ask = reactive({ open: false, provider: 'google' as OAuthProvider, password: '', busy: false, status: '', error: false })
+const passwordBox = ref<HTMLElement | null>(null)
+const focusPassword = () => nextTick(() => { const box = passwordBox.value?.querySelector('input'); box?.focus(); box?.select() })
 const order: OAuthProvider[] = ['google', 'microsoft']
 const binding = (provider: OAuthProvider): LoginOAuthBinding | undefined => info.value?.bindings?.find(item => item.provider === provider)
 const usable = (provider: OAuthProvider) => !!info.value?.providers.includes(provider)
@@ -33,15 +38,20 @@ async function load() {
   catch (error) { report((error as Error).message, true) }
   finally { state.loading = false }
 }
-async function bind(provider: OAuthProvider) {
+function askBind(provider: OAuthProvider) {
   if (state.busy) return
-  if (!password.value) { report(t('请填写当前密码。'), true); return }
-  state.busy = true; report(t('正在打开 {0}', [loginOAuthNames[provider]]), false)
+  Object.assign(ask, { open: true, provider, password: '', busy: false, status: '', error: false })
+  focusPassword()
+}
+async function bind() {
+  if (ask.busy) return
+  if (!ask.password) { Object.assign(ask, { status: t('请填写当前密码。'), error: true }); focusPassword(); return }
+  Object.assign(ask, { busy: true, status: t('正在打开 {0}', [loginOAuthNames[ask.provider]]), error: false })
   try {
-    const data = await api<{ url: string }>('/account-security.php', { method: 'POST', body: JSON.stringify({ action: 'oauth_bind', provider, current_password: password.value }) }, true)
-    password.value = ''
+    const data = await api<{ url: string }>('/account-security.php', { method: 'POST', body: JSON.stringify({ action: 'oauth_bind', provider: ask.provider, current_password: ask.password }) }, true)
+    ask.password = ''
     window.location.assign(data.url)
-  } catch (error) { report((error as Error).message, true); state.busy = false }
+  } catch (error) { Object.assign(ask, { busy: false, status: (error as Error).message, error: true }); focusPassword() }
 }
 async function unbind(provider: OAuthProvider) {
   if (state.busy) return
@@ -72,7 +82,7 @@ onMounted(() => {
 <template>
   <SettingsCard id="loginOAuthSection" :title="t('第三方账号登录')" :description="t('绑定 Google 或 Microsoft 账号后，可以在登录页直接用它登录，不必输入密码。各可绑定一个；通过邮件重置密码时，已绑定的账号会一并解除。')" :icon="Link2">
     <div class="grid gap-4">
-      <p v-if="!state.loading && info && !shown().length" id="loginOAuthUnavailable" class="text-sm text-muted-foreground">{{ t('系统管理员尚未设置 Google 或 Microsoft 的 OAuth 应用，暂时不能绑定。系统管理员可在“系统设置 → 发信服务器 → OAuth 应用”中设置。') }}</p>
+      <p v-if="!state.loading && info && !shown().length" id="loginOAuthUnavailable" class="text-sm text-muted-foreground">{{ t('系统管理员尚未设置 Google 或 Microsoft 的 OAuth 应用，暂时不能绑定。系统管理员可在“系统设置 → 账户管理 → OAuth 应用”中设置。') }}</p>
       <div v-for="provider in shown()" :id="'loginOAuth' + loginOAuthNames[provider]" :key="provider" class="flex flex-wrap items-center gap-3 rounded-lg bg-muted/40 px-3.5 py-3">
         <div class="grid min-w-0 flex-1 gap-0.5 text-xs text-muted-foreground [overflow-wrap:anywhere]">
           <div class="flex flex-wrap items-center gap-2">
@@ -87,12 +97,27 @@ onMounted(() => {
           </template>
         </div>
         <Button v-if="binding(provider)" type="button" variant="outline" size="sm" :data-unbind="provider" :disabled="state.busy" @click="unbind(provider)">{{ t('解除绑定') }}</Button>
-        <Button v-else type="button" size="sm" :data-bind="provider" :disabled="state.busy" @click="bind(provider)">{{ provider === 'google' ? t('绑定 Google 账号') : t('绑定 Microsoft 账号') }}</Button>
+        <Button v-else type="button" size="sm" :data-bind="provider" :disabled="state.busy" @click="askBind(provider)">{{ provider === 'google' ? t('绑定 Google 账号') : t('绑定 Microsoft 账号') }}</Button>
       </div>
-      <Field v-if="shown().some(provider => usable(provider) && !binding(provider))" :label="t('当前密码（绑定时需要）')" for="loginOAuthPassword" class="max-w-sm">
-        <Input id="loginOAuthPassword" v-model="password" type="password" maxlength="72" autocomplete="current-password" />
-      </Field>
       <StatusLine id="loginOAuthStatus" :text="state.status" :error="state.error" />
+      <NativeDialog
+        v-if="shown().some(provider => usable(provider) && !binding(provider))" id="loginOAuthBindDialog" v-model:open="ask.open" close-id="loginOAuthBindClose"
+        :title="ask.provider === 'google' ? t('绑定 Google 账号') : t('绑定 Microsoft 账号')" :locked="ask.busy"
+      >
+        <form id="loginOAuthBindForm" class="grid gap-4" @submit.prevent="bind">
+          <p class="text-sm text-muted-foreground">{{ t('请输入当前密码确认是你本人，确认后会跳转到 {0} 登录页完成绑定。', [loginOAuthNames[ask.provider]]) }}</p>
+          <div ref="passwordBox">
+            <Field :label="t('当前密码')" for="loginOAuthPassword">
+              <Input id="loginOAuthPassword" v-model="ask.password" type="password" maxlength="72" autocomplete="current-password" :disabled="ask.busy" />
+            </Field>
+          </div>
+          <StatusLine id="loginOAuthBindStatus" :text="ask.status" :error="ask.error" />
+          <div class="flex flex-wrap justify-end gap-2">
+            <Button id="loginOAuthBindCancel" type="button" variant="outline" :disabled="ask.busy" @click="ask.open = false">{{ t('取消') }}</Button>
+            <Button id="loginOAuthBindConfirm" type="submit" :disabled="ask.busy"><LogIn />{{ t('继续') }}</Button>
+          </div>
+        </form>
+      </NativeDialog>
     </div>
   </SettingsCard>
 </template>

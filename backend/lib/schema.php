@@ -42,6 +42,7 @@ function qsl_schema_manifest(): array
         'map-overrides.sql'=>['qsl_map_overrides'=>'map_key,map_type,tile_url,attribution,show_labels,updated_at'],
         'qso-log-edits.sql'=>['qsl_log_edit_queue'=>'id,source,kind,remote_id,local_id,station_id,call_sign,qso_time,base,changes,state,attempts,reason,created_at,updated_at,resolved_at'],
         'widgets.sql'=>['qsl_widget_settings'=>'widget,enabled,options,updated_at'],
+        'audit-archive.sql'=>['qsl_audit_retention'=>'log,retention_days,last_run_at,last_moved,updated_at','qsl_audit_archives'=>'log,period,part,first_id,last_id,first_at,last_at,row_count,text_bytes,payload,payload_sha256,updated_at'],
     ];
 }
 

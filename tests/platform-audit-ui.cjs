@@ -28,7 +28,7 @@ const {chromium}=require('./playwright.cjs');
   await page.locator('#auditPrevious').click();await page.waitForFunction(()=>document.getElementById('auditPage').textContent==='第 1 页');
   await page.locator('#auditUser').selectOption(user.id);await page.waitForFunction(()=>!document.getElementById('platformAudit').hasAttribute('aria-busy'));assert.equal(reads.at(-1).searchParams.get('user'),user.id);
   await page.locator('#auditAction').selectOption('ban');await page.getByText('暂无操作记录',{exact:true}).waitFor();
-  failRead=true;await page.locator('#platformAudit button[type=submit]').click();await page.getByText('无法读取操作记录，请检查本站数据库连接和审计表读取权限。',{exact:true}).waitFor();assert.equal(await page.locator('#auditRows li').count(),0);
+  failRead=true;await page.locator('#platformAudit .audit-filters button[type=submit]').click();await page.getByText('无法读取操作记录，请检查本站数据库连接和审计表读取权限。',{exact:true}).waitFor();assert.equal(await page.locator('#auditRows li').count(),0);
   failRead=false;await page.locator('#auditAction').selectOption('permissions');await page.locator('#auditRows li').waitFor();
   await page.click('#tab-users-button');   // member permissions are in 用户管理; the log keeps its state meanwhile
   await page.locator('#platformUsers fieldset input').uncheck();await page.getByText('模拟保存失败',{exact:true}).waitFor();assert.equal(await page.locator('#platformUsers fieldset input').isChecked(),true);

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // Platform operation log (system administrator): filter by action and account, page through with cursors.
-// Loaded only when opened. Rules as the old public/platform-audit.js.
+// Loaded only when opened. Rules as the old public/platform-audit.js. Retention period and archives: AuditRetention.
 import { ref, watch } from 'vue'
 import { ArrowLeft, ArrowRight, RefreshCw, ScrollText } from 'lucide-vue-next'
 import { api } from '@/lib/api'
@@ -10,6 +10,7 @@ import Field from '@/components/ui/Field.vue'
 import NativeSelect from '@/components/ui/NativeSelect.vue'
 import type { Member } from './MemberCard.vue'
 import { siteFeatureLabels } from '@/lib/site-features'
+import AuditRetention, { type ArchivedItem } from '@/components/settings/AuditRetention.vue'
 
 const props = defineProps<{ users: Member[] }>()
 interface Row { id: string; actor: string; actor_name?: string; actor_callsign?: string; target: string; target_name?: string; target_callsign?: string; action: string; details?: Record<string, unknown>; created_at: string }
@@ -20,7 +21,7 @@ let cursors = [''], next: string | null = null, serial = 0, controller: AbortCon
 const page = ref(0), hasNext = ref(false)
 
 const people: Record<string, string> = { root: '系统管理员', system: '系统' }
-const fields: Record<string, string> = { status: '状态', until: '封禁截止（UTC）', enabled: '启用', days: '有效天数', permissions: '功能权限', method: '注册方式', expires_at: '到期时间（UTC）', mb: '配额（MB，0 不限，空为默认）', email_verified: '邮箱已验证', features: '站点功能' }
+const fields: Record<string, string> = { status: '状态', until: '封禁截止（UTC）', enabled: '启用', days: '有效天数', permissions: '功能权限', method: '注册方式', expires_at: '到期时间（UTC）', mb: '配额（MB，0 不限，空为默认）', email_verified: '邮箱已验证', features: '站点功能', retention_days: '保留天数（0 为永久保留）', count: '条数' }
 const values: Record<string, string> = { active: '已启用', pending: '待开通', banned: '已封禁', deleted: '已删除', admin: '管理员创建', public: '公开注册', invite: '邀请码注册' }
 const features: Record<string, string> = { cards: '寄送记录', gallery: '收卡图库与图片', wavelog: 'Wavelog 日志', requests: '访客来卡申请', notifications: '寄卡邮件通知', map: '地图设置', address: '回邮地址设置' }
 const text = (value: unknown) => (value === null ? t('长期') : typeof value === 'boolean' ? t(value ? '是' : '否') : t(values[String(value)] || String(value)))
@@ -48,6 +49,7 @@ async function load() {
   } catch (error) { if (mine === serial && (error as Error).name !== 'AbortError') message.value = (error as Error).message }
   finally { if (mine === serial) busy.value = false }
 }
+const archived = (item: ArchivedItem) => item as unknown as Row
 function reset() { cursors = ['']; page.value = 0; next = null; void load() }
 function go(by: number) { if (by > 0 && next) { cursors[page.value + 1] = next; page.value++ } else if (by < 0 && page.value > 0) page.value--; else return; void load() }
 watch(() => props.users, () => { if (open.value) reset() })
@@ -85,6 +87,15 @@ function onToggle(event: Event) { open.value = (event.target as HTMLDetailsEleme
         <span id="auditPage" class="text-sm text-muted-foreground tabular-nums">{{ busy ? '' : t('第 {0} 页', [page + 1]) }}</span>
         <Button id="auditNext" variant="outline" size="sm" :disabled="busy || !hasNext" @click="go(1)">{{ t('下一页') }}<ArrowRight /></Button>
       </div>
+      <AuditRetention log="platform" id-prefix="platformAudit" :active="open" :filters="{ action, user }" @changed="reset">
+        <template #row="{ item, actions: labels }">
+          <div class="grid gap-1 px-3.5 py-3 text-sm">
+            <div class="flex flex-wrap items-baseline justify-between gap-x-3"><strong class="font-medium">{{ t(labels[item.action] || item.action) }}</strong><time :datetime="item.created_at.replace(' ', 'T') + 'Z'" class="text-xs text-muted-foreground tabular-nums">{{ item.created_at }} UTC</time></div>
+            <p class="text-xs text-muted-foreground [overflow-wrap:anywhere]">{{ t('操作人：{0} · 对象：{1}', [person(archived(item), 'actor'), target(archived(item))]) }}</p>
+            <p v-if="detail(archived(item))" class="text-xs [overflow-wrap:anywhere]">{{ detail(archived(item)) }}</p>
+          </div>
+        </template>
+      </AuditRetention>
     </div>
   </details>
 </template>

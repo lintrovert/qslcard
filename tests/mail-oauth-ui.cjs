@@ -1,6 +1,7 @@
 // Mailbox presets and account sign-in (OAuth) on both settings pages (mocked APIs):
-// 系统设置 → 发信服务器 — the provider picker locks a preset's server and sends as the account; OAuth needs an app,
-// the OAuth 应用 card (return address to copy, guides, write-only secrets, saved payload) makes it available; signing
+// 系统设置 → 发信服务器 — the provider picker locks a preset's server and sends as the account; OAuth needs an app, set in
+// 系统设置 → 账户管理 → OAuth 应用 (not on the mail tab; its link goes there): the card (return address to copy, guides,
+// write-only secrets, saved payload) makes it available, and back on the mail tab the unsaved choice can sign in; signing
 // in leaves for the provider and comes back (status line, query removed, mailbox turned on), saved as OAuth; an
 // expired sign-in asks to sign in again; disconnecting warns and switches the mailbox off; a failed return says so.
 // 用户设置 → 邮件 — members see only the providers the system administrator opened, no apps card, sign in to Outlook.com
@@ -71,26 +72,35 @@ const status=(page,id,text)=>page.waitForFunction(([id,text])=>document.getEleme
    {const {page,errors,calls,oauth}=await open(browser,{width,theme,member:false});
     await page.goto(base+'/system#tab-mail');await page.waitForFunction(()=>document.getElementById('mailServerFields')?.disabled===false);
     assert.equal(await page.inputValue('#mailProvider'),'custom');assert.equal(await page.getAttribute('#mailHost','readonly'),null,'Custom server editable');
-    await page.waitForSelector('#mailOAuthAppsSection');
-    assert.equal(await page.inputValue('#mailOAuthRedirect'),redirect);
-    assert.match(await page.textContent('#mailOAuthGoogleApp'),/未设置/);assert.match(await page.textContent('#mailOAuthMicrosoftApp'),/未设置/);
-    assert.match(await page.textContent('#mailOAuthGoogleGuide'),/Gmail API/);assert.match(await page.textContent('#mailOAuthMicrosoftGuide'),/SMTP\.Send/);
+    assert.equal(await page.locator('#mailOAuthAppsSection').count(),0,'The apps are not on the mail tab');
+    assert.match(await page.textContent('#mailOAuthAppsNote'),/OAuth 应用在“账户管理”中设置，和账号登录共用/);
+    assert.match(await page.textContent('#tab-users-button'),/账户管理/);
     // a preset locks the server and sends as the account
     await page.selectOption('#mailProvider','gmail');
     assert.equal(await page.inputValue('#mailHost'),'smtp.gmail.com');assert.equal(await page.getAttribute('#mailHost','readonly'),'');assert.equal(await page.inputValue('#mailPort'),'465');
     assert.equal(await page.isChecked('#mailAuthPassword'),true,'Password while no Google app');
     await page.fill('#mailUsername','me@gmail.com');assert.equal(await page.inputValue('#mailFromAddress'),'me@gmail.com');assert.equal(await page.getAttribute('#mailFromAddress','readonly'),'');
     await page.click('label:has(#mailAuthOauth)');
-    assert.match(await page.textContent('#mailOAuthMissing'),/请先在下方“OAuth 应用”中填写 Google 的客户端 ID/);assert.equal(await page.locator('#mailPassword').count(),0,'No password box with OAuth');
-    // the OAuth app
+    assert.match(await page.textContent('#mailOAuthMissing'),/请先在“系统设置 → 账户管理 → OAuth 应用”中填写 Google 的客户端 ID/);assert.equal(await page.locator('#mailPassword').count(),0,'No password box with OAuth');
+    // the OAuth app: 账户管理, reached from the missing-app line
+    await page.click('#mailOAuthAppsLink');await page.waitForFunction(()=>location.hash==='#tab-users');
+    await page.locator('#mailOAuthAppsSection').waitFor();assert.equal(await page.isVisible('#mailServerSection'),false,'Mail tab hidden');
+    assert.equal(await page.inputValue('#mailOAuthRedirect'),redirect);
+    assert.match(await page.textContent('#mailOAuthGoogleApp'),/未设置/);assert.match(await page.textContent('#mailOAuthMicrosoftApp'),/未设置/);
+    assert.match(await page.textContent('#mailOAuthGoogleGuide'),/Gmail API/);assert.match(await page.textContent('#mailOAuthMicrosoftGuide'),/SMTP\.Send/);
+    assert.match(await page.textContent('#mailOAuthGoogleGuide'),/openid 和 email（登录）/);
     await page.fill('#mailOAuthGoogleId','google-client.apps');await page.fill('#mailOAuthGoogleSecret','g-secret');await page.click('#mailOAuthAppsSave');
     await status(page,'mailOAuthAppsStatus','OAuth 应用已保存。');
     assert.deepEqual(calls.at(-1),['mail-oauth.php',{action:'apps',google:{client_id:'google-client.apps',client_secret:'g-secret'},microsoft:{client_id:'',client_secret:''}}]);
     assert.match(await page.textContent('#mailOAuthGoogleApp'),/已设置/);assert.equal(await page.inputValue('#mailOAuthGoogleSecret'),'','Secret not kept on the page');
-    assert.equal((await page.textContent('#mailOAuthAccount')).trim(),'尚未授权。');assert.match(await page.textContent('#mailOAuthStart'),/使用 Google 账号授权/);
     await page.click('#mailOAuthCopy');await status(page,'mailOAuthCopy','已复制');
     assert.equal(await page.evaluate(()=>navigator.clipboard.readText()),redirect);
     if(width===1280)await page.screenshot({path:shot('apps'),fullPage:true});
+    await checks(page,'apps');
+    // back on the mail tab, the unsaved Gmail choice can now sign in
+    await page.click('#tab-mail-button');await page.locator('#mailOAuthAccount').waitFor();
+    assert.equal(await page.inputValue('#mailProvider'),'gmail');assert.equal(await page.isChecked('#mailAuthOauth'),true,'Unsaved choice kept');
+    assert.equal((await page.textContent('#mailOAuthAccount')).trim(),'尚未授权。');assert.match(await page.textContent('#mailOAuthStart'),/使用 Google 账号授权/);
     // signing in: off to Google and back
     await Promise.all([page.waitForURL(/mail_oauth=connected/),page.click('#mailOAuthStart')]);
     assert.deepEqual(calls.at(-1),['mail-oauth.php',{action:'start',mailbox:'gmail',target:'site'}]);
@@ -142,6 +152,6 @@ const status=(page,id,text)=>page.waitForFunction(([id,text])=>document.getEleme
     assert.match(warning,/改由全站邮箱发出/);await page.waitForFunction(()=>document.getElementById('mailboxSite')?.checked===true);
     assert.deepEqual(errors,[]);await page.close();}
   }
-  console.log('PASS: 系统设置 → 发信服务器 (preset locks the server and sends as the account, OAuth needs an app, OAuth 应用 card with return address copy / guides / write-only secret, sign-in round trip with status and cleaned address, saved as OAuth, expired, disconnect warning, failed return) and 用户设置 → 邮件 (only opened providers, no apps card, Outlook.com sign-in saved as own mailbox, disconnect), 1280 / 390 / 320 light and dark. Mock APIs only.');
+  console.log('PASS: 系统设置 → 发信服务器 (preset locks the server and sends as the account, OAuth needs an app, no apps card on the mail tab, link to 账户管理 whose OAuth 应用 card has return address copy / guides / write-only secret and makes the unsaved choice usable back on the mail tab, sign-in round trip with status and cleaned address, saved as OAuth, expired, disconnect warning, failed return) and 用户设置 → 邮件 (only opened providers, no apps card, Outlook.com sign-in saved as own mailbox, disconnect), 1280 / 390 / 320 light and dark. Mock APIs only.');
  }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exit(1)});

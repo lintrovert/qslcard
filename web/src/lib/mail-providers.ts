@@ -2,6 +2,7 @@
 // backend/lib/mail-providers.php). A preset fixes the SMTP server, port and encryption; 'auth' lists how the provider
 // lets a program sign in: its password / authorization code, or OAuth with the system administrator's Google or
 // Microsoft app (sign-in runs through /api/mail-oauth.php and comes back with ?mail_oauth=…&mailbox=…).
+import { ref } from 'vue'
 import { api } from '@/lib/api'
 import { router } from '@/router'
 import { t } from '@/lib/i18n'
@@ -48,6 +49,8 @@ export interface MailOAuthInfo {
   available: OAuthProvider[]; account: MailOAuthAccount | null
   apps?: Record<OAuthProvider, MailOAuthApp>; redirect_uri?: string   // 系统设置 only
 }
+/** What 系统设置 → 账户管理 → OAuth 应用 last saved: 发信服务器, if already open, takes the new apps from here. */
+export const savedOAuthApps = ref<MailOAuthInfo | null>(null)
 export interface MailForm { provider: MailProvider; auth_type: MailAuth; host: string; port: number; encryption: string; auth: boolean; username: string; password: string }
 
 /** A provider's sign-in method when it is picked: OAuth where its app is set up, else the password. */

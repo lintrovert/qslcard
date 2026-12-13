@@ -1,7 +1,7 @@
 <?php
 declare(strict_types=1);
 // Signing in with a Google or Microsoft account (OpenID Connect, authorization code + PKCE). It uses the same OAuth apps
-// as mail sign-in (系统设置 → 发信服务器 → OAuth 应用) and the same return address (/api/mail-oauth.php, which hands
+// as mail sign-in (系统设置 → 账户管理 → OAuth 应用) and the same return address (/api/mail-oauth.php, which hands
 // states starting with "l." to login_oauth_finish), so nothing more has to be registered at Google or Microsoft.
 //
 // Binding (用户设置 → 账号与安全): a signed-in person confirms their password (api/account-security.php) and signs in at

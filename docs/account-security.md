@@ -58,7 +58,7 @@
 
 ## 第三方账号登录
 
-2026-12-13 新增：在“账号与安全 → 第三方账号登录”填写当前密码后绑定 Google / Microsoft 账号，之后可在登录页直接用它登录；绑定、解除和用它登录都写入账号安全记录（`login_oauth_bound`、`login_oauth_unbound`、`login_oauth_success`）。通过邮件重置密码时自动解除该账号的全部绑定。详见[用 Google / Microsoft 账号登录](login-oauth.md)。
+2026-12-13 新增：在“账号与安全 → 第三方账号登录”点绑定后在弹窗中输入当前密码，即可绑定 Google / Microsoft 账号，之后可在登录页直接用它登录；绑定、解除和用它登录都写入账号安全记录（`login_oauth_bound`、`login_oauth_unbound`、`login_oauth_success`）。通过邮件重置密码时自动解除该账号的全部绑定。详见[用 Google / Microsoft 账号登录](login-oauth.md)。
 
 ## 实现
 

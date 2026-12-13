@@ -68,19 +68,19 @@ php -d extension=gd -d upload_max_filesize=8M -d post_max_size=10M -S 127.0.0.1:
 | 地图 | 默认底图和每张地图的底图；成员可以直接使用系统管理员的站点地图（看不到其地址和密钥），也可以改用自己的地图 |
 | 邮件 | 发信邮箱（全站邮箱或自己的 SMTP 邮箱，内置常用邮箱的服务器设置和官方教程链接；Gmail、Outlook、Microsoft 365 可用账号授权代替密码）、签收提醒 |
 | 邮件模板 | 发给对方和本站的各类邮件模板（五种语言）与发信测试 |
-| 数据 | 业务操作记录 |
+| 数据 | 业务操作记录，可设置保留期，过期记录移入归档后仍可按日期查看和导出 |
 
 「系统设置」（`/system`）只有系统管理员可以看到：
 
 | 栏目 | 内容 |
 | --- | --- |
-| 用户管理 | 创建账号，成员审核、功能授权、图片存储配额、封禁和删除 |
+| 账户管理 | 创建账号，成员审核、功能授权、图片存储配额、封禁和删除；账号登录和账号授权发信共用的 Google / Microsoft OAuth 应用 |
 | 站点功能 | 访客来卡申请、eQSL 卡申请、公开日志、公开收卡图库、外站控件、寄卡邮件通知、签收提醒、Wavelog 实时同步、开放注册、邀请码的全站开关，每项可恢复默认（见[站点功能](docs/site-features.md)） |
 | 注册与邀请 | 邀请码有效期、邀请码和注册入口 |
 | 系统功能 | 成员默认图片配额、全站页脚信息 |
-| 发信服务器 | SMTP 设置与连接测试：选择邮箱服务商自动填好服务器，Gmail、Outlook、Microsoft 365 可用账号授权（OAuth）发信；账号授权发信和账号登录共用的 Google / Microsoft OAuth 应用 |
+| 发信服务器 | SMTP 设置与连接测试：选择邮箱服务商自动填好服务器，Gmail、Outlook、Microsoft 365 可用账号授权（OAuth）发信，所用 OAuth 应用在“账户管理”中设置 |
 | 数据备份 | 整站加密备份的创建、校验和删除 |
-| 操作记录 | 平台操作记录 |
+| 操作记录 | 平台操作记录，可设置保留期，过期记录移入归档后仍可按日期查看和导出 |
 
 更完整的功能说明见[功能清单与实现方式](docs/features-and-implementation.md)。
 
@@ -176,7 +176,7 @@ node tests/shipments-ui.cjs
 - [寄卡通知](docs/shipping-notifications.md)、[标签与信封打印](docs/label-printing.md)
 - [QSO 频率与申请输入](docs/frequency-and-request-inputs.md)
 - [收卡图片与地图](docs/received-gallery.md)、[公开日志](docs/public-log.md)、[控件](docs/widgets.md)
-- [多账号平台](docs/multi-account.md)、[平台操作记录](docs/platform-audit.md)
+- [多账号平台](docs/multi-account.md)、[平台操作记录](docs/platform-audit.md)、[操作记录保留期与归档](docs/audit-retention.md)
 - [账号管理与恢复](docs/account-security.md)、[忘记密码与自动发信](docs/password-recovery.md)
 - [发信邮箱与账号授权](docs/mail-oauth.md)、[用 Google / Microsoft 账号登录](docs/login-oauth.md)
 - [备份与恢复](docs/backup-and-restore.md)、[上线安全检查](docs/security-release.md)

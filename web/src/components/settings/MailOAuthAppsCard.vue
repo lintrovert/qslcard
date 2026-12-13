@@ -1,14 +1,16 @@
 <script setup lang="ts">
-// 系统设置 → 发信服务器 → OAuth 应用: the system administrator's Google and Microsoft apps that Gmail, Outlook.com and
-// Microsoft 365 sign-in uses, for the site mailbox and every member's own, and that signing in to this site with a bound
-// Google / Microsoft account uses (用户设置 → 账号与安全; backend/lib/login-oauth.php). Each app lists the steps on the provider's
-// side and the return address to register there; client secrets are write-only (blank keeps the saved one, a blank
-// client ID removes the app). Saved through /api/mail-oauth.php {"action":"apps"}.
-import { reactive, ref, watch } from 'vue'
+// 系统设置 → 账户管理 → OAuth 应用: the system administrator's Google and Microsoft apps, shared by signing in to this
+// site with a bound Google / Microsoft account (用户设置 → 账号与安全; backend/lib/login-oauth.php) and by Gmail,
+// Outlook.com and Microsoft 365 sign-in for sending, for the site mailbox (系统设置 → 发信服务器) and every member's own.
+// Signing in asks Google / Microsoft only who the person is (openid, email); only a mailbox sign-in asks to send mail.
+// Each app lists the steps on the provider's side and the return address to register there; client secrets are
+// write-only (blank keeps the saved one, a blank client ID removes the app). Read with the site mail settings
+// (/api/mail-settings.php, system administrator only), saved through /api/mail-oauth.php {"action":"apps"}.
+import { onMounted, reactive, ref } from 'vue'
 import { Copy, ExternalLink, KeySquare } from 'lucide-vue-next'
-import { api } from '@/lib/api'
+import { api, type ApiError } from '@/lib/api'
 import { t } from '@/lib/i18n'
-import type { MailOAuthInfo, OAuthProvider } from '@/lib/mail-providers'
+import { savedOAuthApps, type MailOAuthInfo, type OAuthProvider } from '@/lib/mail-providers'
 import Badge from '@/components/ui/Badge.vue'
 import Button from '@/components/ui/Button.vue'
 import Field from '@/components/ui/Field.vue'
@@ -16,8 +18,7 @@ import Input from '@/components/ui/Input.vue'
 import SettingsCard from './SettingsCard.vue'
 import StatusLine from './StatusLine.vue'
 
-const props = defineProps<{ info: MailOAuthInfo }>()
-const emit = defineEmits<{ saved: [info: MailOAuthInfo] }>()
+const info = ref<MailOAuthInfo | null>(null)
 interface Guide { key: OAuthProvider; title: string; steps: string[]; console: string; consoleLabel: string; doc: string; docLabel: string }
 const guides: Guide[] = [
   { key: 'google', title: 'Google（Gmail 发信、账号登录）', console: 'https://console.cloud.google.com/apis/credentials', consoleLabel: '打开 Google Cloud 控制台',
@@ -37,37 +38,47 @@ const guides: Guide[] = [
 ]
 const names: Record<OAuthProvider, string> = { google: 'Google', microsoft: 'Microsoft' }
 const form = reactive<Record<OAuthProvider, { client_id: string; client_secret: string }>>({ google: { client_id: '', client_secret: '' }, microsoft: { client_id: '', client_secret: '' } })
-const state = reactive({ busy: false, status: '', error: false })
+const state = reactive({ busy: false, status: '', error: false, failed: false })
 const capital = (key: OAuthProvider) => key === 'google' ? 'Google' : 'Microsoft'
-function fill(info: MailOAuthInfo) {
-  for (const key of ['google', 'microsoft'] as const) form[key] = { client_id: info.apps?.[key]?.client_id || '', client_secret: '' }
+function fill(next: MailOAuthInfo) {
+  info.value = next
+  for (const key of ['google', 'microsoft'] as const) form[key] = { client_id: next.apps?.[key]?.client_id || '', client_secret: '' }
 }
-watch(() => props.info, fill, { immediate: true })
-const keepsSecret = (key: OAuthProvider) => !!props.info.apps?.[key]?.secret_set && form[key].client_id.trim() === props.info.apps[key].client_id
-const ready = (key: OAuthProvider) => props.info.available.includes(key)
+onMounted(async () => {
+  try {
+    const oauth = (await api<{ oauth?: MailOAuthInfo }>('/mail-settings.php', { cache: 'no-store' }, true))?.oauth
+    if (oauth?.apps) fill(oauth)
+  } catch (error) {
+    // members (and signed-out pages) get 401 / 403 and see no card; anything else is said in the card
+    if (![401, 403].includes((error as ApiError).status)) Object.assign(state, { failed: true, status: (error as Error).message, error: true })
+  }
+})
+const keepsSecret = (key: OAuthProvider) => !!info.value?.apps?.[key]?.secret_set && form[key].client_id.trim() === info.value.apps[key].client_id
+const ready = (key: OAuthProvider) => !!info.value?.available.includes(key)
 async function save() {
   if (state.busy) return
   state.busy = true; state.status = t('正在保存'); state.error = false
   try {
     const body = { action: 'apps', google: { client_id: form.google.client_id.trim(), client_secret: form.google.client_secret }, microsoft: { client_id: form.microsoft.client_id.trim(), client_secret: form.microsoft.client_secret } }
-    emit('saved', await api<MailOAuthInfo>('/mail-oauth.php', { method: 'POST', body: JSON.stringify(body) }, true))
+    fill(await api<MailOAuthInfo>('/mail-oauth.php', { method: 'POST', body: JSON.stringify(body) }, true))
+    savedOAuthApps.value = info.value
     state.status = t('OAuth 应用已保存。')
   } catch (error) { state.status = (error as Error).message; state.error = true }
   finally { state.busy = false }
 }
 const copied = ref('')
 async function copy() {
-  try { await navigator.clipboard.writeText(props.info.redirect_uri || ''); copied.value = t('已复制') } catch { copied.value = t('复制失败，请手动选择复制') }
+  try { await navigator.clipboard.writeText(info.value?.redirect_uri || ''); copied.value = t('已复制') } catch { copied.value = t('复制失败，请手动选择复制') }
   setTimeout(() => { copied.value = '' }, 2000)
 }
 </script>
 
 <template>
-  <SettingsCard id="mailOAuthAppsSection" :title="t('OAuth 应用')" :description="t('Google 和 Microsoft 账号的授权都通过这里的应用完成：Gmail、Outlook 和 Microsoft 365 发信，以及绑定账号后在登录页用 Google 或 Microsoft 登录。系统管理员和成员都可以使用；客户端密钥只写不回显。')" :icon="KeySquare">
-    <form id="mailOAuthAppsForm" class="grid gap-5" @submit.prevent="save">
+  <SettingsCard v-if="info?.apps || state.failed" id="mailOAuthAppsSection" :title="t('OAuth 应用')" :description="t('Google 和 Microsoft 账号的授权都通过这里的应用完成：Gmail、Outlook 和 Microsoft 365 发信，以及绑定账号后在登录页用 Google 或 Microsoft 登录。系统管理员和成员都可以使用；客户端密钥只写不回显。')" :icon="KeySquare">
+    <form v-if="info?.apps" id="mailOAuthAppsForm" class="grid gap-5" @submit.prevent="save">
       <Field :label="t('重定向 URI（两个应用都填这个地址）')" for="mailOAuthRedirect">
         <div class="flex gap-2">
-          <Input id="mailOAuthRedirect" :model-value="info.redirect_uri || ''" readonly spellcheck="false" class="min-w-0 flex-1 font-mono text-xs" />
+          <Input id="mailOAuthRedirect" :model-value="info?.redirect_uri || ''" readonly spellcheck="false" class="min-w-0 flex-1 font-mono text-xs" />
           <Button id="mailOAuthCopy" type="button" variant="outline" @click="copy"><Copy />{{ copied || t('复制') }}</Button>
         </div>
       </Field>
