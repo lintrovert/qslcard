@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // Admin shell: sidebar navigation (drawer on phones), top bar with language, theme and sign-out, footer.
-import { computed, onBeforeUnmount, onMounted, ref, watch, watchEffect } from 'vue'
-import { RouterLink, useRoute } from 'vue-router'
+import { computed, onBeforeUnmount, onMounted, ref, watchEffect } from 'vue'
+import { RouterLink, START_LOCATION, useRoute, useRouter } from 'vue-router'
 import { Toaster, toast } from 'vue-sonner'
 import { ChevronDown, LogOut, Menu, X } from 'lucide-vue-next'
 import { t } from '@/lib/i18n'
@@ -19,7 +19,10 @@ const route = useRoute()
 const navOpen = ref(false)
 const pageTitle = computed(() => t(String(route.meta.title || '')))
 watchEffect(() => { document.title = `${siteName.value} · ${pageTitle.value}` })
-watch(() => route.fullPath, () => { navOpen.value = false })
+// moving to another page (or address) closes the phone menu; the first page settling in after load does not,
+// since the menu can already have been opened while that page was still loading
+const stopClosingMenu = useRouter().afterEach((to, from, failure) => { if (!failure && from !== START_LOCATION) navOpen.value = false })
+onBeforeUnmount(stopClosingMenu)
 // Escape closes the phone menu and returns focus to its button
 function onKey(event: KeyboardEvent) {
   if (event.key !== 'Escape' || !navOpen.value) return
