@@ -8,14 +8,18 @@ import { syncNow } from './sync'
 export interface Plan {
   id: number; revision: number; approval: string; replied: boolean; scheduled: boolean; origin?: string
   recipient_name: string; address: string; email: string; planned_date: string | null; sync_status?: string; sync_error?: string; notes?: string
-  address_source?: string; notice_language?: string; received?: boolean
+  address_source?: string; notice_language?: string; received?: boolean; qso_id?: number | null; qso_time?: string; band?: string; mode?: string
+  created_at?: string; dispatched_date?: string | null; bundle_of?: number | null; bundle_cards?: 'one' | 'each'
 }
+// the other QSOs mailed in a request's envelope (request details): listed on its row, their cards (if any) with it
+export interface BundleQso { plan_id: number; qso_id: number; qso_time: string; band: string; mode: string; origin: string; card_id: number | null; record_no: string; sync_status: string; sync_error: string }
+export interface Bundle { cards: 'one' | 'each'; qsos: BundleQso[]; labels: ShipmentCard[] }
 export interface ShipmentCard {
   id: number | string; record_no: string; call_sign: string; public_token?: string | null; tenant_id?: string | null
   created_at?: string | null; sent_date?: string | null; received_date?: string | null; status?: string; flow_status?: string
   incoming_card_received?: number | string | boolean; incoming_received_at?: string | null; incoming_grid?: string | null
   address?: string | null; return_address?: string | null; visitor_message?: string | null; wavelog_qso_id?: number | string | null
-  postal_code?: string; postcode?: string; plan?: Plan | null
+  postal_code?: string; postcode?: string; plan?: Plan | null; bundle?: Bundle
   notification_email?: string | null; notification_status?: string | null; notification_error?: string | null
   notification_stale?: boolean | number | null; notification_unavailable?: boolean
   notification_sent_at?: string | null; notification_attempted_at?: string | null; notification_attempts?: number | null
@@ -256,6 +260,29 @@ export async function prepare(cards: ShipmentCard[], action: 'prepare' | 'print'
   return cards.map(card => (card.plan ? mapped.get(card.plan.id) || card : card))
 }
 export const planAction = (card: ShipmentCard, action: 'approve' | 'decline' | 'sync') => post('/reply-plans.php', { id: card.plan!.id, revision: card.plan!.revision, action })
+
+// ---- request details (request-bundles.php) ----
+export interface DetailQso {
+  qso_id: number; call_sign: string; time: string; band: string; mode: string; submode: string; freq: string; freq_rx: string; rst_sent: string; rst_rcvd: string; grid: string
+  station_id: number; station_callsign: string; qsl_sent: string; qsl_sent_date: string; qsl_rcvd: string; qsl_rcvd_date: string; from_log: boolean
+}
+export interface RelatedQso extends DetailQso {
+  plan: { id: number; origin: string; approval: string; replied: boolean; sync_status: string; sync_error: string } | null
+  card: { id: number; record_no: string; status: string } | null
+  member: boolean
+  block: '' | 'call' | 'sent' | 'bundled' | 'lead' | 'forbidden'   // why it cannot go in this envelope
+}
+export interface RequestDetails {
+  plan: Plan & { call_sign: string; station_id: number; qsl_route?: string; request_mail_at?: string | null }
+  qso: DetailQso | null; station_callsign: string; message: string; mailed: string
+  card: { id: number; record_no: string; status: string; sent_date: string | null; received_date: string | null; visitor_message: string | null } | null
+  requests: { id: number; status: number }[]; related: RelatedQso[]; bundle_cards: 'one' | 'each'
+  wavelog_error: string; can_review: boolean; can_delete: boolean
+}
+export const requestDetails = (planId: number) => api<RequestDetails>('/shipments.php?details=' + planId, { cache: 'no-store' })
+export type DetailAction = 'approve' | 'decline' | 'restore' | 'delete' | 'bundle'
+export const detailAction = (plan: Plan, action: DetailAction, bundle?: { cards: 'one' | 'each'; qsos: number[] }) =>
+  post('/reply-plans.php', { id: plan.id, revision: plan.revision, action, ...(bundle ? { bundle } : {}) })
 
 // ---- CSV export (cells that could start a spreadsheet formula are prefixed with ') ----
 const columns: [string, (card: ShipmentCard) => unknown][] = [

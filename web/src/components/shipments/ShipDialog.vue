@@ -17,6 +17,7 @@ const emit = defineEmits<{ shipped: [] }>()
 const open = ref(false), busy = ref(false), error = ref('')
 const callSign = ref(''), date = ref(''), carrier = ref('cn_letter'), number = ref(''), detected = ref('')
 const cardId = ref<number | null>(null)
+const envelope = ref(0)   // other QSOs mailed in this request's envelope (request details)
 let plan: Plan | null = null
 
 const carriers = computed(() => {
@@ -26,7 +27,7 @@ const carriers = computed(() => {
 const numberLabel = computed(() => t(carrier.value === 'cn_letter' ? '平信条码或运单号（选填）' : '运单号（选填）'))
 
 function ship(card: ShipmentCard) {
-  plan = card.plan!; callSign.value = card.call_sign
+  plan = card.plan!; callSign.value = card.call_sign; envelope.value = card.bundle?.qsos.length || 0
   // A plan only gets a shipping record when its label is printed; tracking needs that record.
   cardId.value = Number(card.id) > 0 ? Number(card.id) : null
   date.value = today(); carrier.value = 'cn_letter'; number.value = ''; detected.value = ''; error.value = ''
@@ -78,6 +79,7 @@ async function submit() {
         <p v-else id="shipmentShipDetected" role="status" class="rounded-lg bg-muted px-3 py-2.5 text-sm text-muted-foreground">
           {{ t('这条记录还未打印标签，暂时没有寄送记录可填写物流；打印后可在寄送记录中补填。') }}
         </p>
+        <p v-if="envelope" id="shipmentShipEnvelope" class="text-sm text-muted-foreground">{{ t('同一信封中的另外 {0} 个 QSO 将一并确认寄出，并在 Wavelog 标记已寄卡。', [envelope]) }}</p>
         <p id="shipmentShipError" role="status" class="text-sm text-destructive empty:hidden">{{ error }}</p>
         <div class="flex justify-end gap-2">
           <Button variant="outline" @click="open = false">{{ t('取消') }}</Button>

@@ -47,7 +47,7 @@ function reply_input(array $input): array {
 }
 function reply_public(array $row): array {
     foreach(['notice_body','notice_subject','notice_email','remote_source'] as $key)unset($row[$key]);
-    foreach(['id','station_id','revision','notice_attempts'] as $key)$row[$key]=(int)$row[$key];$row['qso_id']=$row['qso_id']===null?null:(int)$row['qso_id'];
+    foreach(['id','station_id','revision','notice_attempts'] as $key)$row[$key]=(int)$row[$key];$row['qso_id']=$row['qso_id']===null?null:(int)$row['qso_id'];if(array_key_exists('bundle_of',$row))$row['bundle_of']=$row['bundle_of']===null?null:(int)$row['bundle_of'];
     $row['received']=(bool)$row['received'];$row['replied']=$row['replied']===null?null:(bool)$row['replied'];$row['scheduled']=(bool)$row['scheduled'];return $row;
 }
 function reply_get(PDO $pdo,string $source,int $qsoId): ?array {
@@ -58,6 +58,8 @@ function reply_save(PDO $pdo,array $qso,string $source,string $remoteSource,bool
     if($old&&($old['remote_source']!==$remoteSource||strcasecmp($old['call_sign'],$qso['COL_CALL'])!==0||$old['qso_time']!==$qso['COL_TIME_ON']||(int)$old['station_id']!==(int)$qso['station_id']))throw new InvalidArgumentException('回卡排期与当前 QSO 来源或身份不一致，请核对后再保存。');
     if($input===null){if($old)$pdo->prepare("UPDATE qsl_reply_plans SET received=?,notice_status=IF(?=0 AND notice_status='pending','none',notice_status),revision=revision+1 WHERE id=? AND received<>?")->execute([(int)$received,(int)$received,$old['id'],(int)$received]);return $old?(int)$old['id']:null;}
     if(!reply_allowed())throw new InvalidArgumentException('当前账号没有卡片寄送权限。');
+    // a QSO mailed in another request's envelope follows that request (request-bundles.php)
+    if($old&&!empty($old['bundle_of']))throw new ReplyPlanConflict('该 QSO 已并入另一申请一并寄出，请在卡片寄送页打开那条申请。');
     $data=reply_input($input);
     if($old&&$old['approval']!=='approved'&&($data['scheduled']||$data['replied']))throw new InvalidArgumentException('请先同意这条 QSL 申请，再安排回卡。');
     if($data['revision']!==(int)($old['revision']??0))throw new ReplyPlanConflict('回卡资料已在其他页面更新，请刷新后重试。');
@@ -88,7 +90,9 @@ function reply_dispatch(PDO $pdo,int $id,?callable $sender=null): void {
 }
 // $sync=false while Wavelog is offline: the plan stays 'pending' and is synced after reconnecting (qso_log_retry_reply_plans).
 function reply_dispatch_after_response(PDO $pdo,int $id,bool $sync=true): void {
-    register_shutdown_function(static function()use($pdo,$id,$sync){if(function_exists('fastcgi_finish_request'))fastcgi_finish_request();try{require_once __DIR__.'/reply-sync.php';if($sync)reply_sync($pdo,$id);
+    register_shutdown_function(static function()use($pdo,$id,$sync){if(function_exists('fastcgi_finish_request'))fastcgi_finish_request();try{require_once __DIR__.'/reply-sync.php';if($sync){reply_sync($pdo,$id);
+            // the other QSOs of its envelope (request-bundles.php), queued once the envelope is mailed
+            $members=$pdo->prepare("SELECT id FROM qsl_reply_plans WHERE bundle_of=? AND sync_status='pending' ORDER BY id");$members->execute([$id]);foreach($members->fetchAll(PDO::FETCH_COLUMN) as $member)reply_sync($pdo,(int)$member);}
         // a delay set in Mail templates: queued once, sent when due (visitor-mails.php)
         require_once __DIR__.'/visitor-mails.php';
         if(visitor_mail_delay($pdo,'receipt')>0){$s=$pdo->prepare('SELECT notice_status FROM qsl_reply_plans WHERE id=?');$s->execute([$id]);if($s->fetchColumn()==='pending')visitor_mail_schedule($pdo,'receipt','plan:'.$id);return;}

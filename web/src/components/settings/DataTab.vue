@@ -19,7 +19,7 @@ const fieldNames: Record<string, string> = {
   incoming_details: '来卡详情', recipient_name: '收件人', email: '邮箱', planned_date: '计划日期', approval: '审核', received: '收妥', replied: '已回卡', scheduled: '排期', notes: '备注', dispatched_date: '实际寄出日期',
   notice_status: '邮件状态', sync_status: '同步状态', reply_plan: '回卡安排', enabled: '开关', bilingual: '双语', eqsl_enabled: 'eQSL 开关', eqsl_notice: 'eQSL 提示', map_type: '地图类型', tile_url: '瓦片地址', attribution: '署名', show_labels: '标签', map_qso: 'QSO 地图', map_dxcc: 'DXCC 地图', map_cards: '卡片地图', use_site_map: '使用站点地图', own_mailbox: '发信邮箱', auth_type: '登录方式', oauth: '账号授权', oauth_google: 'Google OAuth 应用', oauth_microsoft: 'Microsoft OAuth 应用', transport: '发信方式', from_address: '发件人邮箱', provider: '邮箱服务商', host: 'SMTP 服务器', port: '端口', encryption: '加密方式', username: '账号', password: '密码', from_name: '发件人名称', retention_days: '保留期', show_time: '显示通联时间', search_enabled: '呼号查询', map_enabled: '网格地图', recent_count: '每页 QSO 数',
 }
-const kinds: Record<string, string> = { qr: '含二维码', address: '仅地址', paper: '纸卡', eqsl: 'eQSL', D: '直邮回卡', B: '卡片局回卡', create: '新增', update: '修改', delete: '删除',
+const kinds: Record<string, string> = { qr: '含二维码', address: '仅地址', bundle_one: '一张卡列出全部 QSO', bundle_each: '每个 QSO 一张卡', paper: '纸卡', eqsl: 'eQSL', D: '直邮回卡', B: '卡片局回卡', create: '新增', update: '修改', delete: '删除',
   requests: '来卡申请', request_previews: '来卡申请查询', confirm: '访客扫码签收', eqsl_upload: 'eQSL 凭证图片', request_alert: '新申请提醒（发给本站）', registration_code: '注册验证码' }
 // QSO fields, labelled as in the LogBook editor
 const qsoFieldNames: Record<string, string> = {
@@ -34,7 +34,8 @@ function describe(item: AuditItem) {
   const target = [d.record_no, d.call_sign].filter(Boolean).join(' ')
   if (target) parts.push(target); else if (item.entity_id) parts.push(t(entityNames[item.entity] || item.entity) + ' #' + item.entity_id)
   if (Array.isArray(d.fields)) parts.push(d.fields.length ? t('修改：') + d.fields.map(name => field(name, item.entity)).join(t('、')) : t('无字段变化'))
-  if (d.count !== undefined) parts.push(item.action === 'audit_archive' ? t('{0} 条', [d.count]) : t('{0} 张', [d.count]))
+  if (d.count !== undefined) parts.push(item.action === 'audit_archive' ? t('{0} 条', [d.count]) : item.action === 'plan_delete' ? t('Wavelog 申请 {0} 条', [d.count])
+    : String(d.kind || '').startsWith('bundle_') ? t('一并发卡 {0} 个 QSO', [d.count]) : t('{0} 张', [d.count]))
   if (d.kind) parts.push(t(kinds[d.kind] || d.kind))
   if (d.received !== undefined) parts.push(t(d.received ? '已收到' : '未收到'))
   if (d.sent_date) parts.push(t('寄出 {0}', [d.sent_date]))

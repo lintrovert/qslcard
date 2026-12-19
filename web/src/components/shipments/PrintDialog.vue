@@ -47,6 +47,9 @@ const env = createEnvelope(() => { if (media.value === 'envelope') build() }, ()
 const printsQr = () => (media.value === 'envelope' ? env.hasQr() : mode.value === 'qr')
 hooks.printsQr = printsQr
 const includeReturn = () => media.value === 'label' && mode.value === 'address' && includeReturnLabel.value
+// QR labels: one per card, so an envelope with a card per QSO (request details) prints each of its cards; address
+// labels and envelopes: one per envelope
+const labelCards = () => (mode.value === 'qr' ? store.labels.flatMap(card => [card, ...(card.bundle?.labels || [])]) : store.labels)
 const needsOwnerAddress = () => (media.value === 'envelope' ? env.needsOwner(store.labels) : includeReturn() && store.labels.some(card => !String(card.return_address || '').trim()))
 
 // remembered label settings
@@ -115,14 +118,15 @@ function build() {
     if ([s.width, s.height, s.dpi, s.copies, s.offsetX, s.offsetY].some(v => !String(v).trim())) throw new Error(t('请填写完整的打印设置。'))
     const options = label.settings(s.width, s.height, s.dpi, s.offsetX, s.offsetY)
     const copies = Number(s.copies)
-    if (!Number.isInteger(copies) || copies < 1 || copies > 20 || copies * store.labels.length * (includeReturn() ? 2 : 1) > 200) throw new Error(t('每张份数须为 1–20，本次最多打印 200 张标签。'))
+    const cards = labelCards()
+    if (!Number.isInteger(copies) || copies < 1 || copies > 20 || copies * cards.length * (includeReturn() ? 2 : 1) > 200) throw new Error(t('每张份数须为 1–20，本次最多打印 200 张标签。'))
     if (needsOwnerAddress()) {
       if (owner.status === 'idle') readOwnerAddress()
       if (owner.status === 'loading') { warning.value = t('正在读取默认回邮地址'); return }
       if (owner.status === 'failed') throw new Error(owner.error)
     }
     const pages: Node[] = []
-    for (const card of store.labels) {
+    for (const card of cards) {
       const made = mode.value === 'address' ? [label.createAddress(card, options, measure)] : [label.create(card, { ...options, test: store.test, language: printLanguage.value }, measure)]
       if (includeReturn()) made.push(label.createAddress(card, { ...options, kind: 'return', returnAddress: String(card.return_address || '').trim() || owner.address }, measure))
       for (const page of made) for (let i = 0; i < copies; i++) pages.push(page.cloneNode(true))
@@ -130,7 +134,7 @@ function build() {
     count.value = pages.length / copies; index.value = Math.max(0, Math.min(index.value, count.value - 1))
     rootEl.value!.replaceChildren(...pages); measure.replaceChildren()
     pageStyle.textContent = printerPaper.value ? '@page { size: portrait; margin: 0; }' : `@page { size: ${options.width}mm ${options.height}mm; margin: 0; }`
-    if (mode.value === 'qr' && !store.test && store.labels.some(isLocal)) warning.value = t('当前签收地址为本机地址，外部收件人无法访问。')
+    if (mode.value === 'qr' && !store.test && cards.some(isLocal)) warning.value = t('当前签收地址为本机地址，外部收件人无法访问。')
     sheets.value = t('{0} × {1} mm · {2} 张', [options.width, options.height, pages.length])
     ready.value = true; preview()
     try { localStorage.setItem('qsl_label_settings', JSON.stringify({ ...options, preset: s.preset })) } catch { /* private mode */ }

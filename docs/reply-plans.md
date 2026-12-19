@@ -10,6 +10,20 @@ Wavelog 日志的“收卡与图片”在勾选收到 QSL 卡后，增加“是�
 
 本站同意、拒绝及排期状态不写入 Wavelog 表结构。同步使用其原生 OQRS 请求状态和 QSO `COL_QSL_SENT=R`；明确确认寄出或登记“已经回卡”后，写入 `COL_QSL_SENT=Y` 与 OQRS `status=2`。已有原生已寄出状态不会被降级；冲突会显示具体原因。原生状态定义参见 [Wavelog Oqrs_model.php](https://github.com/wavelog/wavelog/blob/master/application/models/Oqrs_model.php)。
 
+## 申请详情与一并发卡
+
+卡片寄送列表每条申请都有“详情”按钮。详情窗口显示：申请的 QSO（UTC 时间、波段/模式、频率、本台呼号、信号报告、对方网格、双方寄卡状态）、收件人/地址/邮箱/通知语言（可直接打开编辑）、申请留言或备注、签收留言、Wavelog 申请编号，以及同一呼号在授权台站下的其他 QSO（最多 300 条，按时间倒序）。最下方是同意、拒绝、关闭；未同意的申请可以恢复待审核、改为同意或删除。
+
+**一并发卡**：勾选的其他 QSO 与本申请装入同一个信封，有两种方式：
+- “一张卡列出全部 QSO”（默认）：只用本申请这一张卡。已有卡片记录的 QSO 和其他电台呼号（如 /P）的 QSO 不能用这种方式。
+- “每个 QSO 一张卡”：打印时每个 QSO 各生成一张卡（地址沿用本申请），二维码标签每张卡一张，地址标签和信封只打一份；不为这些卡另发寄卡通知。Eyeball 申请没有 QSO，只能用这种方式。
+
+勾选的 QSO 跟随本申请的审核、排期和寄出状态，在列表中不单独显示（本申请那一行显示“一卡 N 个 QSO”或“同封 N 张卡”）。确认实际寄出前不写 Wavelog；寄出后这些 QSO 一并写 `COL_QSL_SENT=Y`，原有申请的也标记完成（`status=2`）。已寄出的 QSO、已并入其他信封的 QSO、自己带有一并发卡的申请不能勾选。取消勾选会把原有申请恢复成独立申请；没人申请的 QSO 取消勾选后直接移除，已生成的卡片记录保留为普通记录。
+
+**删除**只用于未同意且未寄出的访客申请（含 Eyeball）：先删除 Wavelog 中对应的 OQRS 申请，再删除本站申请，无法恢复。Wavelog 中申请已改变归属或已标记完成时不删除；数据库账号没有 `oqrs` 表 DELETE 权限时提示原因，本站也不删除。一并勾选的 QSO 按取消勾选处理。
+
+实现：`backend/lib/request-bundles.php`（详情、一并发卡、恢复、删除），`qsl_reply_plans` 新增 `bundle_of`（所属申请）和 `bundle_cards`（one / each），自动迁移；`GET api/shipments.php?details=编号`，`api/reply-plans.php` 新增 `bundle`、`restore`、`delete` 操作（`approve` 可同时带 `bundle`），都写操作记录（不含地址）。测试：`tests/request-details-cases.php`（随 notifications-smoke 运行，使用模拟 Wavelog 库）和 `tests/request-details-ui.cjs`（模拟接口）。
+
 ## 妥收邮件
 
 仅已确认收到 QSL、仍待回卡、申请已获同意、邮件功能与权限开启且填写邮箱时，可以主动勾选发送。不会因查看、导入申请或默认勾选而发送。未收到卡片的普通申请不能发“妥收”邮件。

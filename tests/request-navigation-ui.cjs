@@ -13,6 +13,7 @@ const {chromium}=require('./playwright.cjs');
    page.on('pageerror',e=>errors.push(e.message));
    await page.route('**/api/**',async route=>{
     const req=route.request(),url=new URL(req.url()),token=req.headers()['x-admin-token'];
+    if(url.pathname.endsWith('/login-oauth.php'))return route.fulfill({json:{data:{providers:[]}}}); // the sign-in page's Google / Microsoft buttons (none set up)
     if(req.method()!=='GET'){posts.push(url.pathname);assert.ok(url.pathname.endsWith('/auth.php'),'No mail or application POST');return route.fulfill({json:{data:{token:'viewer-fixture'}}});}
     if(url.pathname.endsWith('/site.php')){
      if(url.searchParams.get('session')==='1'){

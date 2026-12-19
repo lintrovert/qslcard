@@ -168,6 +168,7 @@ PHP
     verify_notice(notice_http('notifications.php', ['action'=>'send','card_id'=>$disabled[1]['data']['id']], 'POST')[0] === 422, 'Disabled mail sent');
     verify_notice(notice_http('cards.php', $none, 'POST')[0] === 201, 'Disabled mail blocked ordinary cards');
     require __DIR__.'/shipment-request-cases.php';
+    require __DIR__.'/request-details-cases.php';
     require __DIR__.'/notification-status-cases.php';
     echo "PASS: automatic language, OQRS recipient protection, create/edit remain draft, first print/manual send, repeated print/send deduplication, custom templates, public privacy, connection failure and uncertain retry, disable switch and unified shipment requests. Isolated local databases and mock mailer only.\n";
 } finally {

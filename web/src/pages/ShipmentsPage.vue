@@ -26,6 +26,7 @@ import TrackingDialog from '@/components/shipments/TrackingDialog.vue'
 import IncomingDialog from '@/components/shipments/IncomingDialog.vue'
 import MessageDialog from '@/components/shipments/MessageDialog.vue'
 import VisitorMailDialog from '@/components/shipments/VisitorMailDialog.vue'
+import RequestDetailDialog from '@/components/shipments/RequestDetailDialog.vue'
 import RecordSheet from '@/components/records/RecordSheet.vue'
 import CsvImport from '@/components/records/CsvImport.vue'
 import Modal from '@/components/ui/Modal.vue'
@@ -39,6 +40,7 @@ const tracker = ref<InstanceType<typeof TrackingDialog>>()
 const receiver = ref<InstanceType<typeof IncomingDialog>>()
 const messenger = ref<InstanceType<typeof MessageDialog>>()
 const mailer = ref<InstanceType<typeof VisitorMailDialog>>()
+const detailer = ref<InstanceType<typeof RequestDetailDialog>>()
 // a row whose other station has an e-mail address: its mails can be sent by hand
 const hasMail = (card: ShipmentCard) => !!(card.notification_email || card.plan?.email)
 const records = ref<InstanceType<typeof RecordSheet>>()
@@ -152,6 +154,9 @@ const origin = (card: ShipmentCard) => t(card.plan?.origin === 'receipt' ? '收�
 // EYEBALL requests: whether the visitor says their card is already on its way (first line of the request notes)
 // (how the visitor mailed their card: method, courier, tracking number — recorded by the server in Chinese)
 const eyeballMailed = (card: ShipmentCard) => card.plan?.origin !== 'eyeball' ? '' : String(card.plan?.notes || '').split('\n')[0].replace(/^Eyeball：/, '')
+// a request mailed with other QSOs of the call sign (request details): how many, on one card or a card each
+const bundleTag = (card: ShipmentCard) => (!card.bundle ? '' : card.bundle.cards === 'one' ? t('一卡 {0} 个 QSO', [card.bundle.qsos.length + 1]) : t('同封 {0} 张卡', [card.bundle.qsos.length + 1]))
+const syncFailed = (card: ShipmentCard) => card.plan?.sync_status === 'failed' || !!card.bundle?.qsos.some(q => q.sync_status === 'failed')
 const tone = (card: ShipmentCard) => ({ review: 'warning', pending: 'neutral', sent: 'info', received: 'success', declined: 'danger' } as const)[flow(card) as 'review'] || 'neutral'
 
 // a Wavelog sync brought new or changed requests: show them without a click
@@ -312,6 +317,7 @@ const cellCaption = 'mr-1.5 text-muted-foreground/80 md:hidden'
                 <span v-if="card.plan?.origin === 'eyeball'" class="eyeball-tag ml-1.5 inline-block rounded bg-primary/12 px-1.5 align-middle text-[11px] font-semibold text-primary" title="Eyeball">EB</span>
                 <small class="block text-xs text-muted-foreground tabular-nums">{{ card.record_no || t('申请 #{0}', [card.plan?.id]) }}</small>
                 <small v-if="card.plan" class="block text-xs text-muted-foreground">{{ origin(card) }}</small>
+                <span v-if="card.bundle" class="bundle-tag mt-1 inline-flex w-fit items-center rounded-full bg-primary/10 px-2 py-0.5 text-xs font-medium text-primary" :title="card.bundle.qsos.map(q => q.qso_time + ' ' + q.band).join('\n')">{{ bundleTag(card) }}</span>
                 <small v-if="eyeballMailed(card)" class="eyeball-mailed block text-xs text-muted-foreground">{{ eyeballMailed(card) }}</small>
                 <!-- the message the recipient left when confirming receipt -->
                 <button v-if="String(card.visitor_message || '').trim()" type="button" class="visitor-message mt-1 flex w-fit max-w-full items-center gap-1 rounded-full bg-primary/10 px-2 py-0.5 text-xs font-medium text-primary hover:bg-primary/20" :title="t('查看访客留言')" @click="messenger?.show(card)"><MessageSquareText class="size-3.5 shrink-0" aria-hidden="true" /><span class="truncate">{{ t('留言：{0}', [String(card.visitor_message).trim().slice(0, 24)]) }}</span></button>
@@ -326,6 +332,7 @@ const cellCaption = 'mr-1.5 text-muted-foreground/80 md:hidden'
               <td class="max-md:shrink-0">
                 <Badge :tone="tone(card)" :class="flow(card) === 'received' ? 'badge received' : 'badge'">{{ flowName(card) }}</Badge>
                 <small v-if="card.plan?.sync_status === 'failed'" class="mt-1 block max-w-48 text-xs text-destructive">{{ card.plan.sync_error }}</small>
+                <small v-else-if="syncFailed(card)" class="mt-1 block max-w-48 text-xs text-destructive">{{ t('一并发卡的 QSO 同步失败，请在详情中查看') }}</small>
               </td>
               <td class="tabular-nums whitespace-nowrap max-md:basis-[calc(50%-1.5rem)] max-md:pl-7 max-md:text-xs"><span :class="cellCaption">{{ t('寄出') }}</span>{{ card.sent_date || '-' }}</td>
               <td class="tabular-nums whitespace-nowrap max-md:basis-[calc(50%-1.5rem)] max-md:text-xs"><span :class="cellCaption">{{ t('签收') }}</span>{{ card.received_date || '-' }}</td>
@@ -337,6 +344,7 @@ const cellCaption = 'mr-1.5 text-muted-foreground/80 md:hidden'
               <td class="text-xs text-muted-foreground tabular-nums max-md:basis-[calc(50%-1.5rem)]"><span :class="cellCaption">{{ t('生成') }}</span>{{ card.created_at || '-' }}</td>
               <td class="md:pr-4! max-md:basis-full max-md:pl-7">
                 <div class="flex flex-wrap items-center gap-1.5 md:justify-end">
+                  <button v-if="card.plan" type="button" class="request-detail h-8 rounded-md border bg-card px-2.5 text-[13px] font-medium hover:bg-accent" @click="detailer?.show(card)">{{ t('详情') }}</button>
                   <button v-if="card.plan" type="button" class="h-8 rounded-md border bg-card px-2.5 text-[13px] font-medium hover:bg-accent" @click="planner?.edit(card)">{{ t('编辑') }}</button>
                   <button v-else type="button" class="record-edit inline-flex h-8 items-center rounded-md border bg-card px-2.5 text-[13px] font-medium hover:bg-accent" @click="records?.openId(card.id)">{{ t('编辑') }}</button>
                   <button
@@ -361,7 +369,7 @@ const cellCaption = 'mr-1.5 text-muted-foreground/80 md:hidden'
                     <button v-if="flow(card) === 'review' || flow(card) === 'declined'" type="button" :disabled="!store.requestsAllowed" class="inline-flex h-8 items-center gap-1 rounded-md bg-success/12 px-2.5 text-[13px] font-medium text-success hover:bg-success/20 disabled:opacity-50" @click="onPlan(card, 'approve')"><Check class="size-3.5" />{{ t('同意') }}</button>
                     <button v-if="flow(card) === 'review'" type="button" :disabled="!store.requestsAllowed" class="h-8 rounded-md px-2.5 text-[13px] font-medium text-destructive hover:bg-destructive/10 disabled:opacity-50" @click="onPlan(card, 'decline')">{{ t('不同意') }}</button>
                     <button v-if="flow(card) === 'pending'" type="button" class="inline-flex h-8 items-center gap-1 rounded-md bg-primary px-2.5 text-[13px] font-medium text-primary-foreground hover:bg-primary/90" @click="shipper?.ship(card)"><Send class="size-3.5" />{{ t('确认寄出') }}</button>
-                    <button v-if="card.plan.sync_status === 'failed'" type="button" class="h-8 rounded-md border bg-card px-2.5 text-[13px] font-medium hover:bg-accent" @click="onPlan(card, 'sync')">{{ t('重试同步') }}</button>
+                    <button v-if="syncFailed(card)" type="button" class="h-8 rounded-md border bg-card px-2.5 text-[13px] font-medium hover:bg-accent" @click="onPlan(card, 'sync')">{{ t('重试同步') }}</button>
                   </template>
                   <button v-if="showSend(card)" type="button" :disabled="store.mailBusy.size > 0 || store.notificationBusy" class="inline-flex h-8 items-center gap-1 rounded-md border bg-card px-2.5 text-[13px] font-medium hover:bg-accent disabled:opacity-50" @click="sendNotice(card)"><CheckCheck class="size-3.5" />{{ t(mailAction(card, store.mailEnabled)!.label) }}</button>
                   <button v-if="skipAction(card)" type="button" :disabled="store.mailBusy.size > 0 || store.notificationBusy" :data-skip="skipAction(card)!.action" class="notice-skip inline-flex h-8 items-center rounded-md border bg-card px-2.5 text-[13px] font-medium text-muted-foreground hover:bg-accent disabled:opacity-50" @click="setSkip(card)">{{ t(skipAction(card)!.label) }}</button>
@@ -389,7 +397,8 @@ const cellCaption = 'mr-1.5 text-muted-foreground/80 md:hidden'
     </section>
 
     <PrintDialog ref="printer" />
-    <PlanDialog ref="planner" @saved="load()" />
+    <PlanDialog ref="planner" @saved="load(); detailer?.refresh()" />
+    <RequestDetailDialog ref="detailer" @changed="load()" @edit="planner?.edit($event)" />
     <ShipDialog ref="shipper" @shipped="load()" />
     <TrackingDialog ref="tracker" @saved="load()" />
     <IncomingDialog ref="receiver" @saved="load()" />

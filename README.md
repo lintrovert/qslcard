@@ -140,7 +140,7 @@ window.QSL_CONFIG = {
 };
 ```
 
-**Wavelog 来卡申请（可选）：** 根据 `backend/wavelog-db.config.example.php` 和 `backend/oqrs.config.example.php` 创建配置，设置 `enabled=true` 和 `station_ids` 白名单，并在 Wavelog 中为对应电台开启 OQRS。数据库账号需要 `station_profile`、`oqrs` 的 SELECT 和 `oqrs` 的 INSERT；频率和时间匹配还需要 QSO 主表、`qsl_images`、`eQSL_images` 的 SELECT，手动确认收卡需要 QSO 主表收卡字段的 UPDATE。数据库跨公网连接时请配置 `ssl_ca` 并确认 TLS，或使用私网连接。申请的审核状态只保存在本站，确认实际寄出后才把 Wavelog 的申请标记为完成。
+**Wavelog 来卡申请（可选）：** 根据 `backend/wavelog-db.config.example.php` 和 `backend/oqrs.config.example.php` 创建配置，设置 `enabled=true` 和 `station_ids` 白名单，并在 Wavelog 中为对应电台开启 OQRS。数据库账号需要 `station_profile`、`oqrs` 的 SELECT 和 `oqrs` 的 INSERT；频率和时间匹配还需要 QSO 主表、`qsl_images`、`eQSL_images` 的 SELECT，手动确认收卡需要 QSO 主表收卡字段的 UPDATE。在卡片寄送的申请详情中删除未同意的申请需要 `oqrs` 的 DELETE（没有时只提示，不删除）。数据库跨公网连接时请配置 `ssl_ca` 并确认 TLS，或使用私网连接。申请的审核状态只保存在本站，确认实际寄出后才把 Wavelog 的申请标记为完成。
 
 ## 开发与验证
 

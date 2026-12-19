@@ -29,7 +29,7 @@ function qsl_schema_manifest(): array
         'oqrs.sql' => ['qsl_oqrs_rate_limits' => 'client_hash,window_start,attempts'],
         'received.sql' => ['qsl_incoming_details' => 'card_id,incoming_received_at,incoming_grid', 'qsl_card_images' => 'id,card_id,image_data,thumbnail,width,height,created_at', 'qsl_map_settings' => 'id,map_type,tile_url,origin_grid,attribution,show_labels,use_site_map'],
         'qso-gallery.sql' => ['qsl_qso_receipts'=>'id,source,remote_source,qso_id,call_sign,qso_time,station_id,received,incoming_received_at,incoming_grid,created_at','qsl_qso_images'=>'id,receipt_id,image_data,thumbnail,width,height,created_at'],
-        'reply-plans.sql' => ['qsl_reply_plans'=>'id,source,remote_source,qso_id,call_sign,qso_time,station_id,origin,approval,band,mode,qsl_route,dispatched_date,sync_status,sync_error,received,replied,scheduled,planned_date,recipient_name,address,email,notes,address_source,revision,notice_status,notice_email,notice_language,notice_subject,notice_body,notice_attempts,notice_attempted_at,notice_sent_at,notice_error,created_at,updated_at,request_mail_at','qsl_reply_requests'=>'remote_source,request_id,plan_id,native_status','qsl_reply_mail_templates'=>'language,subject,body','qsl_reply_import_cursors'=>'scope,last_id,refresh_id'],
+        'reply-plans.sql' => ['qsl_reply_plans'=>'id,source,remote_source,qso_id,call_sign,qso_time,station_id,origin,approval,band,mode,qsl_route,dispatched_date,sync_status,sync_error,received,replied,scheduled,planned_date,recipient_name,address,email,notes,address_source,revision,notice_status,notice_email,notice_language,notice_subject,notice_body,notice_attempts,notice_attempted_at,notice_sent_at,notice_error,created_at,updated_at,request_mail_at,bundle_of,bundle_cards','qsl_reply_requests'=>'remote_source,request_id,plan_id,native_status','qsl_reply_mail_templates'=>'language,subject,body','qsl_reply_import_cursors'=>'scope,last_id,refresh_id'],
         'shipment-requests.sql'=>['qsl_reply_cards'=>'plan_id,card_id'],
         'business-audit.sql'=>['qsl_business_audit'=>'id,actor,entity,entity_id,action,details,created_at'],
         'receipt-alerts.sql'=>['qsl_receipt_alerts'=>'id,enabled,include_message,updated_at'],
@@ -84,6 +84,9 @@ function qsl_platform_columns(): array {
         'eyeball_requires_card'=>['qsl_request_options','TINYINT NOT NULL DEFAULT 1'],
         // when the applicant was told their request has been received (request-mails.php); NULL = not yet
         'request_mail_at'=>['qsl_reply_plans','DATETIME NULL'],
+        // one-envelope bundles (request-bundles.php): a member's lead request; on a lead, 'one' card listing every QSO or 'each' QSO its own card
+        'bundle_of'=>['qsl_reply_plans','BIGINT UNSIGNED NULL'],
+        'bundle_cards'=>['qsl_reply_plans',"VARCHAR(8) NOT NULL DEFAULT 'one'"],
         // mail templates (mail-templates.php): per type, the on/off switch (NULL = default) and the five-language texts (JSON)
         'mail_enabled'=>['qsl_mail_template_options','TINYINT NULL'],
         'mail_texts'=>['qsl_mail_template_options','MEDIUMTEXT NULL'],
@@ -106,6 +109,7 @@ function qsl_schema_indexes(): array {
         'idx_cards_incoming'=>['qsl_cards','incoming_card_received,id'],                     // received.php WHERE incoming_card_received=1
         'idx_qso_receipts_received'=>['qsl_qso_receipts','received,id'],                     // received.php WHERE received=1
         'idx_reply_plans_scope'=>['qsl_reply_plans','source,remote_source,station_id,id'],   // shipment_rows WHERE source,remote_source,station_id
+        'idx_reply_plans_bundle'=>['qsl_reply_plans','bundle_of'],                          // request-bundles.php members of a request
         'idx_eqsl_proofs_created'=>['qsl_eqsl_proofs','created_at'],                         // eqsl-proofs.php ORDER BY created_at DESC LIMIT 200
     ];
 }
@@ -146,8 +150,14 @@ function qsl_schema_pending(PDO $pdo): array
     foreach ($rows->fetchAll(PDO::FETCH_NUM) as [$table, $index]) {
         $indexes[strtolower($table)][strtolower($index)] = true;
     }
-    foreach (qsl_schema_indexes() as $name => [$table, $columns]) {
-        if (!isset($indexes[$table][$name])) $pending['index-' . $name] = true;
+    foreach (qsl_schema_indexes() as $name => [$table, $list]) {
+        if (isset($indexes[$table][$name])) continue;
+        // an index on a column added later (qsl_platform_columns) waits for the pass after that column exists: on a
+        // fresh schema the table is made in one pass, the column added in the next, the index in the one after
+        foreach (explode(',', $list) as $column) {
+            if (isset(qsl_platform_columns()[$column]) && !isset($columns[$table][$column])) continue 2;
+        }
+        $pending['index-' . $name] = true;
     }
     return array_keys($pending);
 }

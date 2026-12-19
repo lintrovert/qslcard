@@ -9,7 +9,7 @@ function business_audit_actions(): array {
         'card_create'=>'新建寄送记录', 'card_bulk_create'=>'批量新建寄送记录', 'tracking_update'=>'更新物流信息', 'settings_tracking'=>'修改物流自动查询设置', 'receipt_bulk'=>'CSV 批量登记收卡', 'card_update'=>'编辑寄送记录', 'card_delete'=>'删除寄送记录', 'card_receipt'=>'访客扫码签收',
         'shipment_prepare'=>'生成待寄卡片（打印预览）', 'shipment_print'=>'正式打印', 'shipment_edit'=>'编辑申请收件资料',
         'plan_approve'=>'同意申请', 'plan_decline'=>'不同意申请', 'plan_ship'=>'确认实际寄出', 'plan_update'=>'修改回卡安排',
-        'plan_sync'=>'重试 Wavelog 同步', 'plan_notice'=>'发送或重试妥收邮件',
+        'plan_sync'=>'重试 Wavelog 同步', 'plan_restore'=>'恢复待审核', 'plan_delete'=>'删除申请', 'plan_bundle'=>'修改一并发卡', 'plan_notice'=>'发送或重试妥收邮件',
         'receipt_update'=>'登记收卡状态', 'image_upload'=>'上传收卡图片', 'image_delete'=>'删除收卡图片',
         'notice_print'=>'打印触发寄卡通知', 'notice_send'=>'手动发送寄卡通知', 'notice_retry'=>'重试寄卡通知', 'notice_skip'=>'寄卡通知设为不发送', 'visitor_mail_send'=>'手动发送访客邮件', 'visitor_mail_delay'=>'修改访客邮件发送时间', 'notice_unskip'=>'寄卡通知恢复发送',
         'template_shipping'=>'保存寄卡通知模板', 'template_receipt'=>'保存妥收邮件模板',

@@ -81,7 +81,11 @@ function reply_import_requests(PDO $pdo,array $bridge): array {
                     $pdo->prepare("UPDATE qsl_reply_plans SET replied=1,scheduled=0,approval='approved',sync_status='ok',revision=revision+1 WHERE id=?")->execute([$id]);
                     // Completed in Wavelog: the linked card has been mailed too (date unknown, so sent_date is left as is).
                     $pdo->prepare("UPDATE qsl_cards c JOIN qsl_reply_cards r ON r.card_id=c.id SET c.status='sent' WHERE r.plan_id=? AND c.status='pending'")->execute([$id]);
+                    // its envelope went with it: the other QSOs are mailed too (request-bundles.php)
+                    require_once __DIR__.'/request-bundles.php';request_bundle_follow($pdo,$id);
                 }
+                // a QSO added to an envelope that the station now requests itself: a request from now on (still in that envelope)
+                if(!$mapped&&$old['origin']==='extra')$pdo->prepare("UPDATE qsl_reply_plans SET origin='request',revision=revision+1 WHERE id=?")->execute([$id]);
                 if(!$mapped&&$old['origin']==='receipt')$pdo->prepare("UPDATE qsl_reply_plans SET origin='both',approval=IF(replied=1,'approved','pending'),scheduled=IF(replied=1,0,scheduled),revision=revision+1 WHERE id=?")->execute([$id]);
             } else {
                 $note=html_entity_decode((string)$request['note'],ENT_QUOTES|ENT_HTML5,'UTF-8');$address='';if(preg_match('/Postal address:\r?\n(.*?)(?:\r?\n\r?\n|$)/s',$note,$m))$address=mb_substr(trim($m[1]),0,2000);
