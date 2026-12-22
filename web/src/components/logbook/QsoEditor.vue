@@ -1,10 +1,11 @@
 <script setup lang="ts">
-// Add or edit one QSO. Saving writes to Wavelog at once (API v2); while Wavelog cannot be reached the change is kept
-// on this site and written back later (this site wins over changes made in Wavelog meanwhile). Times are UTC,
-// frequencies in MHz. Editing keeps the seconds of the stored time when the minute is unchanged.
+// Add or edit one QSO in this site's log. Times are UTC, frequencies in MHz. Editing keeps the seconds of the stored
+// time when the minute is unchanged. DXCC: empty = from the call sign (bundled country file); the guess is shown.
 import { computed, onMounted, reactive, ref } from 'vue'
+import { api } from '@/lib/api'
 import { t } from '@/lib/i18n'
-import { loadQso, log, saveQso, type EditResult, type QsoEdit } from '@/lib/qsolog'
+import { loadEntities, loadLog, loadQso, log, saveQso, type EditResult, type Entity, type QsoEdit } from '@/lib/qsolog'
+import { stationLabel } from '@/lib/stations'
 import Button from '@/components/ui/Button.vue'
 import Field from '@/components/ui/Field.vue'
 import Input from '@/components/ui/Input.vue'
@@ -12,40 +13,52 @@ import NativeSelect from '@/components/ui/NativeSelect.vue'
 import Textarea from '@/components/ui/Textarea.vue'
 import DateTimeParts from '@/components/DateTimeParts.vue'
 
-const props = defineProps<{ qsoRef: string }>()   // '' = a new QSO, 'r<id>' = a Wavelog QSO, 'l<id>' = one not in Wavelog yet
+const props = defineProps<{ qsoId: number }>()   // 0 = a new QSO
 const emit = defineEmits<{ saved: [result: EditResult, call: string, created: boolean] }>()
-const form = reactive({ station_id: '', call: '', time_on: '', band: '', freq_mhz: '', freq_rx_mhz: '', mode: '', submode: '', rst_sent: '', rst_rcvd: '', gridsquare: '', tx_pwr: '', name: '', qth: '', comment: '', notes: '' })
-const meta = ref<QsoEdit | null>(null), loading = ref(!!props.qsoRef), saving = ref(false), message = ref(''), timeInvalid = ref(false)
+const form = reactive({ station_id: '', call: '', time_on: '', band: '', freq_mhz: '', freq_rx_mhz: '', mode: '', submode: '', rst_sent: '', rst_rcvd: '', gridsquare: '', tx_pwr: '', dxcc: '', name: '', qth: '', comment: '', notes: '' })
+const meta = ref<QsoEdit | null>(null), loading = ref(true), saving = ref(false), message = ref(''), timeInvalid = ref(false)
+const entities = ref<Entity[]>([])
 const formEl = ref<HTMLFormElement>()
 let storedTime = ''
-const stations = computed(() => meta.value?.stations || log.status?.stations || [])
+const stations = computed(() => (meta.value?.stations || log.status?.stations || []).filter(s => s.active || String(s.id) === form.station_id))
 const bands = computed(() => meta.value?.bands || log.status?.bands || [])
 const mhz = (hz: number | null) => (hz ? String(Math.round(hz) / 1e6) : '')
 
 onMounted(async () => {
-  if (!props.qsoRef) {
-    form.station_id = String(stations.value[0] ?? '')
-    form.time_on = new Date().toISOString().slice(0, 16).replace('T', ' ')
-    return
-  }
   try {
-    const data = await loadQso(props.qsoRef)
-    meta.value = data; const f = data.fields
+    if (!props.qsoId) {
+      const [list] = await Promise.all([loadEntities(), log.status?.stations ? null : loadLog()])
+      entities.value = list.entities
+      form.station_id = String((log.status?.stations || []).find(s => s.is_default && s.active)?.id ?? (log.status?.stations || []).find(s => s.active)?.id ?? '')
+      form.time_on = new Date().toISOString().slice(0, 16).replace('T', ' ')
+      return
+    }
+    const data = await loadQso(props.qsoId)
+    meta.value = data; entities.value = data.entities; const f = data.fields
     storedTime = f.time_on
     Object.assign(form, { station_id: String(f.station_id), call: f.call, time_on: f.time_on.slice(0, 16), band: f.band, freq_mhz: mhz(f.freq_hz), freq_rx_mhz: mhz(f.freq_rx_hz),
-      mode: f.mode, submode: f.submode, rst_sent: f.rst_sent, rst_rcvd: f.rst_rcvd, gridsquare: f.gridsquare, tx_pwr: f.tx_pwr, name: f.name, qth: f.qth, comment: f.comment, notes: f.notes })
+      mode: f.mode, submode: f.submode, rst_sent: f.rst_sent, rst_rcvd: f.rst_rcvd, gridsquare: f.gridsquare, tx_pwr: f.tx_pwr, dxcc: f.dxcc ? String(f.dxcc) : '', name: f.name, qth: f.qth, comment: f.comment, notes: f.notes })
+    void lookup()
   } catch (error) { message.value = (error as Error).message }
   finally { loading.value = false }
 })
 
+// the entity the call sign points to, shown in the "from the call sign" option
+const guess = ref<{ adif: number; name: string } | null>(null)
+let guessFor = ''
+async function lookup() {
+  const call = form.call.trim().toUpperCase()
+  if (call === guessFor) return
+  guessFor = call; guess.value = null
+  if (call.length < 3) return
+  try { const g = await api<{ adif: number; name: string } | null>('/stations.php?guess=' + encodeURIComponent(call), { cache: 'no-store' }); if (guessFor === call) guess.value = g }
+  catch { /* the option just shows no name */ }
+}
+
 const notes = computed(() => {
   const m = meta.value, list: string[] = []
-  if (!props.qsoRef) list.push(t('保存后立即写入 Wavelog；暂时无法连接时先保存在本站，恢复连接后自动写入。与已有记录同台站、同呼号、同波段、同模式且时间相差 50 分钟以内的不会重复添加。'))
+  if (!props.qsoId) list.push(t('与已有记录同台站、同呼号、同波段、同模式且时间相差 50 分钟以内的不会重复添加。'))
   if (!m) return list
-  if (m.origin === 'local') list.push(m.sync_state === 'push_failed' ? t('这条 QSO 还没有写入 Wavelog，上次写入失败：{0}', [m.sync_error]) : t('这条 QSO 还没有写入 Wavelog，修改会在下次同步时一并写入。'))
-  else if (!m.live) list.push(t('Wavelog 暂时无法连接：修改先保存在本站，恢复连接后写回 Wavelog。'))
-  else list.push(t('保存后立即写入 Wavelog。'))
-  if (m.queued) list.push(t('这条 QSO 有尚未写回 Wavelog 的离线修改，本次修改会一并写回。'))
   if (m.links.card_id) list.push(t('这条 QSO 已有寄送记录 #{0}，修改呼号或时间后请核对寄送记录。', [m.links.card_id]))
   else if (m.links.plan_id) list.push(t('这条 QSO 已有回卡安排，修改呼号或时间后请核对回卡安排。'))
   return list
@@ -57,8 +70,8 @@ async function submit() {
   saving.value = true; message.value = ''
   const time = storedTime && storedTime.slice(0, 16) === form.time_on ? storedTime : form.time_on
   try {
-    const result = await saveQso(props.qsoRef || null, { ...form, call: form.call.trim().toUpperCase(), time_on: time })
-    emit('saved', result, form.call.trim().toUpperCase(), !props.qsoRef)
+    const result = await saveQso(props.qsoId || null, { ...form, call: form.call.trim().toUpperCase(), time_on: time })
+    emit('saved', result, form.call.trim().toUpperCase(), !props.qsoId)
   } catch (error) { message.value = (error as Error).message }
   finally { saving.value = false }
 }
@@ -72,11 +85,12 @@ async function submit() {
     </ul>
     <div class="grid gap-4 sm:grid-cols-2">
       <Field :label="t('呼号')" for="qsoCall">
-        <Input id="qsoCall" v-model="form.call" required maxlength="32" autocomplete="off" pattern="[A-Za-z0-9][A-Za-z0-9/]{1,31}" class="font-mono uppercase" />
+        <Input id="qsoCall" v-model="form.call" required maxlength="32" autocomplete="off" pattern="[A-Za-z0-9][A-Za-z0-9/]{1,31}" class="font-mono uppercase" @blur="lookup" />
       </Field>
       <Field :label="t('台站')" for="qsoStation">
         <NativeSelect id="qsoStation" v-model="form.station_id" required>
-          <option v-for="id in stations" :key="id" :value="String(id)">{{ t('台站 {0}', [id]) }}</option>
+          <option v-if="!stations.length" value="" disabled>{{ t('请先在用户设置中添加台站') }}</option>
+          <option v-for="s in stations" :key="s.id" :value="String(s.id)">{{ stationLabel(s) }}</option>
         </NativeSelect>
       </Field>
       <Field :label="t('通联时间（UTC）')" for="qsoTimeYear" class="sm:col-span-2">
@@ -101,16 +115,22 @@ async function submit() {
       <Field :label="t('发出信号报告')" for="qsoRstSent"><Input id="qsoRstSent" v-model="form.rst_sent" maxlength="10" autocomplete="off" /></Field>
       <Field :label="t('收到信号报告')" for="qsoRstRcvd"><Input id="qsoRstRcvd" v-model="form.rst_rcvd" maxlength="10" autocomplete="off" /></Field>
       <Field :label="t('对方网格')" for="qsoGrid"><Input id="qsoGrid" v-model="form.gridsquare" maxlength="8" autocomplete="off" class="font-mono uppercase" pattern="[A-Ra-r]{2}[0-9]{2}([A-Xa-x]{2}([0-9]{2})?)?" /></Field>
+      <Field :label="t('DXCC 实体')" for="qsoDxcc">
+        <NativeSelect id="qsoDxcc" v-model="form.dxcc">
+          <option value="">{{ guess ? t('按呼号判断（{0}）', [guess.name]) : t('按呼号判断') }}</option>
+          <option v-for="e in entities" :key="e.adif" :value="String(e.adif)">{{ e.name }}</option>
+        </NativeSelect>
+      </Field>
       <Field :label="t('发射功率（W）')" for="qsoPower"><Input id="qsoPower" v-model="form.tx_pwr" inputmode="decimal" maxlength="12" autocomplete="off" pattern="[0-9]+(\.[0-9]+)?" /></Field>
       <Field :label="t('接收频率（MHz）')" for="qsoFreqRx" :hint="t('异频通联时填写')"><Input id="qsoFreqRx" v-model="form.freq_rx_mhz" inputmode="decimal" autocomplete="off" pattern="[0-9]+(\.[0-9]+)?" /></Field>
       <Field :label="t('对方姓名')" for="qsoName"><Input id="qsoName" v-model="form.name" maxlength="64" autocomplete="off" /></Field>
-      <Field :label="t('对方 QTH')" for="qsoQth" class="sm:col-span-2"><Input id="qsoQth" v-model="form.qth" maxlength="64" autocomplete="off" /></Field>
+      <Field :label="t('对方 QTH')" for="qsoQth"><Input id="qsoQth" v-model="form.qth" maxlength="64" autocomplete="off" /></Field>
       <Field :label="t('备注')" for="qsoComment" class="sm:col-span-2"><Input id="qsoComment" v-model="form.comment" maxlength="255" autocomplete="off" /></Field>
       <Field :label="t('笔记')" for="qsoNotes" class="sm:col-span-2"><Textarea id="qsoNotes" v-model="form.notes" maxlength="1000" rows="3" /></Field>
     </div>
     <p id="qsoEditorMessage" role="alert" class="min-h-5 text-sm text-destructive">{{ message }}</p>
     <div class="flex justify-end gap-2">
-      <Button id="qsoSave" type="submit" :disabled="saving">{{ t(saving ? '正在保存' : '保存') }}</Button>
+      <Button id="qsoSave" type="submit" :disabled="saving || !stations.length">{{ t(saving ? '正在保存' : '保存') }}</Button>
     </div>
   </form>
 </template>

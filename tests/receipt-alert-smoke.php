@@ -45,6 +45,7 @@ PHP
     $server = proc_open([PHP_BINARY, '-S', '127.0.0.1:' . $port, '-t', $root], [['pipe', 'r'], ['file', $root . '/server.log', 'a'], ['file', $root . '/server.log', 'a']], $pipes, $root);
     for ($i = 0; $i < 40 && alert_http('receipt-alerts.php')[0] !== 401; $i++) usleep(100000);
     alert_check(alert_http('receipt-alerts.php')[0] === 401, 'Alert settings require login');
+    alert_check(alert_http('public.php?token=' . str_repeat('0', 32))[0] === 404, 'Unknown link refused (first use of the database makes the tables)');
     $pdo->exec('USE `' . $name . '`');
     $card = function (string $call, string $status) use ($pdo): array {
         $token = bin2hex(random_bytes(16));

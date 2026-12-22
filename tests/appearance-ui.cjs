@@ -16,7 +16,7 @@ async function setTheme(page,theme){if(await page.locator('html').getAttribute('
    });
    await page.route('**/api/**',route=>{
     const req=route.request(),name=new URL(req.url()).pathname.split('/').pop();
-    if(name==='site.php')return route.fulfill({json:{data:{site_name:'QSL Station',footer,wavelog_available:true,requests_available:true,account_login:true,mail_enabled:true}}});
+    if(name==='site.php')return route.fulfill({json:{data:{site_name:'QSL Station',footer,log_available:true,requests_available:true,account_login:true,mail_enabled:true}}});
     if(name==='appearance.php'){
      if(req.method()==='PUT'){footer=req.postDataJSON();saves++;assert.deepEqual(Object.keys(footer).sort(),['copyright_text','icp_number','police_number','police_url']);}
      return route.fulfill({json:{data:footer}});
@@ -25,17 +25,17 @@ async function setTheme(page,theme){if(await page.locator('html').getAttribute('
     if(name==='request-options.php')return route.fulfill({json:{data:{eqsl_enabled:false,eqsl_notice:'测试说明'}}});
     return route.fulfill({json:{data:{mode:'own',configured:true,is_admin:true}}});
    });
-   // Settings → Wavelog (Vue): theme follows the system until chosen, the choice sticks, drafts survive switching
-   await page.goto('http://127.0.0.1:8090/integration');await page.waitForFunction(()=>document.getElementById('integrationFields')?.disabled===false);
+   // 用户设置 → 账号与安全: theme follows the system until chosen, the choice sticks, drafts survive switching
+   await page.goto('http://127.0.0.1:8090/account');await page.waitForFunction(()=>document.getElementById('stationGrid')?.value==='OM89XP');
    assert.equal(await page.locator('html').getAttribute('data-theme'),'light');
    assert.equal(await page.locator('#themeToggle').getAttribute('data-current-theme'),'light');
    assert.equal(await page.locator('#themeToggle').count(),1);
    assert.equal(await page.evaluate(()=>localStorage.getItem('qsl_theme')),null);
    await page.emulateMedia({colorScheme:'dark'});await page.waitForFunction(()=>document.documentElement.dataset.theme==='dark');
    await setTheme(page,'light');await page.emulateMedia({colorScheme:'dark'});assert.equal(await page.locator('html').getAttribute('data-theme'),'light');
-   await page.locator('[name=wl_mode]').selectOption('own');await page.locator('[name=wl_site_url]').fill('https://draft.example.test');
+   await page.locator('#stationGrid').fill('PM95');
    for(const theme of ['light','dark']){
-    await setTheme(page,theme);assert.equal(await page.locator('[name=wl_site_url]').inputValue(),'https://draft.example.test');
+    await setTheme(page,theme);assert.equal(await page.locator('#stationGrid').inputValue(),'PM95');
     // records page is the Vue app: same theme, site name, footer and credit; one logo visible
     await page.goto('http://127.0.0.1:8090/');await page.waitForFunction(()=>document.title.startsWith('QSL Station · '));
     assert.equal(await page.locator('html').getAttribute('data-theme'),theme);
@@ -45,8 +45,8 @@ async function setTheme(page,theme){if(await page.locator('html').getAttribute('
     assert.equal(await page.locator('img[src="/assets/qsl-logo.svg"]:visible').count(),1,`records page must show exactly one logo at ${width}px`);
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),`records ${width} ${theme} overflow`);
     await page.screenshot({path:path.join(os.tmpdir(),`qsl-modern-index-${theme}-${width}.png`),fullPage:true});
-    // received cards and the Wavelog log (Vue): same shell
-    for(const vue of ['received','wavelog','eqsl','account','notifications','platform','qso-receipt?qso_id=1','integration']){
+    // received cards, the LogBook and the settings (Vue): same shell
+    for(const vue of ['received','logbook','eqsl','account','notifications','platform','qso-receipt?qso_id=1']){
      await page.goto(`http://127.0.0.1:8090/${vue}`);await page.waitForFunction(()=>document.title.startsWith('QSL Station · '));
      assert.equal(await page.locator('html').getAttribute('data-theme'),theme);
      assert.equal(await page.locator('img[src="/assets/qsl-logo.svg"]:visible').count(),1,`${vue} page must show exactly one logo at ${width}px`);
@@ -85,8 +85,8 @@ async function setTheme(page,theme){if(await page.locator('html').getAttribute('
      assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),`${name} ${width} ${theme} overflow`);
      if(['request','login','register','gallery'].includes(name))await page.screenshot({path:path.join(os.tmpdir(),`qsl-modern-${name}-${theme}-${width}.png`),fullPage:true});
     }
-    await page.goto('http://127.0.0.1:8090/integration');await page.waitForFunction(()=>!!window.QSL_FEATURES);
-    await page.locator('[name=wl_mode]').selectOption('own');await page.locator('[name=wl_site_url]').fill('https://draft.example.test');
+    await page.goto('http://127.0.0.1:8090/account');await page.waitForFunction(()=>document.getElementById('stationGrid')?.value==='OM89XP');
+    await page.locator('#stationGrid').fill('PM95');
    }
    await page.goto('http://127.0.0.1:8090/system#tab-features');await page.waitForFunction(()=>document.getElementById('appearanceFields')?.disabled===false); // the site-wide footer: 系统设置 → 系统功能
    await page.locator('#copyrightText').fill('<img src=x onerror=alert(1)> Custom owner');await page.locator('#icpNumber').fill('自定义备案号');await page.locator('#appearanceForm button').click();

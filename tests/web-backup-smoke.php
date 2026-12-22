@@ -30,6 +30,7 @@ try {
     $socket = stream_socket_server('tcp://127.0.0.1:0'); $port = (int) substr(strrchr(stream_socket_get_name($socket, false), ':'), 1); fclose($socket);
     $server = proc_open([PHP_BINARY, '-d', 'memory_limit=512M', '-S', '127.0.0.1:' . $port, '-t', $root], [['pipe', 'r'], ['file', $base . '/server.log', 'a'], ['file', $base . '/server.log', 'a']], $pipes, $root);
     for ($i = 0; $i < 40 && wb_http()[0] === 0; $i++) usleep(100000);
+    @file_get_contents('http://127.0.0.1:' . $port . '/public/api/public.php?token=' . str_repeat('0', 32));   // first use of the database makes the tables
     $pdo->exec('USE `' . $name . '`');
     $pdo->prepare("INSERT INTO qsl_cards(record_no,call_sign,sent_date,address,status,public_token) VALUES('R1','JA1BAK','2026-11-01','Backup street','sent',?)")->execute([bin2hex(random_bytes(16))]);
 

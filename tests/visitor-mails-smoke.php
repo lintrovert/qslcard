@@ -5,7 +5,7 @@ declare(strict_types=1);
 // tracking line and the confirmation link, sending by hand even when switched off (logged, and the older per-type
 // records kept in step), the overview for the card shipping page, and the Chinese "友台您好 / 您" wording. Isolated DB.
 function check(bool $ok, string $message): void { if (!$ok) throw new RuntimeException($message); }
-$GLOBALS['test_config'] = ['app' => ['site_name' => 'Test QSL', 'admin_email' => 'owner@example.test'], 'wavelog' => ['callsign' => 'BA1TEST'], 'mail' => ['enabled' => true], 'db' => ['database' => 'x']];
+$GLOBALS['test_config'] = ['app' => ['site_name' => 'Test QSL', 'admin_email' => 'owner@example.test'], 'mail' => ['enabled' => true], 'db' => ['database' => 'x']];
 function app_config(): array { return $GLOBALS['test_config']; }
 require __DIR__ . '/../backend/lib/schema.php';
 require __DIR__ . '/../backend/lib/visitor-mails.php';

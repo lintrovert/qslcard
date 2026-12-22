@@ -21,7 +21,7 @@ const emit = defineEmits<{ saved: [card: Card, created: boolean]; busy: [busy: b
 
 const card = props.card
 const form = reactive({
-  wavelog_qso_id: String(card?.wavelog_qso_id || props.qso?.id || ''),
+  qso_id: String(card?.qso_id || props.qso?.id || ''),
   call_sign: card?.call_sign || props.qso?.call || '',
   sent_date: card?.sent_date || (props.qso ? '' : today()),
   address: card?.address || '',
@@ -41,7 +41,7 @@ const formEl = ref<HTMLFormElement>()
 
 const association = computed(() => {
   if (props.qso && !card) return t('关联 QSO #{0} · {1} · {2} UTC', [props.qso.id, props.qso.call, props.qso.qso_date])
-  return form.wavelog_qso_id ? t('关联 Wavelog QSO #{0}', [form.wavelog_qso_id]) : ''
+  return form.qso_id ? t('关联 QSO #{0}', [form.qso_id]) : ''
 })
 const returnPreview = computed(() => {
   if (form.incoming) return t('已收到对方来卡，访客回邮地址已隐藏')
@@ -60,7 +60,7 @@ async function save() {
   saving.value = true; emit('busy', true)
   const files = form.incoming ? [...pendingImages.value] : []
   const payload = {
-    wavelog_qso_id: form.wavelog_qso_id || null,
+    qso_id: form.qso_id || null,
     call_sign: form.call_sign.trim(),
     sent_date: form.sent_date,
     address: form.address.trim(),
@@ -113,7 +113,7 @@ const badge = 'grid size-7 shrink-0 place-items-center rounded-md [&_svg]:size-4
       <p v-if="association" id="qsoAssociation" class="flex items-center gap-2 rounded-lg bg-accent px-3 py-2 text-sm text-accent-foreground"><Radio class="size-4 shrink-0" />{{ association }}</p>
       <div class="grid gap-5 sm:grid-cols-[minmax(0,1fr)_minmax(0,1.25fr)]">
         <Field :label="t('呼号')" for="callSign">
-          <Input id="callSign" v-model="form.call_sign" :placeholder="t('例：VR2ABC')" required :readonly="!!form.wavelog_qso_id" class="font-mono tracking-wide uppercase" autocomplete="off" />
+          <Input id="callSign" v-model="form.call_sign" :placeholder="t('例：VR2ABC')" required :readonly="!!form.qso_id" class="font-mono tracking-wide uppercase" autocomplete="off" />
         </Field>
         <DateParts v-model="form.sent_date" id-prefix="sent" :label="t('寄出日期')" :labels="[t('寄出年份'), t('寄出月份'), t('寄出日')]" required />
       </div>

@@ -18,14 +18,13 @@ const {chromium} = require('./playwright.cjs');
         const url = new URL(route.request().url());
         if (url.pathname.endsWith('/site.php')) {
           await ready;
-          return route.fulfill({json:{data:{site_name:'Current station',wavelog_available:true,requests_available:true,account_login:true,footer:{}}}});
+          return route.fulfill({json:{data:{site_name:'Current station',log_available:true,requests_available:true,account_login:true,footer:{}}}});
         }
-        if (url.pathname.endsWith('/wavelog.php')) {
-          queries.push(url.searchParams.get('refresh'));
+        if (url.pathname.endsWith('/logbook.php')) {
+          queries.push(url.searchParams.get('page'));
           return route.fulfill({json:{data:{rows:[{id:1,call:'BG5TEST',qso_date:'2026-11-13 10:20:00',band:'20m',mode:'FT8',receipt_indicators:{paper_image:false,eqsl_image:false,paper_received:true,eqsl_received:false}}],meta:{total:1,total_pages:1,has_more:false}}}});
         }
         if(url.pathname.endsWith('/qso-log.php')){if(route.request().method()!=='GET')throw new Error('Unexpected mirror sync');return route.fulfill({json:{data:{configured:false}}});}
-        if(url.pathname.endsWith('/sync.php'))return route.fulfill({json:{data:{enabled:true,changed:false,version:1,error:''}}});   // the background Wavelog sync of signed-in pages
         throw new Error('Unexpected API: '+url.pathname);
       });
       await page.goto('http://127.0.0.1:8090/logbook', {waitUntil:'domcontentloaded'});
@@ -37,7 +36,7 @@ const {chromium} = require('./playwright.cjs');
       await page.waitForFunction(() => document.querySelectorAll('#wlRows tr').length === 1);
       await page.locator('#wlRefresh').click();
       await page.waitForFunction(() => !document.getElementById('wlRefresh').disabled);
-      assert.deepEqual(queries, [null,'1']);
+      assert.deepEqual(queries, ['1','1'], 'One read on opening, one on refresh');
       const cached = await page.evaluate(() => JSON.parse(sessionStorage.getItem('qsl-brand-v1:/api:'+'a'.repeat(32))));
       assert.deepEqual(Object.keys(cached).sort(), ['at','footer','site_name']);
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));

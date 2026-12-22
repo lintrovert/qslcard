@@ -26,12 +26,11 @@ const signedOutIdle = ref(idle)
 // after a successful sign-in: ask every time whether to save it (30 days) or end it after an hour without activity
 const pending = ref(''), saving = ref(false)
 
-// Addresses saved by the admin pages before they sent the browser here ("wavelog", "qso-receipt?qso_id=3", ...).
-const pages = ['', 'shipments', 'received', 'logbook', 'wavelog', 'dxcc', 'qso-map', 'card-map', 'eqsl', 'account', 'system', 'notifications', 'platform', 'integration', 'reply-plans']
+// Addresses saved by the admin pages before they sent the browser here ("logbook", "qso-receipt?qso_id=3", ...).
+const pages = ['', 'shipments', 'received', 'logbook', 'dxcc', 'qso-map', 'card-map', 'eqsl', 'account', 'system', 'notifications', 'platform', 'reply-plans']
 const allowed = [
-  /^request(?:\?tenant=[a-f0-9]{32})?$/,  /^qso-receipt\?qso_id=[1-9][0-9]*(?:&source=[a-f0-9]{64})?$/,
+  /^request(?:\?tenant=[a-f0-9]{32})?$/,  /^qso-receipt\?qso_id=[1-9][0-9]*$/,
   /^notifications\?kind=(?:shipping|receipt)$/,
-  /^integration\?owner=[a-f0-9]{32}$/,
 ]
 function destination(next: string | null) {
   if (typeof next !== 'string') return '/'

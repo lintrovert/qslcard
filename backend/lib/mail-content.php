@@ -98,17 +98,25 @@ function site_mail_template_body(array $templates,string $language,array $values
 const SITE_MAIL_POWERED_URL = 'https://www.npcteam.com';
 const SITE_MAIL_POWERED_TEXT = 'Powered By NPCTeam - ' . SITE_MAIL_POWERED_URL;   // the signature's end in the text part
 
+/** This account's call sign: a member's own, else the default station's ('' when unknown). */
+function site_mail_callsign(): string {
+    $call = trim((string) ($GLOBALS['platform_tenant']['callsign'] ?? ''));
+    if ($call === '' && function_exists('db')) {
+        require_once __DIR__ . '/stations.php';
+        try { $call = station_callsign(db()); } catch (Throwable $error) { $call = ''; }
+    }
+    return strtoupper($call);
+}
+
 /** The station call sign the mail is from: this account's (member or site), else the site name. */
 function site_mail_station(): string {
     $config = function_exists('app_config') ? app_config() : [];
-    $call = trim((string) ($config['wavelog']['callsign'] ?? '')) ?: trim((string) ($GLOBALS['platform_tenant']['callsign'] ?? ''));
-    return strtoupper($call) ?: trim((string) ($config['app']['site_name'] ?? 'QSL'));
+    return site_mail_callsign() ?: trim((string) ($config['app']['site_name'] ?? 'QSL'));
 }
 
 /** Language of mails to this station (its own alerts, codes, test mail): its call sign's, Chinese without one. */
 function site_mail_station_language(): string {
-    $config = function_exists('app_config') ? app_config() : [];
-    $call = trim((string) ($config['wavelog']['callsign'] ?? '')) ?: trim((string) ($GLOBALS['platform_tenant']['callsign'] ?? ''));
+    $call = site_mail_callsign();
     if ($call === '') return 'zh';
     require_once __DIR__ . '/notification-language.php';
     return notification_language($call);

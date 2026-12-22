@@ -2,17 +2,41 @@
 
 ## 管理与展示
 
-2026-11-13：Wavelog 日志中的“收卡与图片”入口也支持 QSL 图片和地图。选择 QSL 卡、勾选已收妥，填写收卡日期后可选图并一并保存。有效的 `COL_GRIDSQUARE` 会默认带入，支持 4/6/8 位并允许手动修正；手动修正仅影响本站地图，不改写 Wavelog 通联位置。没有网格仍保存到列表，不猜测标点。
+2026-11-13：LogBook 中的“收卡与图片”入口也支持 QSL 图片和地图。选择 QSL 卡、勾选已收妥，填写收卡日期后可选图并一并保存。有效的 QSO 网格（`GRIDSQUARE`）会默认带入，支持 4/6/8 位并允许手动修正；手动修正只保存在收卡记录，用于地图，不改写 QSO。没有网格仍保存到列表，不猜测标点。
 
 已有寄送记录的 QSO 共用该记录的收卡资料和图片；没有寄送记录时保存为独立 QSO 收卡，不生成寄送编号、扫码链接或寄卡通知。重复保存不会重复建档；之后创建关联寄送记录时，自动迁移收卡状态、日期、网格和图片，仅展示一份。取消收妥会隐藏地图记录，图片仍保留。
 
-图片仅保存于本站，不写 Wavelog 图片目录或 `qsl_images`。日志中的 Wavelog 图片勾叉仍以 Wavelog 原库为准。QSL 与 eQSL 的收妥字段互不影响，此次图库上传只针对 QSL 卡。Wavelog 与本站使用两个数据库，无法承诺跨库原子提交：若远端保存后本地失败，接口明确提示刷新核对、重试；图片失败会保留当前页面待上传的文件，已成功的不会重复上传。
+图片保存于本站数据库。QSL 与 eQSL 的收妥字段互不影响，此次图库上传只针对 QSL 卡。图片上传失败会保留当前页面待上传的文件，已成功的不会重复上传。
 
 寄送记录勾选“已收到对方来卡”后，可填写独立的收卡日期、对方网格和上传图片。日期默认浏览器当天，年/月/日分别限 4/2/2 位数字，连续输入 `20261031` 自动跳段，也支持粘贴及“今天”按钮。此日期不替代对方确认收到本站寄卡的日期。取消开关会从展示页隐藏该记录，但保留日期、网格和图片；删除记录会级联删除这些资料。图库和地图弹窗仅显示年月日；数据库保留原 DATETIME 字段，新日期存为当天零点，兼容旧数据，无需迁移。
 
 “收到的 QSL”页顶部为地图，下方列表按收卡时间倒序，缺少时间的旧记录排在最后。未填写网格的记录仍在列表，不在地图上猜测位置。多个靠近的标点聚合，放大后显示卡片缩略图；同一点的记录可展开，点击图片查看大图和翻页。展示页、图片读取、上传、删除和地图配置均要求管理员权限，不通过扫码访客接口暴露扫描件。
 
-新建关联 QSO 时带入 Wavelog 的 `gridsquare`（若存在），可手动修正。支持大小写、4/6/8 位网格，不要求六位，不会把四位转换为虚假的精确位置。
+新建关联 QSO 时带入 QSO 的网格（若存在），可手动修正。支持大小写、4/6/8 位网格，不要求六位，不会把四位转换为虚假的精确位置。
+
+## 拍照录卡
+
+“收到的 QSL”页的“拍照录卡”按钮：拍下收到的卡片（正面、背面各一张，最多 2 张），由识别服务读出呼号、日期、UTC 时间、波段、模式、信号报告和网格，再由本站程序在日志中查找对应的 QSO。识别结果可以修改后重新匹配。只有点“登记收卡”后才会保存：给勾选的 QSO 标记已收妥、填写收卡日期和网格，并保存照片。已经收过卡的 QSO 保留原来的收卡日期。
+
+列表逐项标出呼号、日期、时间、波段、模式是否一致；只有明确对得上的 QSO 会预先勾选。以下情况会单独提示：呼号只差一个容易认错的字符、日月可能写反（如 05/03/2026）、时间差整小时（对方可能写了当地时间）、日期差一天。
+
+设置在“用户设置 → 寄送 → 拍照录卡”，每个账号各自填写：
+
+| 识别服务 | 快速 | 准确（默认） | 最强 |
+| --- | --- | --- | --- |
+| 千问（阿里云百炼，北京；默认） | qwen3.7-flash | qwen3.7-plus | qwen4-max |
+| 小米 MiMo | mimo-v2.6-flash | mimo-v2.6-flash（思考） | mimo-v2.6-pro |
+
+- 千问的密钥在阿里云百炼的北京地域创建，不同地域的密钥不能混用。填写业务空间 ID 后使用阿里云推荐的专用地址，留空使用通用地址。
+- MiMo 只能使用按量付费的密钥（`sk-` 开头），Token Plan 的密钥不能用。
+- 密钥加密保存，不回显；各个服务的密钥分别保存。费用由服务商从该账号扣除。
+- 每月识别上限默认 300 次（1～5000），达到后本月不再调用服务。
+- 只有点“识别”时才会发送照片。发送前由本站重新编码并去掉 EXIF（拍摄地点、设备等）；卡面上的姓名和地址会随照片一起发送。照片在登记收卡前不保存。
+- 系统管理员可以在“系统设置 → 站点功能 → 拍照录卡”关闭整个功能。需要通联日志和收卡图片权限。
+
+代码：`backend/lib/card-scan.php`（服务、识别要求、结果检查、匹配）、`public/api/card-scan.php`、`database/card-scan.sql`、`web/src/components/records/CardScan.vue`、`web/src/components/settings/CardScanCard.vue`。更换型号只改 `CARD_SCAN_PROVIDERS`。
+
+测试：`tests/card-scan-smoke.php`、`tests/card-scan-ui.cjs`，都使用模拟的服务，不需要密钥，也不产生费用。真实卡片的识别准确率需要填写自己的密钥后核对。
 
 ## 网格规则
 
@@ -36,11 +60,11 @@
 - 天地图 `_w`：Web Mercator，按原级别请求。支持影像 img、矢量 vec、地形 ter 及对应 cia/cva/cta 地名注记。
 - 自定义 XYZ：Web Mercator 地址模板必须含 `{z}`、`{x}`、`{y}`，可选 `{s}`、`{r}`。其他 WMTS 投影需新增适配，不能仅替换 URL。
 
-地图地址中的 HTTP 会自动升级为 HTTPS，避免混合内容问题。使用天地图时，需要在天地图控制台为本站域名授权，否则会出现 `301007 域名不匹配`；本地开发地址和正式域名需要分别授权。不会移除来源或通过代理绕过域名限制。来源：[天地图](https://www.tianditu.gov.cn/)、[WMTS GetCapabilities](https://t0.tianditu.gov.cn/img_c/wmts?SERVICE=WMTS&REQUEST=GetCapabilities)。地图服务异常时保留列表，并显示错误提示，不偷偷换用其他地图源。
+地图地址中的 HTTP 会自动升级为 HTTPS，避免混合内容问题。使用天地图时，需要在天地图控制台为本站域名授权，否则会出现 `301007 域名不匹配`；本地开发地址和正式域名需要分别授权。不会移除来源或通过代理绕过域名限制。来源：[天地图](https://www.tianditu.gov.cn/)、[WMTS GetCapabilities](https://t0.tianditu.gov.cn/img_c/wmts?SERVICE=WMTS&REQUEST=GetCapabilities)。地图服务异常时保留列表，并显示错误提示，不偷偷换用其他地图源。，避免云端混合内容问题。曾遇到 `301007 域名不匹配`；用户完成授权后，2026-10-31 本地桌面与手机浏览器均通过真实瓦片加载测试。云端部署域名也需在天地图控制台授权。不会移除来源或通过代理绕过域名限制。来源：[天地图](https://www.tianditu.gov.cn/)、[WMTS GetCapabilities](https://t0.tianditu.gov.cn/img_c/wmts?SERVICE=WMTS&REQUEST=GetCapabilities)。地图服务异常时保留列表，并显示错误提示，不偷偷换用其他地图源。
 
 ## 存储与部署
 
-新安装自动建齐数据表；已有部署首次访问本站数据库时自动补齐收卡相关表，无需手动执行 `database/received.sql` 或 `database/qso-gallery.sql`。程序只对本站库执行迁移，会拒绝识别出的 Wavelog 原库。除原有三张收卡表外，独立收卡使用 `qsl_qso_receipts`、`qsl_qso_images`，均按账号子库隔离，不修改 Wavelog 结构。图片接口沿用 `card-images.php`，独立收卡的图片 ID 使用 `qso:` 前缀，避免与寄送图片重号。请保留 database 目录，并在需要初始化或升级时赋予本站数据库用户 CREATE / ALTER 权限。
+新安装自动建齐数据表；已有部署首次访问本站数据库时自动补齐收卡相关表，无需手动执行 `database/received.sql` 或 `database/qso-gallery.sql`。除原有三张收卡表外，独立收卡使用 `qsl_qso_receipts`、`qsl_qso_images`，均按账号子库隔离。图片接口沿用 `card-images.php`，独立收卡的图片 ID 使用 `qso:` 前缀，避免与寄送图片重号。请保留 database 目录，并在需要初始化或升级时赋予本站数据库用户 CREATE / ALTER 权限。
 
 新增表已纳入加密备份清单。升级后应生成新备份；旧备份需配套旧版本程序恢复，再升级，不能直接按新结构校验旧档案。
 
@@ -48,8 +72,8 @@
 
 PHP 需启用 GD，EXIF 扩展用于处理直接上传 JPEG 的方向。建议 `upload_max_filesize=8M`、`post_max_size=10M`、`memory_limit=128M` 或更高，MySQL `max_allowed_packet` 至少 16MB。本机预览服务通过启动参数开启 GD，不改动全局 php.ini；云端需在 PHP 配置启用。
 
-验证：`php -d extension=gd tests/received-smoke.php`、`node tests/grid.cjs`、`node tests/map-source.cjs`、`node tests/received-ui.cjs`、`php tests/install-smoke.php`。浏览器测试只创建并清理本地临时卡片，不写入远端 Wavelog。
+验证：`php -d extension=gd tests/received-smoke.php`、`node tests/grid.cjs`、`node tests/map-source.cjs`、`node tests/received-ui.cjs`、`php tests/install-smoke.php`。浏览器测试只创建并清理本地临时卡片。
 
-QSO 收卡回归：`php tests/receipt-smoke.php`（隔离的本地 Wavelog/本站库），`php tests/platform-smoke.php`（成员图库隔离与权限），`node tests/qso-gallery-ui.cjs`（模拟接口，桌面/手机/深浅色、上传失败重试和地图图片），不改真实 Wavelog 收卡状态。
+QSO 收卡回归：`php tests/receipt-smoke.php`（隔离的本站库），`php tests/platform-smoke.php`（成员图库隔离与权限），`node tests/qso-gallery-ui.cjs`（模拟接口，桌面/手机/深浅色、上传失败重试和地图图片）。
 
 浏览器测试默认要求真实天地图瓦片加载成功。设置测试环境变量 `QSL_MAP_TILE_FIXTURE=1` 可仅用标有 TEST TILE 的本地生成图片验证页面交互；这不代表真实地图服务验证通过，也不会在正式页面使用测试底图。

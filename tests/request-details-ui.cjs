@@ -34,7 +34,7 @@ function fixture() {
     ] : id === 9 ? [related(qso(402, '2026-02-03 11:00:00', '40m', 'CW'))] : [];
     for (const item of list) item.member = m.has(item.qso_id);
     return {plan: {...plan}, qso: qso(plan.qso_id, '2026-02-01 10:00:00', '20m', 'FT8', {call_sign: plan.call_sign}), station_callsign: 'BA1TEST', message: id === 7 ? 'Thanks for the QSO 73\nSee you' : '', mailed: '',
-      card: null, requests: [{id: 30 + id, status: 0}], related: list, bundle_cards: plan.bundle_cards, wavelog_error: '', can_review: !plan.replied, can_delete: plan.approval === 'declined'};
+      card: null, requests: [{id: 30 + id, status: 0}], related: list, bundle_cards: plan.bundle_cards, can_review: !plan.replied, can_delete: plan.approval === 'declined'};
   };
   return {plans, members, rows, details};
 }
@@ -51,11 +51,10 @@ function fixture() {
       await page.route('**/api/**', async route => {
         const req = route.request(), url = new URL(req.url()), input = req.method() === 'GET' ? null : req.postDataJSON();
         let data;
-        if (url.pathname.endsWith('site.php')) data = {site_name: 'QSL Fixture', account_login: true, wavelog_available: true};
+        if (url.pathname.endsWith('site.php')) data = {site_name: 'QSL Fixture', account_login: true, log_available: true};
         else if (url.pathname.endsWith('settings.php')) data = {return_address: 'Owner street'};
         else if (url.pathname.endsWith('tracking.php')) data = {carriers: [{code: 'cn_letter', name: '中国邮政平信'}], default: 'cn_letter', auto: false};
         else if (url.pathname.endsWith('notifications.php')) data = input ? [] : {enabled: true, rows: []};
-        else if (url.pathname.endsWith('sync.php')) data = {enabled: false, changed: false, version: 1, error: ''};
         else if (url.pathname.endsWith('shipments.php')) {
           if (url.searchParams.has('details')) data = state.details(Number(url.searchParams.get('details')));
           else if (!input) data = {cards: state.rows(), requests_allowed: true, mail_enabled: true, sync_error: ''};
@@ -89,7 +88,7 @@ function fixture() {
       await page.waitForFunction(() => document.getElementById('requestDetailDialog').open && document.getElementById('requestDetailQso'));
       await waitIdle();
       const text = await dialog.textContent();
-      for (const part of ['JA5BUN', '待审核', '2026-02-01 10:00:00', '14.074', '59 / 57', 'PM74', 'BA1TEST', 'Taro', 'bundle@example.test', '日本語', 'Thanks for the QSO 73', 'Wavelog 申请 #37', '同呼号关联 QSO（4）']) assert.ok(text.includes(part), 'details show ' + part);
+      for (const part of ['JA5BUN', '待审核', '2026-02-01 10:00:00', '14.074', '59 / 57', 'PM74', 'BA1TEST', 'Taro', 'bundle@example.test', '日本語', 'Thanks for the QSO 73', '同呼号关联 QSO（4）']) assert.ok(text.includes(part), 'details show ' + part);
       assert.equal(await page.locator('#requestDetailAddress').evaluate(el => getComputedStyle(el).whiteSpace), 'pre-wrap');
       const box = id => page.locator(`#requestDetailRelated li[data-qso-id="${id}"] input[type=checkbox]`);
       assert.equal(await box(402).isDisabled(), false);
@@ -151,7 +150,7 @@ function fixture() {
       await page.locator('#requestDetailDelete').click();
       await page.waitForFunction(() => !document.getElementById('requestDetailDialog').open);
       assert.equal(posts.at(-1)[0], 'delete');
-      assert.ok(dialogs.some(m => m.includes('删除 JA6DEL 的这条申请？') && m.includes('Wavelog')));
+      assert.ok(dialogs.some(m => m === '删除 JA6DEL 的这条申请？删除后无法恢复。'));
       await page.waitForFunction(() => document.getElementById('countAll').textContent === '2');
 
       // an envelope with a card each prints a QR label per card and one address label
@@ -169,6 +168,6 @@ function fixture() {
       assert.deepEqual(errors, []);
       await page.close();
     }
-    console.log('PASS: request details (QSO, recipient, message, Wavelog request), the call sign\'s other QSOs with one card / a card each and blocked ones, approve with the envelope, edit recipient from the window, restore / decline / delete a declined request, envelope tag, a QR label per card and one address label, ship note; 1280/390/320 light and dark. Mocked API.');
+    console.log('PASS: request details (QSO, recipient, message), the call sign\'s other QSOs with one card / a card each and blocked ones, approve with the envelope, edit recipient from the window, restore / decline / delete a declined request, envelope tag, a QR label per card and one address label, ship note; 1280/390/320 light and dark. Mocked API.');
   } finally { await browser.close(); }
 })().catch(e => { console.error(e); process.exitCode = 1; });

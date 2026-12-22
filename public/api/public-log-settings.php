@@ -7,9 +7,9 @@ require __DIR__ . '/../../backend/lib/bootstrap.php';
 require __DIR__ . '/../../backend/lib/public-log.php';
 handle_cors(); header('Cache-Control: no-store'); require_admin();
 $answer = static function (PDO $pdo): void {
-    $bridge = oqrs_config();
-    json_response(['data' => public_log_settings($pdo) + ['allowed' => public_log_allowed(), 'station' => public_log_station(),
-        'tenant' => $GLOBALS['platform_tenant']['id'] ?? null, 'configured' => !empty($bridge['enabled']) && (bool) ($bridge['station_ids'] ?? [])]]);
+    $station = public_log_station($pdo);
+    json_response(['data' => public_log_settings($pdo) + ['allowed' => public_log_allowed(), 'station' => $station,
+        'tenant' => $GLOBALS['platform_tenant']['id'] ?? null, 'configured' => $station !== '']]);
 };
 try {
     $pdo = db();

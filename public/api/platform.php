@@ -8,10 +8,10 @@ try {
     if ($_SERVER['REQUEST_METHOD']==='GET') {
         $users=$root?$pdo->query('SELECT id,username,email,callsign,status,can_invite,ban_until,permissions,created_at,email_verified_at,storage_quota_mb,database_name FROM qsl_platform_users ORDER BY created_at DESC')->fetchAll():[];
         require_once __DIR__.'/../../backend/lib/storage-quota.php';$usage=$root?storage_usage_estimates($pdo,array_column($users,'database_name')):[];
-        foreach($users as &$user){$user['permissions']=platform_permissions($user);$user['integration']=integration_metadata($user['id']);$user['storage_estimate_bytes']=$user['database_name']?($usage[$user['database_name']]??0):null;$user['storage_quota_mb']=$user['storage_quota_mb']===null?null:(int)$user['storage_quota_mb'];unset($user['database_name']);}unset($user);
+        foreach($users as &$user){$user['permissions']=platform_permissions($user);$user['storage_estimate_bytes']=$user['database_name']?($usage[$user['database_name']]??0):null;$user['storage_quota_mb']=$user['storage_quota_mb']===null?null:(int)$user['storage_quota_mb'];unset($user['database_name']);}unset($user);
         $sql='SELECT i.*,u.username AS issuer_name,u.callsign AS issuer_callsign,r.callsign AS recipient_callsign FROM qsl_platform_invites i LEFT JOIN qsl_platform_users u ON u.id=i.issuer LEFT JOIN qsl_platform_users r ON r.id=i.used_by';
         $s=$pdo->prepare($sql.($root?'':' WHERE i.issuer=? AND i.deleted=0').' ORDER BY i.created_at DESC');$s->execute($root?[]:[$issuer]);$invites=$s->fetchAll();
-        foreach($invites as &$invite){$invite['code']=platform_invite_decrypt($invite['code_cipher']);unset($invite['code_cipher']);if($invite['issuer']==='root'){$invite['issuer_name']='系统管理员';$invite['issuer_callsign']=$GLOBALS['platform_root_config']['wavelog']['callsign']??'';}}unset($invite);
+        foreach($invites as &$invite){$invite['code']=platform_invite_decrypt($invite['code_cipher']);unset($invite['code_cipher']);if($invite['issuer']==='root'){$invite['issuer_name']='系统管理员';$invite['issuer_callsign']=$rootCall??=(function(){require_once __DIR__.'/../../backend/lib/stations.php';return station_callsign(platform_db());})();}}unset($invite);
         json_response(['data'=>['is_admin'=>$root,'can_invite'=>$inviteAllowed,'tenant_id'=>$self['id']??null,'users'=>$users,'invites'=>$invites,'features'=>platform_features()]+platform_policy()]);
     }
     if($_SERVER['REQUEST_METHOD']!=='POST')json_response(['error'=>'仅支持 GET 或 POST。'],405);

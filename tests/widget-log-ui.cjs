@@ -6,17 +6,17 @@ const project=path.join(__dirname,'..');
 // 23 QSOs, newest first; JA1AAA worked on two band / mode cells; settings read from fixture.json so the test can
 // switch the time of day, the search and the log itself.
 const STANDIN=String.raw`<?php
-function public_log_station(): string { return 'BA1TEST'; }
+function public_log_station($pdo): string { return 'BA1TEST'; }
 function public_log_fixture(): array { return json_decode(file_get_contents(dirname(__DIR__, 2) . '/fixture.json'), true); }
 function public_log_settings($pdo): array { $f = public_log_fixture(); return ['enabled' => $f['enabled'], 'show_time' => $f['show_time'], 'search_enabled' => $f['search'], 'map_enabled' => 1, 'recent_count' => 10]; }
 function public_log_allowed(): bool { return true; }
-function public_log_summary($pdo, $bridge): array {
+function public_log_summary($pdo): array {
     return ['totals' => ['qsos' => 23, 'calls' => 21, 'confirmed' => 4, 'dxcc_worked' => 12, 'dxcc_confirmed' => 3, 'first' => '2025-01-02', 'last' => '2026-03-01'],
         'bands' => [['key' => '20m', 'count' => 14], ['key' => '40m', 'count' => 6], ['key' => '15m', 'count' => 3]],
         'modes' => [['key' => 'FT8', 'count' => 15], ['key' => 'SSB', 'count' => 6], ['key' => 'CW', 'count' => 2]],
         'years' => [['key' => '2025', 'count' => 9], ['key' => '2026', 'count' => 14]]];
 }
-function public_log_recent($pdo, $bridge, int $page, int $size, bool $showTime): array {
+function public_log_recent($pdo, int $page, int $size, bool $showTime): array {
     $pages = max(1, (int) ceil(23 / $size)); $page = min($page, $pages); $rows = [];
     for ($i = ($page - 1) * $size; $i < min(23, $page * $size); $i++) {
         $rows[] = ['date' => sprintf('2026-03-%02d', 28 - $i), 'time' => $showTime ? sprintf('%02d:%02d', $i, $i) : '', 'call' => $i === 0 ? 'JA1AAA' : sprintf('K%dXY', $i), 'band' => $i % 3 ? '20m' : '40m',
@@ -26,7 +26,7 @@ function public_log_recent($pdo, $bridge, int $page, int $size, bool $showTime):
 }
 function public_log_call($value): ?string { $c = strtoupper(trim((string) $value)); return preg_match('/^(?=.*\d)[A-Z0-9]{1,8}(?:\/[A-Z0-9]{1,4})?$/D', $c) ? $c : null; }
 function oqrs_rate_limit($pdo, string $client, string $method, bool $answer = true): bool { return true; }
-function public_log_search($pdo, $bridge, string $call, bool $showTime): array {
+function public_log_search($pdo, string $call, bool $showTime): array {
     if ($call !== 'JA1AAA') return ['call' => $call, 'qsos' => 0, 'first' => null, 'last' => null, 'cells' => []];
     return ['call' => 'JA1AAA', 'qsos' => 3, 'first' => '2025-05-01', 'last' => '2026-03-28', 'cells' => [
         ['band' => '20m', 'mode' => 'FT8', 'qsos' => 2, 'paper' => false, 'eqsl' => false, 'lotw' => true], ['band' => '40m', 'mode' => 'SSB', 'qsos' => 1, 'paper' => false, 'eqsl' => false, 'lotw' => false]]];
@@ -39,8 +39,8 @@ async function sandbox(){
  fs.writeFileSync(path.join(root,'backend/lib/bootstrap.php'),['<?php','declare(strict_types=1);',
   '// test stand-in: the real security headers, a fixed site config, no database',
   "require_once __DIR__.'/http-security.php';",'qsl_security_headers();',
-  "$GLOBALS['config']=['wavelog'=>['callsign'=>'BA1TEST']];",
-  "function db() { return null; }","function oqrs_config(): array { return ['enabled'=>true,'station_ids'=>[1]]; }",''].join('\n'));
+  "function db() { return null; }","function logbook_allowed(): bool { return true; }",''].join('\n'));
+ fs.writeFileSync(path.join(root,'backend/lib/worker.php'),"<?php\nfunction qsl_worker_ensure(bool $force = false): void {}   // no background worker in this test\n");
  fs.writeFileSync(path.join(root,'backend/lib/public-log.php'),STANDIN);
  // the box's own switch (设置 → 控件) stands in as fixture.json's "enabled"
  fs.writeFileSync(path.join(root,'backend/lib/widgets.php'),"<?php\nfunction widget_site_open(string $name): bool { return true; }   // 站点功能: on\nfunction widget_enabled($pdo, string $name): bool { return !empty(public_log_fixture()['enabled']); }\n");

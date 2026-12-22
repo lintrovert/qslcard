@@ -1,14 +1,13 @@
 <script setup lang="ts">
 // Card shipping: every shipping record and QSL request by stage (review → to send → in transit → delivered),
 // filters, selection across pages, batch label / envelope printing, CSV export and the request actions. Also the
-// former "shipping records" page: new record (or from a Wavelog QSO), CSV import, edit / delete in a side panel.
+// former "shipping records" page: new record (or from a QSO in the log), CSV import, edit / delete in a side panel.
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import {
   ArrowLeft, ArrowRight, BellOff, Check, CheckCheck, Download, Ellipsis, Filter, Inbox, ListChecks, Mail, MessageSquareText, Plus, Printer, RefreshCw, RotateCcw, Search, Send, Truck, Upload, X,
 } from 'lucide-vue-next'
 import { t } from '@/lib/i18n'
-import { onSynced } from '@/lib/sync'
 import {
   download, flow, flowName, hooks, load, mailAction, planAction, printable, refreshCardMail, sendNotice, setSkip, skipAction, store, describe,
   type ShipmentCard,
@@ -143,7 +142,7 @@ function testLabel() {
 function printSelected() { if (!store.loading && store.selected.size && !overLimit.value) printer.value?.openLabels(filtered.value.filter(card => store.selected.has(card.id))) }
 
 async function onPlan(card: ShipmentCard, action: 'approve' | 'decline' | 'sync') {
-  if (!confirm(t(action === 'approve' ? '同意申请并加入待寄出？' : action === 'decline' ? '不同意此申请？' : '重试同步至 Wavelog？'))) return
+  if (!confirm(t(action === 'approve' ? '同意申请并加入待寄出？' : action === 'decline' ? '不同意此申请？' : '重新标记日志？'))) return
   try { await planAction(card, action); await load() } catch (error) { const message = (error as Error).message; store.message = () => message }
 }
 const showSend = (card: ShipmentCard) => (Number(card.id) > 0 || (card.plan?.approval === 'approved' && card.plan?.scheduled)) && mailAction(card, store.mailEnabled)
@@ -159,9 +158,6 @@ const bundleTag = (card: ShipmentCard) => (!card.bundle ? '' : card.bundle.cards
 const syncFailed = (card: ShipmentCard) => card.plan?.sync_status === 'failed' || !!card.bundle?.qsos.some(q => q.sync_status === 'failed')
 const tone = (card: ShipmentCard) => ({ review: 'warning', pending: 'neutral', sent: 'info', received: 'success', declined: 'danger' } as const)[flow(card) as 'review'] || 'neutral'
 
-// a Wavelog sync brought new or changed requests: show them without a click
-const stopSynced = onSynced(() => { if (!store.loading) void load() })
-onBeforeUnmount(stopSynced)
 onMounted(async () => {
   store.selected.clear(); store.message = null
   // coming from the QSO log with a QSO picked: a new record for it
@@ -221,7 +217,7 @@ const cellCaption = 'mr-1.5 text-muted-foreground/80 md:hidden'
           <Search class="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-muted-foreground" />
           <input id="shipmentSearch" v-model="search" type="search" maxlength="80" :placeholder="t('呼号 / 卡片 ID / 地址')" :class="[control, 'h-10 pr-3.5 pl-10']">
         </label>
-        <Button id="shipmentRefresh" variant="outline" size="icon" :disabled="store.loading" :title="t('刷新')" :aria-label="t('刷新')" @click="load(true)">
+        <Button id="shipmentRefresh" variant="outline" size="icon" :disabled="store.loading" :title="t('刷新')" :aria-label="t('刷新')" @click="load()">
           <RefreshCw :class="store.loading && 'animate-spin'" />
         </Button>
         <Button id="shipmentTestLabel" variant="outline" size="icon" :disabled="store.loading || !!store.loadError" :title="t('打印校准标签')" :aria-label="t('打印校准标签')" @click="testLabel">
@@ -332,7 +328,7 @@ const cellCaption = 'mr-1.5 text-muted-foreground/80 md:hidden'
               <td class="max-md:shrink-0">
                 <Badge :tone="tone(card)" :class="flow(card) === 'received' ? 'badge received' : 'badge'">{{ flowName(card) }}</Badge>
                 <small v-if="card.plan?.sync_status === 'failed'" class="mt-1 block max-w-48 text-xs text-destructive">{{ card.plan.sync_error }}</small>
-                <small v-else-if="syncFailed(card)" class="mt-1 block max-w-48 text-xs text-destructive">{{ t('一并发卡的 QSO 同步失败，请在详情中查看') }}</small>
+                <small v-else-if="syncFailed(card)" class="mt-1 block max-w-48 text-xs text-destructive">{{ t('一并发卡的 QSO 日志标记失败，请在详情中查看') }}</small>
               </td>
               <td class="tabular-nums whitespace-nowrap max-md:basis-[calc(50%-1.5rem)] max-md:pl-7 max-md:text-xs"><span :class="cellCaption">{{ t('寄出') }}</span>{{ card.sent_date || '-' }}</td>
               <td class="tabular-nums whitespace-nowrap max-md:basis-[calc(50%-1.5rem)] max-md:text-xs"><span :class="cellCaption">{{ t('签收') }}</span>{{ card.received_date || '-' }}</td>
@@ -369,7 +365,7 @@ const cellCaption = 'mr-1.5 text-muted-foreground/80 md:hidden'
                     <button v-if="flow(card) === 'review' || flow(card) === 'declined'" type="button" :disabled="!store.requestsAllowed" class="inline-flex h-8 items-center gap-1 rounded-md bg-success/12 px-2.5 text-[13px] font-medium text-success hover:bg-success/20 disabled:opacity-50" @click="onPlan(card, 'approve')"><Check class="size-3.5" />{{ t('同意') }}</button>
                     <button v-if="flow(card) === 'review'" type="button" :disabled="!store.requestsAllowed" class="h-8 rounded-md px-2.5 text-[13px] font-medium text-destructive hover:bg-destructive/10 disabled:opacity-50" @click="onPlan(card, 'decline')">{{ t('不同意') }}</button>
                     <button v-if="flow(card) === 'pending'" type="button" class="inline-flex h-8 items-center gap-1 rounded-md bg-primary px-2.5 text-[13px] font-medium text-primary-foreground hover:bg-primary/90" @click="shipper?.ship(card)"><Send class="size-3.5" />{{ t('确认寄出') }}</button>
-                    <button v-if="syncFailed(card)" type="button" class="h-8 rounded-md border bg-card px-2.5 text-[13px] font-medium hover:bg-accent" @click="onPlan(card, 'sync')">{{ t('重试同步') }}</button>
+                    <button v-if="syncFailed(card)" type="button" class="h-8 rounded-md border bg-card px-2.5 text-[13px] font-medium hover:bg-accent" @click="onPlan(card, 'sync')">{{ t('重新标记') }}</button>
                   </template>
                   <button v-if="showSend(card)" type="button" :disabled="store.mailBusy.size > 0 || store.notificationBusy" class="inline-flex h-8 items-center gap-1 rounded-md border bg-card px-2.5 text-[13px] font-medium hover:bg-accent disabled:opacity-50" @click="sendNotice(card)"><CheckCheck class="size-3.5" />{{ t(mailAction(card, store.mailEnabled)!.label) }}</button>
                   <button v-if="skipAction(card)" type="button" :disabled="store.mailBusy.size > 0 || store.notificationBusy" :data-skip="skipAction(card)!.action" class="notice-skip inline-flex h-8 items-center rounded-md border bg-card px-2.5 text-[13px] font-medium text-muted-foreground hover:bg-accent disabled:opacity-50" @click="setSkip(card)">{{ t(skipAction(card)!.label) }}</button>

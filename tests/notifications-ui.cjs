@@ -42,7 +42,7 @@ const fixture = {id: 1, record_no: 'QSL-20261105-00000001', call_sign: 'VR2ABC',
             if (input.action === 'print') {card.notification_status = 'pending'; data = [{id: 1, status: 'pending'}];}
             else {card.notification_status = 'sent'; data = {status: 'sent', last_error: ''};}
           }
-        } else if (url.pathname.endsWith('/sync.php')) data = {enabled: true, changed: false, version: 1, error: null, synced_at: null};   // background Wavelog sync
+        }
         else throw new Error('Unexpected API ' + url.pathname);
         await route.fulfill({json: {data}});
       });

@@ -1,10 +1,10 @@
 <script setup lang="ts">
 // Receipt for one QSO (opened from the QSO log or the received-cards page): QSL or eQSL card, received and when, the
-// sender's grid for the map, up to six of this site's card photos, and the reply-card plan. Changes are written back
-// to Wavelog (or queued while it is offline; Wavelog wins on conflict). Rules as the old public/qso-receipt.js.
+// sender's grid for the map, up to six of this site's card photos, and the reply-card plan. Changes are saved in this
+// site's log.
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRoute } from 'vue-router'
-import { ArrowLeft, Camera, CloudOff, ImagePlus, Inbox, Map as MapIcon, Radio, Send, X } from 'lucide-vue-next'
+import { ArrowLeft, Camera, ImagePlus, Inbox, Map as MapIcon, Radio, Send, X } from 'lucide-vue-next'
 import { api } from '@/lib/api'
 import { t } from '@/lib/i18n'
 import { frequencyLabel } from '@/lib/qso'
@@ -20,15 +20,14 @@ import ReplyPlan, { type PlanData } from '@/components/receipt/ReplyPlan.vue'
 
 interface Image { id: number | string; width?: number; height?: number }
 interface Receipt {
-  COL_CALL: string; COL_TIME_ON: string; COL_FREQ?: unknown; COL_FREQ_RX?: unknown; COL_BAND?: string; COL_MODE?: string; COL_SUBMODE?: string
-  COL_QSL_RCVD?: string | null; COL_QSLRDATE?: string | null; COL_EQSL_QSL_RCVD?: string | null; COL_EQSL_QSLRDATE?: string | null
-  source?: string; gallery_allowed?: boolean; reply_allowed?: boolean; reply_mail_allowed?: boolean; offline?: boolean
-  queued?: { kind: string; received: boolean; received_date?: string }[]
+  qso_id: number; call_sign: string; time_on: string; freq_hz?: number | null; freq_rx_hz?: number | null; band?: string; mode?: string; submode?: string
+  qsl_rcvd?: string | null; qsl_rcvd_date?: string | null; eqsl_rcvd?: string | null; eqsl_rcvd_date?: string | null
+  gallery_allowed?: boolean; reply_allowed?: boolean; reply_mail_allowed?: boolean
   local_receipt?: { type: 'card' | 'qso'; id: number | null; incoming_grid?: string; images: Image[] } | null
   reply_plan?: PlanData | null
 }
 const route = useRoute()
-const id = String(route.query.qso_id || ''), source = route.query.source ? String(route.query.source) : ''
+const id = String(route.query.qso_id || '')
 const row = ref<Receipt | null>(null), busy = ref(true), status = ref<(() => string) | null>(null), loadFailed = ref(false)
 const kind = ref<'paper' | 'eqsl'>('paper'), received = ref(false), date = ref(''), grid = ref('')
 const pending = ref<{ blob: Blob; url: string }[]>([])
@@ -43,17 +42,10 @@ const replyShown = computed(() => paper.value && received.value && !!row.value?.
 const saveLabel = computed(() => t(gallery.value && pending.value.length ? '保存并上传图片' : '保存收卡记录'))
 const say = (text: string) => { status.value = () => text }
 
-const offlineText = computed(() => {
-  const r = row.value
-  if (!r) return ''
-  const kinds = (r.queued || []).map(q => t(q.kind === 'paper' ? 'QSL卡' : 'eQSL卡') + (q.received ? t('已收妥（{0}）', [q.received_date]) : t('未收妥'))).join(t('、'))
-  if (r.offline) return t('Wavelog 暂时无法连接，当前显示本站保存的日志。保存后修改会先存在本站，恢复连接后自动写回 Wavelog。') + (kinds ? ' ' + t('等待写回：{0}。', [kinds]) : '')
-  return kinds ? t('这条 QSO 有离线期间的修改等待写回 Wavelog：{0}。下次同步时自动写回；现在重新保存会以本次修改为准。', [kinds]) : ''
-})
 function fill() {
   const r = row.value!
-  received.value = ['Y', 'V'].includes(String(r[paper.value ? 'COL_QSL_RCVD' : 'COL_EQSL_QSL_RCVD'] || ''))
-  const value = String(r[paper.value ? 'COL_QSLRDATE' : 'COL_EQSL_QSLRDATE'] || '').slice(0, 10)
+  received.value = ['Y', 'V'].includes(String((paper.value ? r.qsl_rcvd : r.eqsl_rcvd) || ''))
+  const value = String((paper.value ? r.qsl_rcvd_date : r.eqsl_rcvd_date) || '').slice(0, 10)
   date.value = /^\d{4}-\d{2}-\d{2}$/.test(value) ? value : today()
 }
 const today = () => { const d = new Date(); return [d.getFullYear(), String(d.getMonth() + 1).padStart(2, '0'), String(d.getDate()).padStart(2, '0')].join('-') }
@@ -74,7 +66,7 @@ async function pick(event: Event) {
 }
 function dropPending(index: number) { URL.revokeObjectURL(pending.value[index].url); pending.value.splice(index, 1) }
 async function deleteImage(image: Image) {
-  if (busy.value || !confirm(t('删除这张本站 QSL 图片？不会删除 Wavelog 中的图片。'))) return
+  if (busy.value || !confirm(t('删除这张 QSL 图片？'))) return
   busy.value = true
   try { await api(`/card-images.php?id=${encodeURIComponent(image.id)}`, { method: 'DELETE' }); row.value!.local_receipt!.images = images.value.filter(i => i.id !== image.id) }
   catch (error) { say((error as Error).message) }
@@ -85,14 +77,14 @@ async function save() {
   const r = row.value
   if (busy.value || !r) return
   if (paper.value && pending.value.length && !received.value) { say(t('上传图片前请勾选已收妥。')); return }
-  if (!confirm(t('确认修改 {0} 的收卡状态？', [r.COL_CALL]))) return
+  if (!confirm(t('确认修改 {0} 的收卡状态？', [r.call_sign]))) return
   busy.value = true
   let saved = false
   try {
     const plan = replyShown.value ? reply.value?.value() : null
     const next = await api<Receipt>('/qso-receipt.php', { method: 'POST', body: JSON.stringify({
-      qso_id: Number(id), source: r.source, kind: kind.value, received: received.value, received_date: date.value,
-      incoming_grid: grid.value.trim().toUpperCase(), confirm_callsign: r.COL_CALL, ...(plan ? { reply_plan: plan } : {}),
+      qso_id: Number(id), kind: kind.value, received: received.value, received_date: date.value,
+      incoming_grid: grid.value.trim().toUpperCase(), confirm_callsign: r.call_sign, ...(plan ? { reply_plan: plan } : {}),
     }) })
     row.value = next; saved = true
     reply.value?.fill(next.reply_plan || null)
@@ -109,9 +101,7 @@ async function save() {
     fill()
     const scheduled = next.reply_plan?.received && next.reply_plan.scheduled && !next.reply_plan.replied
     const inGallery = paper.value && next.gallery_allowed, receivedNow = received.value, hasGrid = !!next.local_receipt?.incoming_grid
-    status.value = () => (next.offline
-      ? t('已保存在本站，等待恢复连接后写回 Wavelog。') + (inGallery ? ' ' + t('图片仅保存在本站。') : '')
-      : t(inGallery ? (receivedNow ? (hasGrid ? '已保存至 Wavelog 和本站 QSL 地图。图片仅保存在本站。' : '收卡和图片已保存；未填写有效网格，暂不在地图标点。') : '已取消收妥并从 QSL 地图隐藏，本站图片仍保留。') : 'Wavelog 收卡状态已更新。'))
+    status.value = () => t(inGallery ? (receivedNow ? (hasGrid ? '收卡已保存，并显示在 QSL 地图。' : '收卡和图片已保存；未填写有效网格，暂不在地图标点。') : '已取消收妥并从 QSL 地图隐藏，图片仍保留。') : '收卡状态已更新。')
       + (scheduled ? ' ' + t('已加入待寄出排期。') : '')
   } catch (error) {
     const message = (error as Error).message
@@ -121,14 +111,14 @@ async function save() {
 
 onMounted(async () => {
   try {
-    const data = await api<Receipt>(`/qso-receipt.php?qso_id=${encodeURIComponent(id)}${source ? '&source=' + encodeURIComponent(source) : ''}`, { cache: 'no-store' })
+    const data = await api<Receipt>(`/qso-receipt.php?qso_id=${encodeURIComponent(id)}`, { cache: 'no-store' })
     row.value = data; grid.value = data.local_receipt?.incoming_grid || ''
     fill(); busy.value = false
     await nextTick(); reply.value?.fill(data.reply_plan || null)
   } catch (error) { loadFailed.value = true; say((error as Error).message) }
 })
 onBeforeUnmount(() => pending.value.forEach(item => URL.revokeObjectURL(item.url)))
-const summary = computed(() => row.value ? `${row.value.COL_TIME_ON} UTC · ${frequencyLabel(row.value.COL_FREQ, row.value.COL_BAND, row.value.COL_FREQ_RX)} · ${row.value.COL_SUBMODE || row.value.COL_MODE || ''}` : '')
+const summary = computed(() => row.value ? `${row.value.time_on} UTC · ${frequencyLabel(row.value.freq_hz, row.value.band, row.value.freq_rx_hz)} · ${row.value.submode || row.value.mode || ''}` : '')
 const card = 'grid gap-4 rounded-xl border bg-card p-4 shadow-xs sm:p-5'
 </script>
 
@@ -137,13 +127,12 @@ const card = 'grid gap-4 rounded-xl border bg-card p-4 shadow-xs sm:p-5'
     <header class="flex flex-wrap items-center gap-3">
       <span class="grid size-11 shrink-0 place-items-center rounded-xl bg-violet-500/12 text-violet-600 dark:text-violet-400"><Radio class="size-5" /></span>
       <div class="min-w-0 flex-1">
-        <h2 id="receiptCall" class="font-mono text-xl font-semibold tracking-wide [overflow-wrap:anywhere]">{{ row?.COL_CALL || (loadFailed ? t('收卡记录') : t('正在读取')) }}</h2>
+        <h2 id="receiptCall" class="font-mono text-xl font-semibold tracking-wide [overflow-wrap:anywhere]">{{ row?.call_sign || (loadFailed ? t('收卡记录') : t('正在读取')) }}</h2>
         <p id="receiptQso" class="text-sm text-muted-foreground tabular-nums">{{ summary }}</p>
       </div>
       <a href="/logbook" class="inline-flex items-center gap-1.5 text-sm font-medium text-primary hover:underline"><ArrowLeft class="size-4" />{{ t('返回日志') }}</a>
     </header>
 
-    <p id="receiptOffline" role="note" :hidden="!offlineText" class="receipt-offline flex gap-2.5 rounded-xl border border-warning/40 bg-warning/10 px-4 py-3 text-sm leading-relaxed"><CloudOff class="mt-0.5 size-4 shrink-0 text-warning" /><span>{{ offlineText }}</span></p>
     <p id="receiptStatus" role="status" :class="['text-sm leading-relaxed empty:hidden', loadFailed ? 'text-destructive' : 'text-muted-foreground']">{{ status?.() || '' }}</p>
 
     <form id="receiptForm" :aria-busy="busy" @submit.prevent="save">
@@ -175,13 +164,13 @@ const card = 'grid gap-4 rounded-xl border bg-card p-4 shadow-xs sm:p-5'
           <div id="receiptPhotos" class="receipt-photos grid grid-cols-2 gap-3 sm:grid-cols-3">
             <div v-for="(image, index) in images" :key="image.id" class="receipt-photo grid gap-1.5">
               <button type="button" class="image-preview aspect-[3/2] overflow-hidden rounded-lg border bg-muted" :title="t('查看图片')" @click="showPhotos(images, index)">
-                <img v-if="thumb(image) && thumb(image) !== 'error'" :src="thumb(image)" :alt="t('{0} QSL卡', [row?.COL_CALL])" class="size-full object-contain">
+                <img v-if="thumb(image) && thumb(image) !== 'error'" :src="thumb(image)" :alt="t('{0} QSL卡', [row?.call_sign])" class="size-full object-contain">
                 <span v-else class="grid size-full place-items-center text-xs text-muted-foreground">{{ thumb(image) === 'error' ? t('图片读取失败') : '' }}</span>
               </button>
               <footer class="flex items-center justify-between gap-2"><span class="text-xs text-muted-foreground">{{ t('已保存') }}</span><button type="button" class="grid size-7 place-items-center rounded-md text-muted-foreground hover:bg-destructive/10 hover:text-destructive" :title="t('删除图片')" :aria-label="t('删除图片')" @click="deleteImage(image)"><X class="size-4" /></button></footer>
             </div>
             <div v-for="(item, index) in pending" :key="item.url" class="receipt-photo grid gap-1.5">
-              <button type="button" disabled class="image-preview aspect-[3/2] overflow-hidden rounded-lg border border-dashed border-primary/50 bg-muted"><img :src="item.url" :alt="t('{0} QSL卡', [row?.COL_CALL])" class="size-full object-contain"></button>
+              <button type="button" disabled class="image-preview aspect-[3/2] overflow-hidden rounded-lg border border-dashed border-primary/50 bg-muted"><img :src="item.url" :alt="t('{0} QSL卡', [row?.call_sign])" class="size-full object-contain"></button>
               <footer class="flex items-center justify-between gap-2"><span class="text-xs font-medium text-primary">{{ t('待上传') }}</span><button type="button" class="grid size-7 place-items-center rounded-md text-muted-foreground hover:bg-destructive/10 hover:text-destructive" :title="t('移除待上传图片')" :aria-label="t('移除待上传图片')" @click="dropPending(index)"><X class="size-4" /></button></footer>
             </div>
             <label v-if="images.length + pending.length < 6" :class="['grid aspect-[3/2] cursor-pointer place-items-center content-center gap-1 rounded-lg border border-dashed text-center text-xs text-muted-foreground transition-colors hover:border-primary/50 hover:text-primary', (!received || busy) && 'pointer-events-none opacity-50']">

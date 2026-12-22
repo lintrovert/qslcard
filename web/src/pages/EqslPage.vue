@@ -1,7 +1,6 @@
 <script setup lang="ts">
 // eQSL card proofs sent with QSL requests: check the visitor's proof image, then confirm it — that marks the eQSL
-// card received on the Wavelog QSO and moves the paper reply card into "Card shipping". Rules as the old
-// public/receipt-admin.js; no image is uploaded to Wavelog.
+// card received on the QSO in this site's log and moves the paper reply card into "Card shipping".
 import { onBeforeUnmount, onMounted, reactive, ref } from 'vue'
 import { toast } from 'vue-sonner'
 import { CheckCircle2, Image as ImageIcon, Inbox, Mail, Radio, Send } from 'lucide-vue-next'
@@ -44,7 +43,7 @@ async function view(row: Proof) {
 }
 async function confirmProof(row: Proof) {
   const s = state[row.id]
-  if (!s.qsoId || !s.date) { toast.error(t('请填写 Wavelog QSO 编号和收卡日期。')); return }
+  if (!s.qsoId || !s.date) { toast.error(t('请填写 QSO 编号和收卡日期。')); return }
   if (!confirm(t('确认已核对此凭证？将更新对应 QSO 的eQSL卡收妥状态，并把回寄纸卡转入“卡片寄送”待寄列表；不上传图片。'))) return
   s.busy = true
   try {
@@ -53,7 +52,7 @@ async function confirmProof(row: Proof) {
     if (result.plan_error) toast.warning(t(result.plan_error))
     else {
       s.note = result.plan_created ? '已转入卡片寄送' : '该 QSO 已有寄送安排，已关联，未重复创建'
-      toast.success(t('已更新 Wavelog eQSL卡收妥状态，回寄纸卡已在“卡片寄送”中待寄。图片请自行在 Wavelog 提交。'))
+      toast.success(t('已标记eQSL卡收妥，回寄纸卡已在“卡片寄送”中待寄。'))
     }
   } catch (err) { toast.error((err as Error).message) }
   finally { s.busy = false }
@@ -66,8 +65,7 @@ const band = (row: Proof) => (row.frequency ? `${row.frequency} MHz` : row.band 
 <template>
   <div v-if="siteLoaded && site.requests_available === false" id="featureUnavailable" class="mx-auto mt-10 grid max-w-md justify-items-center gap-3 rounded-xl border bg-card p-8 text-center shadow-xs">
     <span class="grid size-12 place-items-center rounded-full bg-warning/15 text-warning"><Inbox class="size-6" /></span>
-    <p class="font-medium">{{ t('当前账号尚未配置 Wavelog。') }}</p>
-    <a href="/account#tab-wavelog" class="text-sm font-medium text-primary hover:underline">{{ t('前往设置') }}</a>
+    <p class="font-medium">{{ t('当前账号没有访客来卡申请权限。') }}</p>
   </div>
   <div v-else class="mx-auto grid max-w-5xl gap-5">
     <p id="receiptStatus" role="status" class="text-sm text-destructive empty:hidden">{{ error }}</p>
@@ -111,7 +109,7 @@ const band = (row: Proof) => (row.frequency ? `${row.frequency} MHz` : row.band 
           </div>
 
           <form class="grid content-start gap-4 self-start rounded-xl border bg-muted/30 p-4 md:sticky md:top-20" @submit.prevent="confirmProof(row)">
-            <Field :label="t('Wavelog QSO 编号')" :for="`proofQso${row.id}`"><Input :id="`proofQso${row.id}`" v-model="state[row.id].qsoId" type="number" min="1" required inputmode="numeric" /></Field>
+            <Field :label="t('QSO 编号')" :for="`proofQso${row.id}`"><Input :id="`proofQso${row.id}`" v-model="state[row.id].qsoId" type="number" min="1" required inputmode="numeric" /></Field>
             <DateParts v-model="state[row.id].date" :id-prefix="`proofDate${row.id}`" required :label="t('收卡日期')" :labels="[t('收卡年份'), t('收卡月份'), t('收卡日')]" />
             <Button type="submit" :disabled="state[row.id]?.busy"><CheckCircle2 />{{ state[row.id]?.confirmed ? t('重新确认收妥') : t('确认eQSL卡收妥') }}</Button>
           </form>

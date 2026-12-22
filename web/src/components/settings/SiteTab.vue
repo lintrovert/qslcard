@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // 个性化: whether eQSL card requests are accepted (and the public notice when not) and this account's Public Log.
-// The request box for other sites (QRZ.com) is set up under 控件, the Wavelog connection under Wavelog 配置; the
+// The request box for other sites (QRZ.com) is set up under 控件; the
 // footer and the site-wide Public Log switch are site matters (系统设置 → 系统功能).
 import { onMounted, reactive } from 'vue'
 import { Inbox } from 'lucide-vue-next'

@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-// Request box for other sites (a QRZ.com biography or any other site) in an iframe: /widgets/qcr/BA1TEST (QSL card request; same form as Wavelog's
+// Request box for other sites (a QRZ.com biography or any other site) in an iframe: /widgets/qcr/BA1TEST (QSL card request; a short
 // widget address, nothing to encode), or /widget?station=BA1TEST; [?theme=light]. The visitor's call sign may be
 // left empty: the request page (/request?station=BA1TEST) then asks for it. The visitor picks a QSO card (looked up in
 // the log) or an Eyeball card (a physical card exchanged without a QSO): ?type=qso|eyeball. Fits a 240 px frame.
@@ -9,6 +9,7 @@ declare(strict_types=1);
 // station and call sign. Other sites may frame it (nginx `location = /widget` and the headers below), like the other
 // widgets; the owner can switch it off (设置 → 控件), and so can the system administrator for every site (站点功能). Reads nothing but the station call sign and that switch; stores nothing.
 require __DIR__ . '/../../backend/lib/bootstrap.php';
+require_once __DIR__ . '/../../backend/lib/worker.php'; qsl_worker_ensure();   // embedded boxes keep the background worker going too
 require __DIR__ . '/../../backend/lib/widgets.php';
 qsl_widget_frame_headers();
 header('Content-Type: text/html; charset=utf-8');
@@ -20,8 +21,8 @@ if (!$open) http_response_code(404);
 
 $valid = static fn($value) => is_string($value) && preg_match('/^[A-Z0-9][A-Z0-9\/]{1,31}$/D', $value);
 $asked = strtoupper(trim((string) ($_GET['station'] ?? '')));
-// no ?station: this account's call sign (a member's own, or the site's Wavelog call sign)
-$station = $valid($asked) ? $asked : strtoupper(trim((string) (($GLOBALS['platform_tenant']['callsign'] ?? '') ?: ($GLOBALS['platform_root_config']['wavelog']['callsign'] ?? $GLOBALS['config']['wavelog']['callsign'] ?? ''))));
+// no ?station: this account's call sign (a member's own, or the default station's)
+$station = $valid($asked) ? $asked : strtoupper(trim((string) (($GLOBALS['platform_tenant']['callsign'] ?? '') ?: station_callsign(db()))));
 if (!$valid($station)) $station = '';
 $light = ($_GET['theme'] ?? '') === 'light';
 $e = static fn(string $value) => htmlspecialchars($value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');

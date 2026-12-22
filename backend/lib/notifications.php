@@ -53,27 +53,22 @@ function notification_validate_settings(array $data): array
     return site_mail_templates($result, true);
 }
 
+/** The call sign's card requests with an e-mail address (newest first), for the shipping notice of a new record. */
 function notification_requests(string $callsign, int $id = 0): array
 {
     if (!preg_match('/^[A-Z0-9][A-Z0-9\/]{1,31}$/D', $callsign)) throw new InvalidArgumentException('请先填写有效呼号。');
-    $config = oqrs_config();
-    if (empty($config['enabled'])) return [];
-    $pdo = oqrs_db($config); $stations = oqrs_stations($pdo, $config);
-    if (!$stations) return [];
-    $ids = array_map('intval', array_column($stations, 'station_id'));
-    $sql = 'SELECT id,`date`,`time`,band,mode,requestcallsign,station_id,email,note FROM oqrs WHERE requestcallsign=? AND station_id IN (' . implode(',', array_fill(0, count($ids), '?')) . ')';
-    $params = array_merge([$callsign], $ids);
+    require_once __DIR__ . '/stations.php';
+    $pdo = db(); $source = qso_log_key($pdo);
+    $sql = "SELECT id,qso_time,band,mode,call_sign,station_id,email,notice_language FROM qsl_reply_plans WHERE source=? AND call_sign=? AND email<>'' AND origin IN ('request','both','eyeball','eqsl')";
+    $params = [$source, $callsign];
     if ($id > 0) { $sql .= ' AND id=?'; $params[] = $id; }
     $stmt = $pdo->prepare($sql . ' ORDER BY id DESC LIMIT 50'); $stmt->execute($params);
-    $connection = $config['database']??(require $config['database_config']);
-    $source = json_encode([$connection['host'], $connection['port'], $connection['database']]);
     $result = [];
     foreach ($stmt->fetchAll() as $row) {
-        $note = html_entity_decode($row['note'], ENT_QUOTES | ENT_HTML5, 'UTF-8');
-        $language = preg_match('/^\[QSL-NOTIFY-LANG:(zh|en|ja|fr|ru)\]\r?\n/', $note, $match) ? $match[1] : notification_language($row['requestcallsign']);
-        unset($row['note']); $row['language'] = $language;
-        $row['request_key'] = hash('sha256', $source . ':' . $row['id']);
-        $result[] = $row;
+        $result[] = ['id' => (int) $row['id'], 'date' => substr((string) $row['qso_time'], 0, 10), 'time' => substr((string) $row['qso_time'], 11, 5), 'band' => $row['band'], 'mode' => $row['mode'],
+            'requestcallsign' => $row['call_sign'], 'station_id' => (int) $row['station_id'], 'email' => $row['email'],
+            'language' => in_array($row['notice_language'], ['zh', 'en', 'ja', 'fr', 'ru'], true) ? $row['notice_language'] : notification_language($row['call_sign']),
+            'request_key' => hash('sha256', 'reply-plan:' . $source . ':' . $row['id'])];
     }
     return $result;
 }
@@ -129,7 +124,7 @@ function notification_render(array $settings, string $call, string $recordNo, ?s
 {
     $language = in_array($preferred, ['zh','en','ja','fr','ru'], true) ? $preferred : notification_language($call);
     $now = new DateTimeImmutable('now'); $config = app_config();
-    $station = trim((string) ($config['wavelog']['callsign'] ?? '')) ?: ($config['app']['site_name'] ?? 'QSL');
+    $station = site_mail_callsign() ?: ($config['app']['site_name'] ?? 'QSL');
     $dispatchBy = $now->modify('+3 days')->format('Y-m-d');
     // {sent_date}: the card's actual mailing date; for a card not yet mailed it falls back to the expected date.
     $sent = is_string($sentDate) && preg_match('/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/D', $sentDate) ? $sentDate : $dispatchBy;

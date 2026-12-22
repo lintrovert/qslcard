@@ -5,21 +5,18 @@ require __DIR__.'/../../backend/lib/shipment-requests.php';
 handle_cors();header('Cache-Control: no-store');require_admin();
 try{
     $pdo=db();$permissions=shipment_request_permissions();if(!$permissions['cards'])json_response(['error'=>'没有卡片寄送权限。'],403);
-    $ready=!empty($GLOBALS['integration_ready'])&&$permissions['wavelog'];$syncError='';
+    $ready=$permissions['log'];
     if($_SERVER['REQUEST_METHOD']==='GET'){
         // one request's details: its QSO, the call sign's other QSOs (for its envelope), address and message (request-bundles.php)
         if(isset($_GET['details'])){$id=filter_var($_GET['details'],FILTER_VALIDATE_INT);if(!$ready||!$id||$id<1)throw new InvalidArgumentException('申请编号无效。');json_response(['data'=>request_details($pdo,(int)$id)]);}
-        // this site's own data only: new and changed card requests come in through the background Wavelog sync
-        // (backend/lib/wavelog-sync.php); its last problem, if any, is shown with the list
-        if($ready&&$permissions['requests']){require_once __DIR__.'/../../backend/lib/wavelog-sync.php';$syncError=wavelog_sync_error(oqrs_config());}
-        json_response(['data'=>['cards'=>shipment_rows($pdo),'requests_allowed'=>$ready&&$permissions['requests'],'sync_error'=>$syncError,'mail_enabled'=>notification_active($pdo)&&$permissions['notifications']]]);
+        json_response(['data'=>['cards'=>shipment_rows($pdo),'requests_allowed'=>$ready&&$permissions['requests'],'mail_enabled'=>notification_active($pdo)&&$permissions['notifications']]]);
     }
     if($_SERVER['REQUEST_METHOD']!=='POST')json_response(['error'=>'不支持的请求方法。'],405);
     $input=read_json();$action=$input['action']??'';
     if($action==='edit'){
         $id=filter_var($input['id']??null,FILTER_VALIDATE_INT);if(!$ready||!$id||$id<1)throw new InvalidArgumentException('申请不可编辑。');
         $s=$pdo->prepare('SELECT * FROM qsl_reply_plans WHERE id=?');$s->execute([$id]);$plan=$s->fetch();
-        if(!$plan||$plan['source']!==wavelog_source()||$plan['remote_source']!==receipt_source(oqrs_config())||!in_array((int)$plan['station_id'],array_map('intval',oqrs_config()['station_ids']),true))throw new InvalidArgumentException('申请不属于当前授权来源。');
+        if(!$plan||$plan['source']!==qso_log_key($pdo))throw new InvalidArgumentException('申请不属于本账号的日志。');
         if($plan['origin']!=='receipt'&&!$permissions['requests'])throw new InvalidArgumentException('没有申请权限。');
         reply_plan_lock($pdo,$plan);$pdo->beginTransaction();$s=$pdo->prepare('SELECT * FROM qsl_reply_plans WHERE id=? FOR UPDATE');$s->execute([$id]);$plan=$s->fetch();
         if(($input['revision']??null)!==(int)$plan['revision'])throw new ReplyPlanConflict('资料已更新，请刷新。');

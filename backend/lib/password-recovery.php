@@ -60,7 +60,7 @@ function recovery_mail(PDO $pdo, string $kind, array $account, array $values): a
 {
     require_once __DIR__ . '/mail-templates.php';
     $call = '';
-    if (($account['owner'] ?? 'root') === 'root') $call = (string) ($GLOBALS['platform_root_config']['wavelog']['callsign'] ?? '');
+    if (($account['owner'] ?? 'root') === 'root') { try { $s = $pdo->query('SELECT callsign FROM ' . recovery_root_table('qsl_stations') . ' WHERE active=1 ORDER BY is_default DESC,sort,id LIMIT 1'); $call = (string) ($s->fetchColumn() ?: ''); } catch (Throwable $error) { $call = ''; } }
     else { try { $s = $pdo->prepare('SELECT callsign FROM ' . recovery_root_table('qsl_platform_users') . ' WHERE id=?'); $s->execute([$account['owner']]); $call = (string) ($s->fetchColumn() ?: ''); } catch (Throwable $error) { $call = ''; } }
     $site = (string) ($GLOBALS['platform_root_config']['app']['site_name'] ?? 'QSL');
     $language = $call !== '' ? notification_language($call) : 'zh'; $values += ['username' => (string) $account['username'], 'site_name' => $site];

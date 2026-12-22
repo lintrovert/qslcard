@@ -72,7 +72,7 @@ async function accountPage(browser,{width,theme,providers=['google','microsoft']
    const shot=name=>path.join(os.tmpdir(),`qsl-login-oauth-${name}-${theme}-${width}.png`),label=`${theme} ${width}`;
    // ---- 登录页: sign in with Google, back with a ticket, save the sign-in, land where the sign-in started
    {const {page,errors,calls}=await loginPage(browser,{width,theme});
-    await page.goto(base+'/login?return=wavelog');await page.locator('#loginWithGoogle').waitFor();
+    await page.goto(base+'/login?return=logbook');await page.locator('#loginWithGoogle').waitFor();
     assert.equal(await page.locator('#loginWithMicrosoft').textContent().then(s=>s.trim()),'使用 Microsoft 账号登录');
     assert.match(await page.locator('#loginOAuth').textContent(),/或/);
     await checks(page,label+' login');await page.screenshot({path:shot('login'),fullPage:true});
@@ -86,7 +86,7 @@ async function accountPage(browser,{width,theme,providers=['google','microsoft']
     assert.equal(await page.evaluate(()=>sessionStorage.getItem('qsl_login_oauth_browser')),null,'Secret used once');
     assert.equal(await page.evaluate(()=>location.hash),'','Ticket removed from the address');
     await checks(page,label+' remember');
-    await page.locator('#rememberNo').click();await page.waitForURL(base+'/wavelog');
+    await page.locator('#rememberNo').click();await page.waitForURL(base+'/logbook');
     assert.equal(await page.evaluate(()=>sessionStorage.getItem('qsl_admin_token')),'oauth-token');
     assert.equal(await page.evaluate(()=>sessionStorage.getItem('qsl_login_return')),null);
     assert.deepEqual(errors,[]);await page.close();}

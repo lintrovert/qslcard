@@ -10,7 +10,7 @@
 4. API 统一添加禁止缓存、禁止 MIME 猜测、禁止被 iframe 嵌入、不发送 Referrer 的响应头，CSP 限制 `script-src 'self'`。
 5. 普通请求最多 1MB，multipart 上传最多 10MB，单张图片 8MB 并限制像素。JSON 必须为对象且最多 32 层。
 6. 公开签收 Token 必须为 32 位小写十六进制，异常参数在查询之前拒绝。
-7. 普通账号的 Wavelog 自定义连接只允许公网单播地址；连接时校验所有 DNS 结果并固定 IP。主管理员明确授权的内网连接仍然保留，因此服务器仍需出口防火墙。
+7. 普通账号自己填写的服务器地址（如发信服务器）只允许公网单播地址；连接时校验所有 DNS 结果并固定 IP。系统管理员填写的内网地址仍然允许，因此服务器仍需出口防火墙。
 
 ## Web 服务器配置
 
@@ -38,7 +38,7 @@ php -d extension=gd -d upload_max_filesize=8M -d post_max_size=10M -S 127.0.0.1:
 - [ ] 迁移现有站点时保留运行密钥、配置、安装锁和数据库，不得用示例文件覆盖。
 - [ ] 更换曾经泄露过的密码和 API Token。加密存储不能撤销已经泄露的凭据。
 - [ ] 前后端分域时设置明确的 CORS 允许来源；确认 `public/config.js` 只有公开配置，`adminToken` 为空。
-- [ ] 限制本站数据库账号权限以及 Wavelog 数据库的台站与写权限；数据库跨公网连接时启用 TLS 或使用私网/隧道。
+- [ ] 限制本站数据库账号的权限；数据库跨公网连接时启用 TLS 或使用私网/隧道。
 - [ ] 为 PHP 运行账号设置出口防火墙，禁止访问云元数据地址、未授权内网和管理端口。
 - [ ] 完成一次加密备份与隔离恢复演练，确认能恢复，而不仅是备份命令执行成功。
 - [ ] 验证登录、找回密码邮件、图片上传和打印预览。
@@ -86,7 +86,7 @@ php -d extension=gd -d upload_max_filesize=8M -d post_max_size=10M -S 127.0.0.1:
 ## 相关测试
 
 - `tests/http-security-smoke.php`：临时站点验证路由、目录拒绝、认证、请求边界和 Token 参数。
-- `tests/integration-network-smoke.php`：不连外网的 IPv4/IPv6 地址策略和可信例外测试。
+- `tests/net-guard-smoke.php`：不连外网的 IPv4/IPv6 地址策略和可信例外测试。
 - `tests/visitor-limits-smoke.php`：访客频率上限、每日配额、IPv6 /64 合并计数和计数目录不可用时放行。
 - `tests/platform-smoke.php`、`tests/install-smoke.php`、`tests/password-recovery-smoke.php`：临时数据库验证多账号、安装、登录、签收、邮箱与密码找回，邮件使用模拟实现。
 

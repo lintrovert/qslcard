@@ -15,8 +15,8 @@ const put=async(page,id,digits)=>{await clear(page,id);if(digits)await page.loca
    page.on('pageerror',e=>errors.push(e.message));
    await page.route('**/api/**',async route=>{
     const url=new URL(route.request().url());
-    if(url.pathname.endsWith('site.php'))return route.fulfill({json:{data:{site_name:'Fixture',account_login:false,wavelog_available:true}}});
-    if(url.pathname.endsWith('wavelog.php')){queries.push(Object.fromEntries(url.searchParams));return route.fulfill({json:{data:{rows:[],meta:{total:0,has_more:false}}}});}
+    if(url.pathname.endsWith('site.php'))return route.fulfill({json:{data:{site_name:'Fixture',account_login:false,log_available:true}}});
+    if(url.pathname.endsWith('logbook.php')){queries.push(Object.fromEntries(url.searchParams));return route.fulfill({json:{data:{rows:[],meta:{total:0,has_more:false}}}});}
     if(route.request().method()==='GET')return route.fulfill({json:{data:{stations:[{station_id:1,station_callsign:'TESTOWNER'}],bands:['40m'],eqsl_enabled:false}}});
     const data=route.request().postDataJSON();submits.push(data);
     return route.fulfill({json:{data:url.searchParams.get('action')==='match'?{matched:true,timezone:'UTC',utc:data.date+' '+data.time+':00',log_utc:data.date+' '+data.time+':00'}:{accepted:true}}});

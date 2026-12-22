@@ -164,7 +164,7 @@ html[data-signin="checking"] #app { visibility: hidden; }
 .qsl-map-popup .gallery-photo { display: block; width: 100%; aspect-ratio: 3 / 2; overflow: hidden; border-radius: 6px; background: #eef2f6; cursor: zoom-in; }
 .qsl-map-popup .gallery-photo img { width: 100%; height: 100%; object-fit: cover; }
 
-/* ---- Wavelog log: receipt marks and their explanation ---- */
+/* ---- LogBook: receipt marks and their explanation ---- */
 .receipt-mark { display: inline-grid; place-items: center; width: 1.6rem; height: 1.6rem; border-radius: 9999px; font-weight: 700; font-size: 13px; cursor: help; outline: none; }
 .receipt-mark:focus-visible { box-shadow: 0 0 0 3px var(--ring); }
 .receipt-yes { background: color-mix(in oklch, var(--success) 16%, transparent); color: var(--success); }

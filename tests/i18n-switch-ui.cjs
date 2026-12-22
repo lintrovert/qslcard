@@ -4,7 +4,7 @@ const assert = require('node:assert/strict'), path = require('node:path');
 const {chromium} = require('./playwright.cjs');
 const chinese = /[一-鿿]/;
 const card = {id: 5, record_no: 'QSL-1', call_sign: 'JA1AAA', sent_date: '2026-11-01', received_date: null, address: 'Tokyo', return_address: '', status: 'pending', incoming_card_received: 1,
-  public_token: 'a'.repeat(32), created_at: '2026-11-01 00:00:00', visitor_message: '', incoming_grid: 'PM95', incoming_received_at: '2026-10-01', wavelog_qso_id: 77};
+  public_token: 'a'.repeat(32), created_at: '2026-11-01 00:00:00', visitor_message: '', incoming_grid: 'PM95', incoming_received_at: '2026-10-01', qso_id: 77};
 const received = {id: 5, call_sign: 'JA1AAA', record_no: 'QSL-1', incoming_received_at: '2026-10-01', incoming_grid: '', images: [], public: true};
 function api(route) {
   const url = new URL(route.request().url()), name = url.pathname.split('/').pop();

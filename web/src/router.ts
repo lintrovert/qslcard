@@ -13,9 +13,6 @@ export const router = createRouter({
     { path: '/received.html', redirect: to => ({ path: '/received', query: to.query }) },
     { path: '/logbook', name: 'logbook', component: () => import('./pages/LogbookPage.vue'), meta: { title: 'LogBook' } },
     { path: '/logbook.html', redirect: to => ({ path: '/logbook', query: to.query }) },
-    // the log was called "QSO 日志" at /wavelog: old links and bookmarks land on LogBook
-    { path: '/wavelog', redirect: to => ({ path: '/logbook', query: to.query }) },
-    { path: '/wavelog.html', redirect: to => ({ path: '/logbook', query: to.query }) },
     { path: '/dxcc', name: 'dxcc', component: () => import('./pages/DxccPage.vue'), meta: { title: 'DXCC 地图' } },
     { path: '/dxcc.html', redirect: to => ({ path: '/dxcc', query: to.query }) },
     { path: '/qso-map', name: 'qso-map', component: () => import('./pages/QsoMapPage.vue'), meta: { title: 'QSO 地图' } },
@@ -36,9 +33,6 @@ export const router = createRouter({
     { path: '/platform.html', redirect: to => ({ path: '/account', query: to.query, hash: '#tab-platform' }) },
     { path: '/qso-receipt', name: 'qso-receipt', component: () => import('./pages/QsoReceiptPage.vue'), meta: { title: 'QSO 收卡状态' } },
     { path: '/qso-receipt.html', redirect: to => ({ path: '/qso-receipt', query: to.query }) },
-    // Wavelog 配置 is a 用户设置 tab; this page stays only for the system administrator setting a member's (?owner=)
-    { path: '/integration', name: 'integration', component: () => import('./pages/IntegrationPage.vue'), meta: { title: 'Wavelog 配置' }, beforeEnter: to => (to.query.owner ? true : { path: '/account', hash: '#tab-wavelog' }) },
-    { path: '/integration.html', redirect: to => ({ path: '/integration', query: to.query }) },
     // reply plans were merged into card shipping: old links and bookmarks land there
     { path: '/reply-plans', redirect: to => ({ path: '/shipments', query: to.query }) },
     { path: '/reply-plans.html', redirect: to => ({ path: '/shipments', query: to.query }) },

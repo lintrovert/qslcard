@@ -33,12 +33,14 @@ function backup_connection(array $db): PDO {
 }
 
 function backup_file_allowed(string $file): bool {
-    if(in_array($file,['backend/config.php','backend/install.lock','backend/oqrs.config.php','backend/wavelog-db.config.php','public/config.js','frontend/config.js','backend/tenant-config/.vault-runtime.php','backend/tenant-config/.invite-key.php'],true))return true;
+    if(preg_match('~^backend/[a-z0-9][a-z0-9-]{0,40}\.config\.php$~D',$file))return true;   // other connection files next to config.php
+    if(in_array($file,['backend/config.php','backend/install.lock','public/config.js','frontend/config.js','backend/tenant-config/.vault-runtime.php','backend/tenant-config/.invite-key.php'],true))return true;
     return (bool)preg_match('~^backend/tenant-config/[A-Za-z0-9][A-Za-z0-9_-]{0,127}\.php$~D',$file);
 }
 
 function backup_files(string $root): array {
-    $files=['backend/config.php','backend/install.lock','public/config.js','backend/oqrs.config.php','backend/wavelog-db.config.php','backend/tenant-config/.vault-runtime.php','backend/tenant-config/.invite-key.php'];
+    $files=['backend/config.php','backend/install.lock','public/config.js','backend/tenant-config/.vault-runtime.php','backend/tenant-config/.invite-key.php'];
+    foreach(glob($root.'/backend/*.config.php') as $path){$file='backend/'.basename($path);if(backup_file_allowed($file))$files[]=$file;}
     foreach(glob($root.'/backend/tenant-config/*.php') as $path){$file='backend/tenant-config/'.basename($path);if(backup_file_allowed($file))$files[]=$file;}
     $result=[];
     foreach(array_unique($files) as $file){
@@ -93,7 +95,6 @@ function backup_create(string $root, string $output, #[SensitiveParameter] strin
                 if($table['ENGINE']!=='InnoDB'||$table['TABLE_TYPE']!=='BASE TABLE')throw new RuntimeException('BACKUP_NON_TRANSACTIONAL_TABLE');
                 $metadata[$database][$table['TABLE_NAME']]=['columns'=>backup_columns($pdo,$table['TABLE_NAME']),'auto_increment'=>$table['AUTO_INCREMENT']];
             }
-            foreach($pdo->query('SELECT owner,envelope FROM qsl_integrations WHERE envelope IS NOT NULL') as $row)vault_open($row['owner'],$row['envelope'],$root);
             if((int)$pdo->query('SELECT COUNT(*) FROM qsl_platform_invites WHERE code_cipher IS NOT NULL')->fetchColumn()>0&&!isset($files['backend/tenant-config/.invite-key.php']))throw new RuntimeException('BACKUP_INVITE_KEY_MISSING');
         }
         $writer=new QslBackupWriter($output,$password);$created=true;
@@ -160,10 +161,14 @@ function backup_verify(string $input, #[SensitiveParameter] string $password, st
             if(!is_array($record['values']??null)||!array_is_list($record['values'])||count($record['values'])!==count($table['columns']))throw new RuntimeException('BACKUP_ROW_INVALID');
             $decoded=[];foreach($record['values'] as $v){if($v!==null&&(!is_string($v)||base64_decode($v,true)===false))throw new RuntimeException('BACKUP_ROW_INVALID');$decoded[]=$v===null?null:base64_decode($v,true);}
             $row=array_combine(array_column($table['columns'],'name'),$decoded);
-            if($table['table']==='qsl_integrations'&&($row['envelope']??null)!==null){
+            // sealed settings (connection, tracking and other service keys): each must open with the runtime key in this archive
+            // (only columns made for sealed data: free text such as a visitor's message is never read as such)
+            foreach(['envelope','secret','sealed','session'] as $column){
+                $value=$row[$column]??null;if($value===null||!str_starts_with($value,'{"v":1,"owner":'))continue;
+                $e=json_decode($value,true,32);if(!is_array($e)||!isset($e['kid'],$e['payload'],$e['runtime']))continue;
                 if($runtime===null)throw new RuntimeException('BACKUP_RUNTIME_KEY_MISSING');
-                $e=json_decode($row['envelope'],true,32,JSON_THROW_ON_ERROR);$kid=vault_key_id();
-                if(($e['v']??null)!==1||($e['owner']??null)!==($row['owner']??null)||($e['kid']??null)!==$kid)throw new RuntimeException('BACKUP_CREDENTIAL_INVALID');
+                $kid=vault_key_id();
+                if(!is_string($e['owner'])||$e['kid']!==$kid||!is_string($e['payload'])||!is_string($e['runtime']))throw new RuntimeException('BACKUP_CREDENTIAL_INVALID');
                 $aad='qsl-vault:v1:'.$e['owner'].':'.$kid;$dek=vault_decrypt_bytes($e['runtime'],$runtime,$aad.':runtime');
                 json_decode(vault_decrypt_bytes($e['payload'],$dek,$aad),true,32,JSON_THROW_ON_ERROR);
             }
@@ -213,6 +218,7 @@ function backup_restore(string $root, string $input, #[SensitiveParameter] strin
                 $pdo->exec('USE '.backup_identifier($record['database']));$current=$record;
                 if($record['auto_increment']!==null)$sequences[]=[$record['database'],$record['table'],$record['auto_increment']];
                 if(!backup_columns_match(backup_columns($pdo,$record['table']),$record['columns']))throw new RuntimeException('RESTORE_COLUMNS_MISMATCH');
+                $pdo->exec('DELETE FROM '.backup_identifier($record['table']));   // rows the new schema starts with (log key …): the archive has its own
                 $names=array_column($record['columns'],'name');
                 $statement=$pdo->prepare('INSERT INTO '.backup_identifier($record['table']).' ('.implode(',',array_map('backup_identifier',$names)).') VALUES ('.implode(',',array_fill(0,count($names),'?')).')');
             }elseif($record['type']==='row'){

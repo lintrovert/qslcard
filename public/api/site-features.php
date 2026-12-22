@@ -21,6 +21,7 @@ try {
         foreach ($changed as $name) $details[$name] = $now[$name];
         platform_audit(site_features_db(), 'root', 'site_features', 'platform', ['features' => $details]);
         qsl_public_cache_bump();   // visitor pages (request page, widgets, public log, gallery) follow at once
+        require_once __DIR__ . '/../../backend/lib/worker.php'; qsl_worker_ensure(true);   // the background worker follows the new settings
     }
     json_response(['data' => ['features' => site_features_public(), 'changed' => $changed]]);
 } catch (InvalidArgumentException $error) { json_response(['error' => $error->getMessage()], 422); }

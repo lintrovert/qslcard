@@ -3,7 +3,7 @@
 declare(strict_types=1);
 
 require __DIR__ . '/../../backend/lib/bootstrap.php';
-require __DIR__ . '/../../backend/lib/wavelog.php';
+require __DIR__ . '/../../backend/lib/logbook.php';
 require __DIR__ . '/../../backend/lib/received.php';
 require __DIR__ . '/../../backend/lib/notifications.php';
 require __DIR__ . '/../../backend/lib/qso-gallery.php';
@@ -16,7 +16,7 @@ require_admin();
 $method = $_SERVER['REQUEST_METHOD'];
 try {
     $pdo = db();
-    $cardSelect = 'SELECT c.*,r.plan_id AS reply_plan_id, d.incoming_received_at,d.incoming_grid,l.qso_id AS wavelog_qso_id,n.email AS notification_email,n.language AS notification_language,n.status AS notification_status,n.last_error AS notification_error,n.sent_at AS notification_sent_at,t.carrier AS tracking_carrier,t.tracking_no,t.status AS tracking_status FROM qsl_cards c LEFT JOIN qsl_card_tracking t ON t.card_id=c.id LEFT JOIN qsl_reply_cards r ON r.card_id=c.id LEFT JOIN qsl_wavelog_links l ON l.card_id=c.id LEFT JOIN qsl_incoming_details d ON d.card_id=c.id LEFT JOIN qsl_card_notifications n ON n.card_id=c.id';
+    $cardSelect = 'SELECT c.*,r.plan_id AS reply_plan_id, d.incoming_received_at,d.incoming_grid,l.qso_id,n.email AS notification_email,n.language AS notification_language,n.status AS notification_status,n.last_error AS notification_error,n.sent_at AS notification_sent_at,t.carrier AS tracking_carrier,t.tracking_no,t.status AS tracking_status FROM qsl_cards c LEFT JOIN qsl_card_tracking t ON t.card_id=c.id LEFT JOIN qsl_reply_cards r ON r.card_id=c.id LEFT JOIN qsl_card_qsos l ON l.card_id=c.id LEFT JOIN qsl_incoming_details d ON d.card_id=c.id LEFT JOIN qsl_card_notifications n ON n.card_id=c.id';
     if ($method === 'GET') {
         $id = isset($_GET['id']) ? (int) $_GET['id'] : 0;
 
@@ -68,18 +68,16 @@ try {
         $returnAddress = validate_return_address($data['return_address'] ?? '');
         $incomingCardReceived = validate_incoming_card_received($data['incoming_card_received'] ?? false);
 
-        $qsoId = (int) ($data['wavelog_qso_id'] ?? 0);
+        $qsoId = (int) ($data['qso_id'] ?? 0); $linkedQso = null;
         if ($qsoId > 0) {
-            qso_gallery_lock($pdo, wavelog_source(), $qsoId);
-            if(isset($GLOBALS['integration_ready'])&&!$GLOBALS['integration_ready'])json_response(['error'=>'尚未配置 Wavelog，无法关联 QSO。'],403);
-            $qso = $pdo->prepare('SELECT call_sign FROM wavelog_qsos WHERE source=? AND qso_id=?');
-            $qso->execute([wavelog_source(), $qsoId]);
-            $call = $qso->fetchColumn();
-            if (!$call || strtoupper($call) !== strtoupper(trim($data['call_sign']))) {
+            if (!logbook_allowed()) json_response(['error' => '当前账号没有通联日志权限。'], 403);
+            qso_gallery_lock($pdo, qso_log_key($pdo), $qsoId);
+            $linkedQso = logbook_qso($pdo, $qsoId);
+            if (!$linkedQso || strtoupper($linkedQso['call_sign']) !== strtoupper(trim($data['call_sign']))) {
                 json_response(['error' => 'QSO 呼号不匹配，请重新选择日志。'], 422);
             }
-            $existing = $pdo->prepare('SELECT card_id FROM qsl_wavelog_links WHERE source=? AND qso_id=?');
-            $existing->execute([wavelog_source(), $qsoId]);
+            $existing = $pdo->prepare('SELECT card_id FROM qsl_card_qsos WHERE source=? AND qso_id=?');
+            $existing->execute([qso_log_key($pdo), $qsoId]);
             if ($existing->fetchColumn()) {
                 json_response(['error' => '该 QSO 已关联寄送记录。'], 409);
             }
@@ -116,9 +114,10 @@ try {
         notification_enqueue($pdo, $newId, $notice);
         save_incoming_details($pdo, $newId, $data);
         if ($qsoId > 0) {
-            $link = $pdo->prepare('INSERT INTO qsl_wavelog_links (card_id,source,qso_id) VALUES (?,?,?)');
-            $link->execute([$newId, wavelog_source(), $qsoId]);
-            qso_gallery_adopt($pdo, wavelog_source(), $qsoId, $newId, strtoupper(trim($data['call_sign'])));
+            card_qso_snapshot($pdo, [$linkedQso]);
+            $link = $pdo->prepare('INSERT INTO qsl_card_qsos (card_id,source,qso_id) VALUES (?,?,?)');
+            $link->execute([$newId, qso_log_key($pdo), $qsoId]);
+            qso_gallery_adopt($pdo, qso_log_key($pdo), $qsoId, $newId, strtoupper(trim($data['call_sign'])));
         }
         if (isset($data['tracking'])) { if (!is_array($data['tracking'])) throw new InvalidArgumentException('物流信息格式不正确。'); tracking_save($pdo, $newId, $data['tracking']); }
         business_audit($pdo, 'card_create', 'card', (string) $newId, ['call_sign' => strtoupper(trim((string) $data['call_sign'])), 'record_no' => $recordNo, 'status' => $status]);
@@ -136,14 +135,14 @@ try {
 
         $data = read_json();
         $managed=$pdo->prepare('SELECT p.id FROM qsl_reply_cards r JOIN qsl_reply_plans p ON p.id=r.plan_id WHERE r.card_id=?');$managed->execute([$id]);
-        if($managed->fetchColumn())throw new InvalidArgumentException('此记录关联回卡申请，请在卡片寄送页编辑资料或确认寄出；收卡与图片请从 Wavelog 日志编辑。');
+        if($managed->fetchColumn())throw new InvalidArgumentException('此记录关联回卡申请，请在卡片寄送页编辑资料或确认寄出；收卡与图片请从日志编辑。');
         require_fields($data, ['call_sign', 'sent_date', 'address']);
         $returnAddress = validate_return_address($data['return_address'] ?? '');
         $incomingCardReceived = array_key_exists('incoming_card_received', $data)
             ? validate_incoming_card_received($data['incoming_card_received']) : null;
 
         $sentDate = normalize_date((string) $data['sent_date']);
-        $linked = $pdo->prepare('SELECT q.call_sign FROM qsl_wavelog_links l JOIN wavelog_qsos q ON q.source=l.source AND q.qso_id=l.qso_id WHERE l.card_id=?');
+        $linked = $pdo->prepare('SELECT q.call_sign FROM qsl_card_qsos l JOIN qsl_qso_snapshots q ON q.source=l.source AND q.qso_id=l.qso_id WHERE l.card_id=?');
         $linked->execute([$id]);
         $linkedCall = $linked->fetchColumn();
         if ($linkedCall && strtoupper($linkedCall) !== strtoupper(trim($data['call_sign']))) {

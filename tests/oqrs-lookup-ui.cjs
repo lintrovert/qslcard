@@ -84,7 +84,7 @@ const qsos=[{id:12,station_id:1,station_callsign:'BA1TEST',band:'15m',mode:'SSB'
  {const page=await browser.newPage({locale:'zh-CN',viewport:{width:1280,height:900}});await page.addInitScript(()=>sessionStorage.setItem('qsl_admin_token','fixture'));
   await page.route('**/api/**',r=>{const e=new URL(r.request().url()).pathname.split('/').pop();
    if(e==='request-options.php')return r.fulfill({json:{data:{eqsl_enabled:false,eqsl_notice:'x',eqsl_notices:{zh:'x',en:'y',ja:'z',fr:'w',ru:'v'},eqsl_notices_written:{zh:'x',en:'',ja:'',fr:'',ru:''}}}});
-   return r.fulfill({json:{data:e==='site.php'?{site_name:'T',requests_available:true,wavelog_available:true}:e==='oqrs.php'?{stations:[{station_id:1,station_callsign:'BA1TEST'}]}:{}}})});
+   return r.fulfill({json:{data:e==='site.php'?{site_name:'T',requests_available:true,log_available:true}:e==='oqrs.php'?{stations:[{station_id:1,station_callsign:'BA1TEST'}]}:{}}})});
   await page.goto('http://127.0.0.1:8090/account#tab-site');await page.waitForSelector('#qrzWidgetLink');
   assert.equal(await page.locator('#qrzSnippet').count(),0,'No code on the site tab any more');
   assert.ok((await page.getAttribute('#qrzWidgetLink','href')).endsWith('#tab-widgets'),'Links to Settings → 控件');

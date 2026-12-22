@@ -1,14 +1,6 @@
 <?php
 
 return [
-    'wavelog' => [
-        'site_url' => 'https://your-wavelog.example',
-        'callsign' => 'YOUR_CALLSIGN',
-        'base_url' => '',
-        'token' => '',
-        'oqrs_url' => '',
-        'visitor_url' => '',
-    ],
     'db' => [
         'host' => '127.0.0.1',
         'port' => 3306,

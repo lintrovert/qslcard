@@ -1,7 +1,7 @@
 <?php
 declare(strict_types=1);
 // A member's own outgoing mailbox (用户设置 → 邮件). Without one, a member's mails go out through the site mailbox
-// (系统设置 → 发信服务器). The settings are sealed in the system administrator's database like the Wavelog credentials
+// (系统设置 → 发信服务器). The settings are sealed in the system administrator's database with the credential vault
 // (credential-vault.php) and may only point to a public mail server on a mail port. The password is write-only.
 // Gmail, Outlook.com and Microsoft 365 may sign in with OAuth instead (mail-oauth.php, owner = the member's id).
 require_once __DIR__ . '/credential-vault.php';
@@ -64,11 +64,11 @@ function account_mail_validate(array $input, ?array $current, bool $checkHost = 
 /** A member's mailbox must be a public mail server: never this machine or a private network. */
 function account_mail_check_host(string $host): void
 {
-    require_once __DIR__ . '/integration-settings.php';
+    require_once __DIR__ . '/net-guard.php';
     $bare = trim($host, '[]');
     if (strtolower(rtrim($bare, '.')) === 'localhost') throw new InvalidArgumentException('不能使用本机或私网地址作为发信服务器。');
-    try { integration_public_ips($bare); }
+    try { net_public_ips($bare); }
     catch (RuntimeException $error) {
-        throw new InvalidArgumentException($error->getMessage() === 'Integration DNS unavailable' ? '找不到这个 SMTP 服务器，请检查服务器地址。' : '不能使用本机或私网地址作为发信服务器。');
+        throw new InvalidArgumentException($error->getMessage() === 'DNS unavailable' ? '找不到这个 SMTP 服务器，请检查服务器地址。' : '不能使用本机或私网地址作为发信服务器。');
     }
 }

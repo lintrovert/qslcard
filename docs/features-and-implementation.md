@@ -2,7 +2,7 @@
 
 ## QSL 申请与回卡
 
-2026-11-13：新增统一申请/回卡队列。原生 OQRS 申请先在本站审核，同意后与收卡回卡共用待回卡标记；实际寄出后同步 Wavelog 原生完成状态，不扩展原库状态。收卡页面增加可选回卡资料和妥收邮件，独立模板及统一自动邮件结语。日志行操作按钮等宽对齐，测试邮件移至邮件模板页。实现与限制详见[申请与回卡](reply-plans.md)。
+2026-11-13：新增统一申请/回卡队列。访客申请先在本站审核，同意后与收卡回卡共用待回卡标记；实际寄出后在日志中标记已寄卡。收卡页面增加可选回卡资料和妥收邮件，独立模板及统一自动邮件结语。日志行操作按钮等宽对齐，测试邮件移至邮件模板页。实现与限制详见[申请与回卡](reply-plans.md)。
 
 ## 信封打印
 
@@ -14,7 +14,7 @@
 
 ## 多账号加密备份
 
-`backend/cli/backup.php` 提供 keygen/create/verify/restore。`backup.php` 枚举平台及成员业务库、验证 InnoDB 与表结构，通过一致性快照导出；`backup-archive.php` 使用 Sodium Secretstream 和独立备份密码加密每条记录。原图、凭据密文、邀请码及私有恢复配置均纳入归档，备份不访问远端 Wavelog。恢复只允许不存在的同名目标库，配置输出到站外新目录；先完整校验，再参数化写入，保持外键检查、恢复自增序列并清空旧会话。API/安装器共享维护锁，维护工具独占，锁释放后自动恢复服务。范围、命令及限制见[备份与恢复](backup-and-restore.md)。
+`backend/cli/backup.php` 提供 keygen/create/verify/restore。`backup.php` 枚举平台及成员业务库、验证 InnoDB 与表结构，通过一致性快照导出；`backup-archive.php` 使用 Sodium Secretstream 和独立备份密码加密每条记录。原图、凭据密文、邀请码及私有恢复配置均纳入归档。恢复只允许不存在的同名目标库，配置输出到站外新目录；先完整校验，再参数化写入，保持外键检查、恢复自增序列并清空旧会话。API/安装器共享维护锁，维护工具独占，锁释放后自动恢复服务。范围、命令及限制见[备份与恢复](backup-and-restore.md)。
 
 ## 平台操作审计
 
@@ -24,7 +24,7 @@
 
 ## 一、系统边界与架构
 
-系统支持平台管理员及多个独立账号，成员使用独立业务数据库。一个寄送记录对应一次寄卡，可关联一个 Wavelog QSO；同一账号、同一 Wavelog 来源中的同一 QSO 只允许关联一条寄送记录。每个账号的 Wavelog 配置和授权台站白名单独立生效。
+系统支持平台管理员及多个独立账号，成员使用独立业务数据库。一个寄送记录对应一次寄卡，可关联日志中的一个 QSO；同一账号日志中的同一 QSO 只允许关联一条寄送记录。每个账号的日志、台站和来卡申请设置独立生效。
 
 ```text
 管理员浏览器                       访客浏览器
@@ -32,10 +32,9 @@
            |                                  |
            +----------- PHP API --------------+
                           |
-              +-----------+-------------------+
-              |           |                   |
-         本站 MySQL   Wavelog API v2      Wavelog 原库
-         记录/图片    QSO/确认只读         OQRS 受限写入
+                          |
+                      本站 MySQL
+            寄送记录 / LogBook / 台站 / 申请 / 图片
 
 浏览器直接请求地图瓦片；二维码在浏览器本地生成
 PHP 通过 PHPMailer 调用 SMTP 或 mail()
@@ -61,7 +60,7 @@ PHP 通过 PHPMailer 调用 SMTP 或 mail()
 | F10 | 访客签收 | `confirm.html` / `public.php`，只确认与可选留言 | 无需登录，持有链接即拥有确认能力 |
 | F11 | 默认回邮地址 | `settings.php` 与单例 `qsl_owner_settings` | 所有无覆盖记录共享最新地址 |
 | F12 | 单条回邮地址 | `qsl_cards.return_address` | 留空继承，无“单条空地址且拒绝继承”模式 |
-| F13 | 已收到对方来卡 | `incoming_card_received` 开关 | 与对方签收状态独立，不写回 Wavelog |
+| F13 | 已收到对方来卡 | `incoming_card_received` 开关 | 与对方签收状态独立 |
 | F14 | 收卡日期与网格 | 年月日 4/2/2 位分段、默认当天、连续输入自动跳转；严格日期/4、6、8 位网格校验 | 来卡表单日期必填；兼容历史空日期，不猜测缺失位置 |
 | F15 | 多图上传 | `media.js`、`card-images.php`、`received.php` 库 | 每条最多 6 张，须先保存且勾选来卡 |
 | F16 | 图片查看与删除 | 缩略图、受保护 Blob URL、大图弹窗/翻页、单图删除 | 非公开图片 URL |
@@ -72,11 +71,11 @@ PHP 通过 PHPMailer 调用 SMTP 或 mail()
 | F21 | 台站位置设置 | `account.html` / `account.php` | 用户名只读，网格可修改；邮箱/密码使用独立接口 |
 | F22 | 概览动态连线 | 缩放级别 <5 的 Leaflet polyline + CSS 虚线动画 | 当前筛选结果，同坐标去重；非大圆航线 |
 | F23 | 地图源配置 | `map-settings.php`；天地图 _c/_w 与 XYZ | 不自动支持任意 WMTS 投影 |
-| F24 | Wavelog 只读查询 | `wavelog.html` / `wavelog.php` | QSO、纸质 QSL 确认、连接状态 |
-| F25 | QSO 关键词搜索 | Wavelog 数据库 LIKE 子串过滤，参数绑定、转义通配符、COUNT + LIMIT 分页 | 每页 25 条，授权台站范围，30 秒加密缓存及强制刷新 |
+| F24 | LogBook | `/logbook` / `logbook.php` | 本站日志：QSO、收卡标记、台站筛选、ADIF 导入导出 |
+| F25 | QSO 关键词搜索 | 本站日志 LIKE 子串过滤，参数绑定、转义通配符、COUNT + LIMIT 分页 | 每页 25 条 |
 | F26 | QSO 关联寄送 | 浏览缓存、来源+QSO 唯一关联、呼号/网格预填 | 邮寄地址需手填，QTH 不当作邮寄地址 |
 | F27 | 公开来卡申请 | `request.html`，与管理页面共享样式 | 不嵌入异风格 iframe，不公开完整日志 |
-| F28 | OQRS 写入桥接 | 白名单校验、命名锁查重、事务写原库 `oqrs` | 待 Wavelog 人工审核，不自动匹配 QSO |
+| F28 | 来卡申请写入 | 校验后写入本站 `qsl_reply_plans`，按呼号、台站、波段、模式和时间匹配日志中的 QSO | 在“卡片寄送”中审核 |
 | F29 | OQRS 滥用限制 | 本站库按来源 IP/方法记录请求窗口 | 无 CAPTCHA，不能抵御所有分布式滥用 |
 | F30 | 可选邮件 | PHPMailer SMTP / PHP mail() | 手动测试及首次打印/手动寄卡通知，详见 [寄卡通知](shipping-notifications.md) |
 | F31 | 分域部署 | `public/config.js` API 地址 + PHP CORS | API 凭据仍必须鉴权，CORS 不是授权机制 |
@@ -173,31 +172,27 @@ PHP 通过 PHPMailer 调用 SMTP 或 mail()
 
 账号 API 只更新 `origin_grid`，地图设置 API 只更新地图源字段，避免两个页面保存时相互覆盖。台站位置仍复用 `qsl_map_settings`，没有增加独立账号位置表。
 
-## 六、Wavelog 与 OQRS
+## 六、本站日志、台站与来卡申请
 
-### 日志读取
+### 日志
 
-`backend/lib/wavelog.php` 保留 API 适配器用于连接测试及维护工具，由配置拼接地址，通过 cURL 携带 Bearer 密钥；TLS 验证开启，不跟随重定向转发密钥。前端只能调用本站 API，不能提供任意上游 URL。日常日志列表使用 `wavelog-database.php` 直读已配置数据库。
+每个账号的 QSO 保存在自己业务库的 `qsl_log_qsos`（`backend/lib/logbook.php`）：日志键（`qso_log_key()`，存于 `qsl_log_settings`）、本站分配的 QSO 编号（`qso_id`，取最大编号加 1）、台站、常用列和完整的 ADIF 字段（`raw`）。新增、编辑、删除、ADIF 导入导出和收卡标记都只读写这张表；有寄送记录、回卡安排或图片的 QSO 不能删除。
 
-空关键词与有关键词均在数据库内过滤并分页（每页 25 条）；呼号使用 LIKE 任意位置匹配，% 和 _ 作为普通字符。日期使用 UTC 起始日含、结束日次日不含的边界。查询限制在当前账号授权台站，按时间及 QSO ID 倒序稳定排列；不再拉取 API 全部分页后遍历。页面缓存加密保存 30 秒，手动刷新可绕过；收妥/图片状态实时读取。
+LogBook 列表在数据库内过滤并分页（每页 25 条）；呼号使用 LIKE 任意位置匹配，% 和 _ 作为普通字符。日期使用 UTC 起始日含、结束日次日不含的边界，按时间及 QSO 编号倒序稳定排列。
 
-QSO 浏览页批量读取当前账号业务库的 `wavelog_qsos`，仅新增或内容变化时批量更新列表字段 JSON；来源标识仍是 API base URL 的 SHA-256。建立寄送记录时验证缓存 QSO 的呼号，外键及唯一键约束关联。不同成员使用独立业务库，页面文件缓存也按账号、两端数据库及台站隔离。此缓存不包含后台全量同步；同一账号改接其他原库但保留原 API 地址时，仍须核对历史关联来源，不能把缓存当作完整 Wavelog 备份。
+### 台站与 DXCC
+
+台站保存在 `qsl_stations`（呼号、名称、网格、DXCC、CQ / ITU 分区、是否接受来卡申请、默认台站），在“用户设置 → 台站”维护。默认台站的呼号和网格用于邮件、地图和来卡申请页。DXCC 由内置的 AD1C 国家文件（`backend/data/cty.csv`，`backend/lib/dxcc-lookup.php`）按呼号判断，处理精确呼号、前缀、分区覆盖和 `/P`、`/MM`、“前缀/呼号”等写法；手动新增 QSO 时自动填写、可以修改，ADIF 导入时优先用文件里的值。
 
 ### 来卡申请写入
 
-GET `oqrs.php` 仅列出白名单内且 Wavelog `station_profile.oqrs=1` 的电台。POST 校验呼号、UTC 日期时间、波段、模式、寄送方式、邮箱、地址及留言，直邮 D 地址必填，卡片局 B 可不填。
-
-桥接通过独立 PDO 连接，使用配置的可信 CA 时验证数据库服务器证书。先再次验证电台开放情况，再按“日期、波段、模式、呼号、电台 ID”取得命名锁并查重，在事务中写入 `oqrs`。时间不属于此查重键。已有申请不会被本站重复覆盖。
-
-写入映射：日期/时间分别进入 date/time，呼号进入 requestcallsign，收件地址加 `Postal address:` 前缀与留言合并后 HTML 转义进入 note；email、qslroute 直接写对应字段；status 固定 0，qsoid 为 NULL。
+GET `oqrs.php` 列出接受申请的台站。POST 校验呼号、UTC 日期时间、波段、模式、寄送方式、邮箱、地址及留言，直邮 D 地址必填，卡片局 B 可不填。申请写入本站 `qsl_reply_plans`，按呼号、台站、波段、模式和前后 50 分钟在日志中匹配 QSO，在“卡片寄送”中审核。
 
 本地 `qsl_oqrs_rate_limits` 按方法和 REMOTE_ADDR 的哈希限流，每来源每 15 分钟 POST 最多 5 次、GET 最多 60 次，无效提交也计数。不信任客户端自行传入的转发 IP；反代需由可信服务器处理真实来源，另配网关限流。
 
-本系统内部命名锁不能防止 Wavelog 原生入口同时插入重复项，原表没有对应唯一索引。桥接不会运行上游控制器的匹配、打印或通知流程。没有对生产库提交测试申请，也未把生产 INSERT 权限视为已验证。
-
 ## 七、安装、登录和邮件实现
 
-安装器检查目录/配置文件条件，持有 `.install.guard.php` 文件锁，连接已存在数据库，检查是否误接 Wavelog 原库，暂存配置到 PHP 文件，调用统一自动迁移器，再替换配置并写入 install.lock。失败清理临时文件并尝试恢复旧配置；数据库 DDL 不具有整体回滚保证。
+安装器检查目录/配置文件条件，持有 `.install.guard.php` 文件锁，连接已存在数据库，暂存配置到 PHP 文件，调用统一自动迁移器，再替换配置并写入 install.lock。失败清理临时文件并尝试恢复旧配置；数据库 DDL 不具有整体回滚保证。
 
 自动迁移器 `schema.php` 管理所有本站 SQL 文件的明确清单。安装时建齐全部表；旧部署首次连接时检测并补齐结构，无需单独导入 SQL。HTTP 成功检测结果按数据库与迁移版本缓存 5 分钟，CLI 始终检查；失败不缓存，已完整的数据库不执行 DDL。请求内复用同一 PDO；后续版本升级需要 CREATE / ALTER 权限。人工改表后应清除结构缓存或等待有效期结束。
 
@@ -205,7 +200,7 @@ GET `oqrs.php` 仅列出白名单内且 Wavelog `station_profile.oqrs=1` 的电�
 
 需要迁移时使用按数据库名派生的 MySQL GET_LOCK（最多等待 10 秒），拿锁后再次检测，再读取内置清单中的 SQL 文件执行，最后重新验证并释放锁。业务事务中拒绝执行 DDL，避免隐式提交。失败可能留下已完成的表，但再次请求只补缺失部分。缺文件、权限不足、锁竞争和不兼容结构返回可理解的 503 错误，不要求用户手工执行 SQL。未配置好或不可达的数据库仍须先修复连接。
 
-Wavelog OQRS/检查器使用独立连接，不调用本站迁移器；OQRS 的限流表只在本站库生成。数据库本身不由迁移器创建，schema.sql 已移除固定 CREATE DATABASE / USE，使用用户配置的库名。
+来卡申请的限流表在本站库自动生成。数据库本身不由迁移器创建，schema.sql 已移除固定 CREATE DATABASE / USE，使用用户配置的库名。
 
 管理员密码用 password_hash 保存。登录成功生成 32 字节随机会话 token，数据库仅保存 SHA-256 哈希、auth_version、到期时间；前端 sessionStorage 保存 token，后续使用 X-Admin-Token，也接受 Authorization: Bearer。退出删除对应会话，重装更换 auth_version 使旧会话失效。
 
@@ -224,8 +219,10 @@ Wavelog OQRS/检查器使用独立连接，不调用本站迁移器；OQRS 的�
 | `qsl_incoming_details` | 来卡时间、对方网格 | card_id 主键/FK，删除级联；received.sql |
 | `qsl_card_images` | 大图/缩略图 BLOB、尺寸、创建时间 | card_id FK，删除级联；received.sql |
 | `qsl_map_settings` | 地图源、台站网格、版权、标签开关 | 单例 id=1；received.sql |
-| `wavelog_qsos` | 浏览过的 QSO payload 缓存 | (source,qso_id) 主键；wavelog.sql |
-| `qsl_wavelog_links` | QSO 与寄送记录关联 | card_id 主键，来源/QSO 唯一，双向外键；wavelog.sql |
+| `qsl_log_qsos` | 本站日志：QSO 编号、台站、常用列、ADIF 字段 | (source,qso_id) 唯一；qso-log.sql |
+| `qsl_log_settings` / `qsl_stations` | 日志键；台站 | stations.sql |
+| `qsl_qso_snapshots` | 关联寄送记录时的 QSO 快照 | (source,qso_id) 主键；card-qsos.sql |
+| `qsl_card_qsos` | QSO 与寄送记录关联 | card_id 主键，日志键/QSO 唯一，双向外键；card-qsos.sql |
 | `admin_sessions` | 登录 token 哈希、版本、过期时间 | token_hash 主键；auth.sql |
 | `qsl_admin_accounts` | 生效邮箱、密码哈希、当前会话版本 | install_version 主键，对应配置安装版本；auth.sql 自动创建 |
 | `admin_email_verifications` | 当前邮箱验证状态、待用验证码摘要及发送限流 | email-verification.sql 自动创建；改邮箱失效，改密/恢复清理待用验证码 |
@@ -234,8 +231,6 @@ Wavelog OQRS/检查器使用独立连接，不调用本站迁移器；OQRS 的�
 | `qsl_oqrs_rate_limits` | OQRS 来源与方法限流 | client_hash 主键；oqrs.sql |
 
 `incoming-card.sql` 为旧表补开关字段的 ALTER，由迁移器检查列不存在后执行，不让用户重复导入。新建表已含该字段。其他 SQL 由迁移器按缺表情况调用 CREATE TABLE IF NOT EXISTS；已有数据不会被覆盖，未知的不兼容结构不会被强行修复。
-
-远端 Wavelog 表：`station_profile` 只读电台资格，`oqrs` 读取查重/新增请求；运行时桥接不写 QSO 主表。结构检查 CLI 与业务接口分离，检查器不提供网页入口。
 
 配置中管理员用户名、安装初始密码哈希/邮箱、站名、时区、邮件连接和数据库密码不是业务表字段；在线修改后的密码哈希和邮箱在账号表。完整备份需要同时保护数据库与对应服务端配置，不能删除账号表来“重置密码”。图片 BLOB 必须包含在数据库备份内。
 
@@ -260,10 +255,9 @@ Wavelog OQRS/检查器使用独立连接，不调用本站迁移器；OQRS 的�
 | `card-images.php?id=...&size=thumb` | GET；不指定 thumb 时大图 | 管理员：JPEG 二进制 |
 | `card-images.php?id=...` | DELETE | 管理员：删除一张图片 |
 | `public.php?token=...` | GET / POST visitor_message | 专属链接：读取、签收 |
-| `wavelog.php` | GET resource=qso/confirmation/token，keyword/page/日期等，refresh=1 绕过页面缓存 | 管理员：数据库分页读取、增量缓存；token 仍调用 API |
-| `oqrs.php` | GET / POST | 公开：电台名单、来卡申请；需启用且受限流 |
+| `logbook.php` | GET resource=qso/confirmation，keyword/page/station_id/日期等 | 管理员：本站日志分页读取 |
+| `oqrs.php` | GET / POST | 公开：接受申请的台站、来卡申请；需启用且受限流 |
 | `mail-test.php` | POST | 管理员：向已配置邮箱发送测试邮件 |
-| `widgets.php` | GET | 公开兼容接口，仅返回 HTTPS OQRS 外部入口，不返回密钥 |
 
 常见 HTTP 码：401 未登录/无权限，404 不存在，409 QSO 已关联，422 输入无效或业务条件不满足，429 限流，500/502/503 服务端或上游异常。各接口细节以实现为准，不保证所有错误统一一个状态码。
 
@@ -277,16 +271,14 @@ Wavelog OQRS/检查器使用独立连接，不调用本站迁移器；OQRS 的�
 | `public/received.js`、`media.js` | 地图/图库与图片读取/压缩/弹窗 |
 | `public/date-input.js` | 寄出/收卡年月日共用分段输入、自动跳段、粘贴、当天默认与校验 |
 | `public/account.js`、`login.js`、`site.js` | 账号、登录、站名与共用导航 |
-| `public/wavelog.js` | 日志检索、分页、关联跳转 |
 | `public/grid-source.cjs`、`grid.js`、`map-source.js` | 网格精度适配、浏览器产物、地图源适配 |
 | `public/map-grid.js` | Maidenhead 边界与编号 Canvas 图层、自适应精度和重绘 |
 | `public/styles.css` | 共用界面样式及地图/图库样式 |
 | `backend/lib/bootstrap.php` | 配置、PDO、CORS、鉴权、编号、公开数据裁剪 |
 | `backend/lib/installer.php` | 配置验证、安装、锁、迁移 |
-| `backend/lib/schema.php` | SQL 清单、结构检测、原库保护、迁移互斥锁、自动补表与补字段 |
+| `backend/lib/schema.php` | SQL 清单、结构检测、迁移互斥锁、自动补表与补字段、旧版本升级（`legacy-upgrade.php`） |
 | `backend/lib/received.php`、`map-settings.php` | 来卡校验、图片处理、地图配置校验 |
-| `backend/lib/wavelog.php`、`oqrs.php`、`mailer.php` | 外部日志、数据库桥接、邮件传输 |
-| `backend/cli/inspect-wavelog.php` | 只读结构检查，非网页接口 |
+| `backend/lib/logbook.php`、`stations.php`、`dxcc-lookup.php`、`oqrs.php`、`mailer.php` | 本站日志、台站、DXCC、来卡申请、邮件传输 |
 | `database/` | 本站建表与增量脚本 |
 | `tests/` | 隔离测试、API 测试、浏览器回归、网格构建 |
 
@@ -297,7 +289,7 @@ Wavelog OQRS/检查器使用独立连接，不调用本站迁移器；OQRS 的�
 | 脚本 | 覆盖 | 依赖与副作用 |
 | --- | --- | --- |
 | `tests/install-smoke.php` | 安装锁、权限、登录、重装保留数据、地址、账号网格、地图源分离 | 创建/清理本机独立临时库与临时站点 |
-| `tests/schema-smoke.php` | 空库建表、部分失败重试、并发、重复调用、旧字段、保留数据、事务与原库保护、不兼容结构、模拟 DDL 拒绝/恢复 | 本机临时库；不创建用户或修改 MySQL 权限表 |
+| `tests/schema-smoke.php` | 空库建表、部分失败重试、并发、重复调用、旧字段、保留数据、事务、不兼容结构、模拟 DDL 拒绝/恢复 | 本机临时库；不创建用户或修改 MySQL 权限表 |
 | `tests/smoke.ps1` | 主记录、搜索、中文、访客签收、重复确认、来卡开关 | 指定 API 创建/清理临时记录 |
 | `tests/received-smoke.php` | 日期、网格、排序、上传校验、缩略图、隐私、级联 | 本地 API 临时记录/图片，需要 GD |
 | `tests/received-ui.cjs` | 桌面/手机地图、真实瓦片、图片、上传、连线、台站尺寸与中心锚点 | 本地 API 临时记录；默认访问天地图 |
@@ -307,11 +299,7 @@ Wavelog OQRS/检查器使用独立连接，不调用本站迁移器；OQRS 的�
 | `tests/grid.cjs` | 4/6/8 位网格中心、大小写、边界、无效输入 | 离线计算 |
 | `tests/map-source.cjs` | WMTS 矩阵、标签、地理/墨卡托配置 | 离线计算 |
 | `tests/map-grid-ui.cjs` | 2/4/6/8 位编号、画布非空像素、两种投影、日界线、高清屏、开关和台站悬停 | Mock API 与空测试瓦片；真实瓦片由 received-ui.cjs 验证 |
-| `tests/wavelog-search.php` | 旧 API 适配器全分页子串搜索与预算边界；日常列表不使用此路径 | 模拟上游 |
 | `tests/performance-smoke.php` / `performance-ui.cjs` | 加密缓存、容量/过期/篡改、账号/台站/数据库隔离，数据库过滤分页与增量写入，外观缓存、刷新及布局 | 独立本机测试库 / 模拟接口 |
-| `tests/wavelog-search-ui.cjs` | 日志关键词交互 | 浏览器模拟接口 |
-| `tests/wavelog-config.php` | 可配置地址与来源规则 | 检查配置/构造行为 |
-| `tests/wavelog-smoke.ps1` | 实际 QSO 读取与本地寄送关联 | 读取真实 Wavelog，创建/清理本地记录；不提交 OQRS |
 | `tests/oqrs-smoke.php` | 白名单、字段映射、重复申请、校验、限流 | 本机临时库，不写生产申请 |
 | `tests/oqrs-ui.cjs` | 申请页、频率、直邮/卡片局条件、提交状态 | 全部模拟 API；不写生产队列 |
 | `tests/receipt-smoke.php` | 频率、UTC+8 跨年、前后 50 分钟、四栏独立状态、缺表/缺字段诊断、凭证与收妥隔离 | 本机随机临时库，自动清理；无真实 QSO 写入 |
@@ -325,7 +313,7 @@ Wavelog OQRS/检查器使用独立连接，不调用本站迁移器；OQRS 的�
 
 ## 十一、尚未实现与运维注意
 
-尚未实现：用户名修改、自动签收邮件、公开图库、全量日志同步、自动处理原生 OQRS 队列和打印、批量导入、备份恢复网页界面、物流查询、业务操作/登录安全扩展审计。已有多账号隔离、权限设置、平台账号/邀请码操作审计、CLI 加密备份恢复、登录后改密/邮箱修改与验证、账号或已验证邮箱二选一找回密码、寄送清单 CSV 导出和首次打印/手动触发的寄卡通知。密码找回已默认自动启动后台发信及重试，定时任务仅作为进程中断或服务器重启后的可选兜底；本站二维码标签打印不等于 Wavelog 原生 OQRS 打印。
+尚未实现：用户名修改、自动签收邮件、公开图库、批量导入、备份恢复网页界面、物流查询、业务操作/登录安全扩展审计。已有多账号隔离、权限设置、平台账号/邀请码操作审计、CLI 加密备份恢复、登录后改密/邮箱修改与验证、账号或已验证邮箱二选一找回密码、寄送清单 CSV 导出和首次打印/手动触发的寄卡通知。密码找回已默认自动启动后台发信及重试，定时任务仅作为进程中断或服务器重启后的可选兜底。
 
 ## 2026-11-05 寄送与打印补充
 
@@ -342,7 +330,7 @@ Wavelog OQRS/检查器使用独立连接，不调用本站迁移器；OQRS 的�
 ### 后续优先项
 
 1. 有效会话列表、单条/批量撤销、登录识别、安全记录、邮箱验证及忘记密码流程已完成，详见 [账号安全](account-security.md) 和 [密码找回](password-recovery.md)。找回已自动后台执行，仍需云端运行环境及真实收件验收，定时任务仅为可选兜底；会话并不等同于物理设备。
-2. SMTP/站点/Wavelog 参数的后台设置页：目前在安装器及配置文件维护；需密钥脱敏、保留旧密钥语义和连接验证。
+2. 站点参数的后台设置页：目前在安装器及配置文件维护；需密钥脱敏、保留旧密钥语义和连接验证。
 3. 生产备份排期、异地留存与云端恢复演练：CLI 完整加密备份恢复已实现，CSV 清单仍不能替代备份。
 4. 寄卡通知已实现首次打印/手动触发、模板及失败重试；签收自动邮件和后台定时重试尚未实现。见 [完整寄卡通知实现](shipping-notifications.md)。
 5. 规模化管理：服务端分页、后台同步、审计。多账号隔离及平台权限已实现；当前部分列表前端分页适合个人站点，不是无限数据量方案。
@@ -351,20 +339,20 @@ Wavelog OQRS/检查器使用独立连接，不调用本站迁移器；OQRS 的�
 
 本站主记录列表和收卡接口一次读取全部符合条件的数据，前端“加载更多”只是分段渲染，数据量增长后需要增加服务端分页。地图仍受瓦片最小级别及屏幕尺寸约束，极窄屏幕上无法保证整个地球所有点同时无裁切。
 
-部署重点：保护配置/源码下载、使用正式管理员登录、HTTPS、限制 CORS、设置数据库最小权限、备份图片 BLOB、保护确认 token、配置远端连接加密。本站 PDO 连接没有独立 TLS 参数，不能把普通远程数据库连接视为自动加密；原库桥接的 ssl_ca 参数是另一条连接的配置。
+部署重点：保护配置/源码下载、使用正式管理员登录、HTTPS、限制 CORS、设置数据库最小权限、备份图片 BLOB、保护确认 token、远程数据库走私网或加密通道。本站 PDO 连接没有独立 TLS 参数，不能把普通远程数据库连接视为自动加密。
 
 这里记录的是功能实现与已做验证，不等同于生产部署已验收。真实 SMTP 收件箱送达、手机摄像头扫码、生产数据库 INSERT 权限、云端域名天地图授权仍需在最终部署环境逐项验收。
 
 ## 2026-11-06 电子卡与四栏状态
 
-- `request-options.php` 保存当前账号 eQSL 接收开关和拒收提示，默认关闭。`qsl_request_options`、`qsl_eqsl_proofs`、`qsl_eqsl_targets` 在首次使用自动建立，不改 Wavelog 原库结构。
-- `request-options.php` 库函数按 ADIF 3.1.6 将 MHz 换算为波段，并匹配 UTC / UTC+8 输入。自动匹配按呼号、台站白名单、波段、模式或子模式和前后 50 分钟查找唯一 QSO。UTC+8 换算跨日后仍存 UTC；需二次确认，多条候选拒绝自动选择。容差与已检查的 [Wavelog Oqrs_model.check_oqrs](https://github.com/wavelog/wavelog/blob/master/application/models/Oqrs_model.php) 一致；频率范围参考 [ADIF Band Enumeration](https://www.adif.org/316/ADIF_316.htm#Band_Enumeration)，不代表当地合法发射范围。
-- 纸卡仍进入原生 OQRS 待处理；eQSL 永不进入 OQRS。电子卡须提供邮箱及最大 8MB JPEG/PNG/WebP 图片，服务端 GD 解码、规范化为 JPEG，存本站 BLOB。重复申请不覆盖原凭证。查看列表和图片均需账号鉴权。
-- `eqsl.html` 人工核验后通过 `eqsl-proofs.php` 更新对应 QSO 的 `COL_EQSL_QSL_RCVD` / `COL_EQSL_QSLRDATE`，事务内锁定并重新核对呼号、来源库、台站、波段、模式和时间。`qso-receipt.php` 允许分别维护 QSL 卡 `COL_QSL_RCVD` / `COL_QSLRDATE` 和 eQSL 卡字段；不改 sent 字段，不改变另一个卡种。
-- 2026-11-13：QSO 收卡页增加本站 QSL 图片上传和地图关联。独立收卡存入 `qsl_qso_receipts` / `qsl_qso_images`，已有寄送记录则复用其收卡字段；后续关联时事务内迁移图片，避免重复。原生网格默认读取 `COL_GRIDSQUARE`，手动修正仅保存本站。图片接口统一复用 GD 校验、重编码和鉴权，`qso:` 图片 ID 区分两个来源；新表自动迁移并纳入加密备份。见 [收卡图片与地图](received-gallery.md)。
-- 需要 QSO 主表上述四字段 UPDATE 权限；只读展示不需要 UPDATE。图片读取 `qsl_images.qsoid` 和 `eQSL_images.qso_id` 关联记录，不需要图片表 INSERT/UPDATE，不处理远端图片文件。与 Wavelog 文件目录是否共享无关。
-- `wavelog-receipt.php` 优先一次批量查询，异常时分栏诊断，返回 `receipt_indicators`。四个值均为布尔值或 null，`errors` 按栏包含 code/message/debug。页面缓存与数据库的呼号或日期不一致时不显示已知状态。错误诊断包含未配置连接、连接失败、访问拒绝、库不存在、台站白名单为空、授权范围内找不到 QSO、表/字段缺失、来源不一致和其他查询错误。PHP 日志记录 SQLSTATE 和数据库驱动码，不向访客暴露原始 SQL 或凭据。
-- `wavelog.js` 每个状态标记有独立浮窗，支持鼠标、键盘焦点、触摸、Escape 关闭；浮窗放在表格滚动容器之外并约束在视口内。图片红叉引导手动上传 Wavelog，收妥红叉引导人工核验；未知显示具体 Debug 原因。图片存在不等同于文件可访问，也不等同于卡片已收妥。
+- `request-options.php` 保存当前账号 eQSL 接收开关和拒收提示，默认关闭。`qsl_request_options`、`qsl_eqsl_proofs`、`qsl_eqsl_targets` 在首次使用自动建立。
+- `request-options.php` 库函数按 ADIF 3.1.6 将 MHz 换算为波段，并匹配 UTC / UTC+8 输入。自动匹配按呼号、台站、波段、模式或子模式和前后 50 分钟在本站日志中查找唯一 QSO。UTC+8 换算跨日后仍存 UTC；需二次确认，多条候选拒绝自动选择。频率范围参考 [ADIF Band Enumeration](https://www.adif.org/316/ADIF_316.htm#Band_Enumeration)，不代表当地合法发射范围。
+- 纸卡申请进入“卡片寄送”待审核。电子卡须提供邮箱及最大 8MB JPEG/PNG/WebP 图片，服务端 GD 解码、规范化为 JPEG，存本站 BLOB。重复申请不覆盖原凭证。查看列表和图片均需账号鉴权。
+- `/eqsl` 人工核验后通过 `eqsl-proofs.php` 在本站日志中标记对应 QSO 的 `EQSL_QSL_RCVD` / `EQSLRDATE`，事务内锁定并重新核对呼号、台站、波段、模式和时间。`qso-receipt.php` 允许分别维护 QSL 卡 `QSL_RCVD` / `QSLRDATE` 和 eQSL 卡字段；不改 sent 字段，不改变另一个卡种。
+- 2026-11-13：QSO 收卡页增加本站 QSL 图片上传和地图关联。独立收卡存入 `qsl_qso_receipts` / `qsl_qso_images`，已有寄送记录则复用其收卡字段；后续关联时事务内迁移图片，避免重复。网格默认读取 QSO 的 `GRIDSQUARE`，手动修正保存在收卡记录。图片接口统一复用 GD 校验、重编码和鉴权，`qso:` 图片 ID 区分两个来源；新表自动迁移并纳入加密备份。见 [收卡图片与地图](received-gallery.md)。
+- 收妥标记只写本站日志；图片保存在本站（`qsl_qso_images`、寄送记录图片）。
+- LogBook 列表一次批量查询每行的 `receipt_indicators`（`logbook_indicators()`）：纸卡 / eQSL 是否收妥、本站是否有对应图片。
+- 每个状态标记有独立浮窗，支持鼠标、键盘焦点、触摸、Escape 关闭；浮窗放在表格滚动容器之外并约束在视口内。图片红叉引导在“收卡与图片”中上传，收妥红叉引导人工核验；未知显示具体 Debug 原因。图片存在不等同于文件可访问，也不等同于卡片已收妥。
 - 新增文案暂为中文，按要求留待统一翻译。eQSL 审核页目前读取最近 200 条；尚无分页、删除凭证或批量审核。QSO 四栏用于 QSO 日志视图，纸卡确认视图不额外查询状态。
 
 ## 2026-11-08 统一外观与页脚
@@ -372,7 +360,7 @@ Wavelog OQRS/检查器使用独立连接，不调用本站迁移器；OQRS 的�
 - `public/modern.css` 统一导航、表单、表格、记录列表、访客及登录页的深浅主题。桌面左侧分组导航使用本地 Lucide 图标；1100px 及以下使用页头菜单按钮展开，支持 Escape 收起和断点变更后的焦点处理。保留页面操作按钮、登录态和账号权限控制。
 - `public/appearance.js` 在页面渲染前读取 `qsl_theme`，无缓存时自动跟随系统，无深色偏好时采用浅色。菜单仅提供浅色/深色，显示当前实际主题；手动选择写入 localStorage 并优先于系统偏好，通过 storage 事件同步同源标签页。切换不提交表单，也不改变邮件语言。
 - 所有 14 个业务页面及安装页加入主题和页脚资源。页脚固定显示 `Powered By NPCTeam`；不提供设置入口，后端拒绝未知字段。固定文案不等于抵抗拥有源代码权限的服务器管理员。
-- `public/api/appearance.php` 使用现有登录校验与账号业务库上下文，GET/PUT 只处理版权声明、ICP备案号、公安备案号和公安备案链接。`database/appearance.sql` 纳入自动迁移清单，首次使用建立 `qsl_appearance_settings`，不修改 Wavelog 原库。公开 `site.php` 只返回该台站的公开页脚字段。
+- `public/api/appearance.php` 使用现有登录校验与账号业务库上下文，GET/PUT 只处理版权声明、ICP备案号、公安备案号和公安备案链接。`database/appearance.sql` 纳入自动迁移清单，首次使用建立 `qsl_appearance_settings`。公开 `site.php` 只返回该台站的公开页脚字段。
 - 所有自定义内容使用 textContent 渲染，版权留空时使用当前年份和站点名称。ICP备案使用固定查询链接，公安备案 URL 仅接受受支持官方域名的 HTTPS 链接，拒绝账号、密码、端口及非预期协议。图片不随主题反色；标签保留白底黑字，打印隐藏侧栏及页脚。
 - 验证：`appearance-ui.cjs` 覆盖 14 页双主题、1440/390/320px、系统切换、手动偏好、持久化、跨标签同步、安装页、页脚编辑、固定署名、文本注入防护及布局不溢出。多数业务脚本在此测试隔离；另运行原导航、申请页登录导航、登录、诊断、QSO 搜索、收卡浮窗、日期和五语申请回归。`platform-smoke.php` 验证页脚鉴权、账号隔离及字段/URL 校验，`schema-smoke.php` 验证自动建表及异常恢复。
 - `map-grid-ui.cjs` 的网格像素/定位回归通过；`shipments-ui.cjs` 分别在浅色和深色完成 29 组标签 PDF 检查，覆盖 203/300 DPI、预设和自定义尺寸、正负偏移及批量分页。未重新执行实体打印或写入远端真实 QSO，未发送真实邮件。

@@ -1,6 +1,6 @@
 // One floating explanation for the receipt marks in the log table (✓ × —): shown on hover, focus or tap, kept
 // open while the pointer is over it, closed by Escape, outside taps, resizing or scrolling. Positioned to stay
-// inside the viewport. Same behaviour as the old public/wavelog.js tooltip.
+// inside the viewport.
 import { t } from './i18n'
 
 export interface ReceiptProblem { code: string; message: string; debug: string }
@@ -44,12 +44,16 @@ export function unmount() {
 export function describe(key: string, label: string, value: unknown, problem?: ReceiptProblem) {
   if (typeof value !== 'boolean') return problem
     ? t(label) + t('：') + t(problem.message) + ` [${problem.code}]\n${problem.debug}`
-    : t('{0}：服务端未返回此栏的状态及诊断原因。 [STATUS_NOT_RETURNED]\nDebug：刷新页面；检查前后端版本是否一致，以及浏览器 Network 中 wavelog.php 的 receipt_indicators 返回值。', [t(label)])
+    : t('{0}：服务端未返回此栏的状态及诊断原因。 [STATUS_NOT_RETURNED]\nDebug：刷新页面；检查前后端版本是否一致，以及浏览器 Network 中 logbook.php 的 receipt_indicators 返回值。', [t(label)])
   const paper = key.startsWith('paper'), kind = paper ? 'QSL卡' : 'eQSL卡'
+  // the eQSL picture is the visitor's own proof, checked on the eQSL page
+  if (key === 'eqsl_image') return value
+    ? t('{0}：访客上传的 eQSL 已核对通过，可在“eQSL卡申请凭证”中查看；不代表已收妥。', [t(label)])
+    : t('{0}：这条 QSO 没有核对通过的 eQSL。', [t(label)])
   if (key.endsWith('_image')) return value
-    ? t('{0}：Wavelog 已有关联图片记录。可在 Wavelog 对应 QSO 中查看；此标记不验证图片文件是否仍可访问，也不代表已收妥。', [t(label)])
-    : t('{0}：Wavelog 尚无关联图片记录。请自行将{1}图片上传至 Wavelog 对应 QSO，完成后刷新本页。本站凭证不会自动同步至 Wavelog。', [t(label), t(kind)])
+    ? t('{0}：本站已保存这条 QSO 的图片，可在“收卡与图片”中查看；不代表已收妥。', [t(label)])
+    : t('{0}：本站还没有这条 QSO 的QSL卡图片，可在“收卡与图片”中上传。', [t(label)])
   return value
-    ? t(paper ? '{0}：Wavelog 已标记{1}收妥。图片上传状态独立显示；不代表eQSL卡也已收妥。' : '{0}：Wavelog 已标记{1}收妥。图片上传状态独立显示；不代表QSL卡也已收妥。', [t(label), t(kind)])
-    : t('{0}：Wavelog 尚未标记{1}收妥。如已收到并核验，可通过本行“收卡状态”或 Wavelog 对应 QSO 更新；上传图片不会自动标记收妥。', [t(label), t(kind)])
+    ? t(paper ? '{0}：日志已标记{1}收妥。图片状态独立显示；不代表eQSL卡也已收妥。' : '{0}：日志已标记{1}收妥。图片状态独立显示；不代表QSL卡也已收妥。', [t(label), t(kind)])
+    : t('{0}：日志尚未标记{1}收妥。如已收到并核验，可在本行“收卡与图片”中更新；上传图片不会自动标记收妥。', [t(label), t(kind)])
 }

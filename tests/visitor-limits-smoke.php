@@ -8,14 +8,14 @@ declare(strict_types=1);
 function check(bool $ok, string $message): void { if (!$ok) throw new RuntimeException($message); }
 final class TestResponse extends RuntimeException { public function __construct(public array $payload, public int $status) { parent::__construct('response ' . $status); } }
 function json_response(array $payload, int $status = 200): void { throw new TestResponse($payload, $status); }
-$GLOBALS['test_config'] = ['app' => ['site_name' => 'Test QSL'], 'wavelog' => ['callsign' => 'BA1TEST'], 'mail' => ['enabled' => true]];
+$GLOBALS['test_config'] = ['app' => ['site_name' => 'Test QSL'], 'mail' => ['enabled' => true]];
 function app_config(): array { return $GLOBALS['test_config']; }
 require __DIR__ . '/../backend/lib/rate-limit.php';
 require __DIR__ . '/../backend/lib/business-audit.php';
 require __DIR__ . '/../backend/lib/request-mails.php';
 require __DIR__ . '/../backend/lib/registration-verification.php';
 
-$name = 'qsl_limits_test_' . bin2hex(random_bytes(5)); $remoteName = $name . '_wl';
+$name = 'qsl_limits_test_' . bin2hex(random_bytes(5));
 $root = sys_get_temp_dir() . '/' . $name; $server = null;
 $user = getenv('QSL_TEST_DB_USER') ?: 'root'; $pass = getenv('QSL_TEST_DB_PASSWORD') ?: '';
 $admin = new PDO('mysql:host=127.0.0.1;port=3306;charset=utf8mb4', $user, $pass, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC]);
@@ -98,15 +98,9 @@ try {
     // ---- over HTTP: a temporary site (request page, QR confirmation, public gallery)
     unset($GLOBALS['qsl_limits_root']);
     $pdo->exec('DROP TABLE qsl_eqsl_proofs');   // the site makes the real one
-    $admin->exec("CREATE DATABASE `$remoteName` CHARACTER SET utf8mb4");
-    $admin->exec("USE `$remoteName`");
-    $admin->exec('CREATE TABLE station_profile (station_id INT UNSIGNED PRIMARY KEY, station_callsign VARCHAR(32), oqrs TINYINT) ENGINE=InnoDB');
-    $admin->exec("INSERT INTO station_profile VALUES (1,'BA1TEST',1)");
-    $admin->exec('CREATE TABLE oqrs (id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY, requesttime TIMESTAMP DEFAULT CURRENT_TIMESTAMP, `date` DATE NOT NULL, `time` TIME NOT NULL,
-        band VARCHAR(10) NOT NULL, mode VARCHAR(12) NOT NULL, requestcallsign VARCHAR(32) NOT NULL, station_id INT UNSIGNED NOT NULL, note TEXT NOT NULL, email TEXT NOT NULL,
-        qslroute VARCHAR(50) NOT NULL, status INT NOT NULL, qsoid BIGINT UNSIGNED NULL UNIQUE) ENGINE=InnoDB');
-    $admin->exec('CREATE TABLE TABLE_HRD_CONTACTS_V01 (COL_PRIMARY_KEY INT PRIMARY KEY, station_id INT, COL_CALL VARCHAR(32), COL_TIME_ON DATETIME, COL_BAND VARCHAR(10), COL_MODE VARCHAR(20), COL_SUBMODE VARCHAR(20)) ENGINE=InnoDB');
-    $admin->exec("INSERT INTO TABLE_HRD_CONTACTS_V01 VALUES (10,1,'JA1AAA','2026-05-01 08:44:30','20m','FT8',NULL)");
+    foreach (['stations.sql', 'qso-log.sql'] as $file) $pdo->exec(file_get_contents(__DIR__ . '/../database/' . $file));
+    require __DIR__ . '/log-fixture.php';
+    fixture_station($pdo, 1, 'BA1TEST'); fixture_qso($pdo, 10, 1, 'JA1AAA', '2026-05-01 08:44:30', '20m', 'FT8');
     $site = $root . '/site';
     foreach (['public/api', 'backend/lib', 'database'] as $dir) mkdir($site . '/' . $dir, 0700, true);
     // a single-site install: without platform.php there are no member accounts (like the other request tests)
@@ -116,8 +110,6 @@ try {
     require __DIR__ . '/vault-fixture.php'; copy_vault_fixture($site);
     $db = ['host' => '127.0.0.1', 'port' => 3306, 'database' => $name, 'username' => $user, 'password' => $pass];
     file_put_contents($site . '/backend/config.php', '<?php return ' . var_export(['db' => $db, 'app' => ['site_name' => 'Test QSL']], true) . ';');
-    file_put_contents($site . '/backend/wavelog-db.config.php', '<?php return ' . var_export(array_replace($db, ['database' => $remoteName]), true) . ';');
-    file_put_contents($site . '/backend/oqrs.config.php', '<?php return ' . var_export(['enabled' => true, 'station_ids' => [1], 'database_config' => $site . '/backend/wavelog-db.config.php'], true) . ';');
     $socket = stream_socket_server('tcp://127.0.0.1:0'); $port = (int) substr(strrchr(stream_socket_get_name($socket, false), ':'), 1); fclose($socket);
     $server = proc_open([PHP_BINARY, '-S', '127.0.0.1:' . $port, '-t', $site], [['pipe', 'r'], ['file', $root . '/server.log', 'a'], ['file', $root . '/server.log', 'a']], $pipes, $site);
     for ($i = 0; $i < 150 && http('/public/api/oqrs.php')[0] !== 200; $i++) usleep(100000);
@@ -128,10 +120,10 @@ try {
     $prefill($site, 'requests_site:root', QSL_LIMITS['requests_site'][0]);
     [$s, $b, $retry] = http('/public/api/oqrs.php', 'POST', $request);
     check($s === 429 && $retry > 0 && $retry <= 3600 && $b['error'] === '本站暂时收到的请求过多，请稍后再试。', "Request over the site total: $s $retry " . json_encode($b, JSON_UNESCAPED_UNICODE));
-    check((int) $admin->query("SELECT COUNT(*) FROM `$remoteName`.oqrs")->fetchColumn() === 0, 'Refused request not stored');
+    check((int) $pdo->query('SELECT COUNT(*) FROM qsl_reply_plans')->fetchColumn() === 0, 'Refused request not stored');
     check(http('/public/api/oqrs.php', 'POST', array_replace($request, ['date' => '2026-02-30']))[0] === 422, 'Invalid input is answered before the total (and not counted)');
     unlink($bucketFile($site, 'requests_site:root'));
-    check(http('/public/api/oqrs.php', 'POST', $request)[0] === 200 && (int) $admin->query("SELECT COUNT(*) FROM `$remoteName`.oqrs")->fetchColumn() === 1, 'Under the total: stored');
+    check(http('/public/api/oqrs.php', 'POST', $request)[0] === 200 && (int) $pdo->query("SELECT COUNT(*) FROM qsl_reply_plans WHERE call_sign='JA1AAA' AND origin='request' AND approval='pending'")->fetchColumn() === 1, 'Under the total: stored');
     check(explode(' ', file_get_contents($bucketFile($site, 'requests_site:root')))[1] === '1', 'An accepted request counts once');
     $prefill($site, 'request_previews_site:root', QSL_LIMITS['request_previews_site'][0]);
     [$s, , $retry] = http('/public/api/oqrs.php?action=lookup&callsign=JA1AAA');
@@ -173,7 +165,7 @@ try {
     echo "PASS: visitor limits (fixed windows, weighted counts, refusals not counted, IPv6 /64, sweep, unusable disk allows), daily caps on visitor uploads, owner alerts and registration codes noted once in the business audit, 429 + Retry-After on the request page (per-site totals for requests and look-ups), QR confirmation (per network and per site, refused signing changes nothing) and public gallery (list and images).\n";
 } finally {
     if (is_resource($server)) proc_terminate($server);
-    try { $admin->exec("DROP DATABASE IF EXISTS `$name`"); $admin->exec("DROP DATABASE IF EXISTS `$remoteName`"); } catch (Throwable $e) { }
+    try { $admin->exec("DROP DATABASE IF EXISTS `$name`"); } catch (Throwable $e) { }
     $it = is_dir($root) ? new RecursiveIteratorIterator(new RecursiveDirectoryIterator($root, FilesystemIterator::SKIP_DOTS), RecursiveIteratorIterator::CHILD_FIRST) : [];
     foreach ($it as $f) { $f->isDir() && !$f->isLink() ? @rmdir($f->getPathname()) : @unlink($f->getPathname()); }
     @rmdir($root);

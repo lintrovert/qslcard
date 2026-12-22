@@ -2,7 +2,7 @@
 // are also used by the platform log and by the notes other settings show when a feature is off for the whole site.
 import { site, siteLoaded } from './site'
 
-export type SiteFeature = 'requests' | 'eqsl' | 'public_log' | 'gallery' | 'widgets' | 'notifications' | 'receipt_alerts' | 'wavelog_sync' | 'registration' | 'invites'
+export type SiteFeature = 'requests' | 'eqsl' | 'public_log' | 'gallery' | 'widgets' | 'notifications' | 'receipt_alerts' | 'card_scan' | 'registration' | 'invites'
 export interface SiteFeatureInfo { key: SiteFeature; label: string; text: string }
 
 export const siteFeatureGroups: { title: string; items: SiteFeatureInfo[] }[] = [
@@ -11,14 +11,14 @@ export const siteFeatureGroups: { title: string; items: SiteFeatureInfo[] }[] = 
     { key: 'eqsl', label: 'eQSL 卡申请', text: '访客申请时可选择 eQSL 并上传发卡凭证；各账号仍需在自己的来卡申请设置中开启。' },
     { key: 'public_log', label: '公开日志', text: '允许各账号开放自己的公开日志（通联日志）；关闭会立即关闭所有公开日志和 QSO 日志控件。' },
     { key: 'gallery', label: '公开收卡图库', text: '系统管理员自己站点的公开收卡图库，与“收到的 QSL”页上的“开放公开图库”是同一个开关。' },
-    { key: 'widgets', label: '外站控件', text: 'QSL 申请、QSO 日志和电台状态控件可嵌入 QRZ.com 等外站；关闭后所有控件只显示“已关闭”。' },
+    { key: 'widgets', label: '外站控件', text: 'QSL 申请和 QSO 日志控件可嵌入 QRZ.com 等外站；关闭后两个控件只显示“已关闭”。' },
   ] },
   { title: '邮件', items: [
     { key: 'notifications', label: '寄卡邮件通知', text: '卡片寄出后给对方发邮件通知。关闭后不再发送，手动发送也不行。' },
     { key: 'receipt_alerts', label: '签收提醒', text: '对方扫码确认收到卡片时，邮件提醒卡片主人。关闭后不再发送。' },
   ] },
-  { title: '同步', items: [
-    { key: 'wavelog_sync', label: 'Wavelog 实时同步', text: '约每分钟自动与 Wavelog 同步一次。关闭后只在点“刷新”时同步，本站的修改会在下次同步时写入。' },
+  { title: '收卡', items: [
+    { key: 'card_scan', label: '拍照录卡', text: '拍下收到的 QSL 卡，由各账号自己配置的识别服务读出卡面内容，与日志核对后登记收卡。关闭后不再调用识别服务。' },
   ] },
   { title: '注册', items: [
     { key: 'registration', label: '开放注册', text: '任何人都可以在注册页申请账号，需系统管理员审核。' },

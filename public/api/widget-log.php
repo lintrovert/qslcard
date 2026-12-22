@@ -7,6 +7,7 @@ declare(strict_types=1);
 // account has switched this box on (设置 → 控件; independent of the Public Log page's own switch). What it shows follows
 // the Public Log settings (time of day, search, page size); nothing private is shown.
 require __DIR__ . '/../../backend/lib/bootstrap.php';
+require_once __DIR__ . '/../../backend/lib/worker.php'; qsl_worker_ensure();   // embedded boxes keep the background worker going too
 require __DIR__ . '/../../backend/lib/public-log.php';
 require __DIR__ . '/../../backend/lib/widgets.php';
 qsl_widget_frame_headers();
@@ -18,24 +19,24 @@ $light = ($_GET['theme'] ?? '') === 'light';
 $count = filter_var($_GET['qso_count'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 5, 'max_range' => 50]]);
 $page = filter_var($_GET['page'] ?? 1, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1, 'max_range' => 1000000]]) ?: 1;
 $asked = $_GET['call'] ?? null;
-$station = public_log_station();
+$station = '';
 $open = false; $data = null; $search = null; $searchError = '';
 try {
-    $permitted = empty($GLOBALS['platform_tenant']) || platform_permissions($GLOBALS['platform_tenant'])['wavelog'];
+    $pdo = db(); $station = public_log_station($pdo);
     $matches = !isset($_GET['station']) || (is_string($_GET['station']) && strtoupper(trim($_GET['station'])) === $station);
-    if ($permitted && $matches) {
-        $pdo = db(); $settings = public_log_settings($pdo); $bridge = oqrs_config();
-        $open = widget_site_open('log') && widget_enabled($pdo, 'log') && public_log_allowed() && !empty($bridge['enabled']) && ($bridge['station_ids'] ?? []);
+    if (logbook_allowed() && $matches && $station !== '') {
+        $settings = public_log_settings($pdo);
+        $open = widget_site_open('log') && widget_enabled($pdo, 'log') && public_log_allowed();
     }
     if ($open) {
         $showTime = $settings['show_time'] === 1;
         $size = $count ?: $settings['recent_count'];
-        $data = ['summary' => public_log_summary($pdo, $bridge), 'recent' => public_log_recent($pdo, $bridge, $page, $size, $showTime)];
+        $data = ['summary' => public_log_summary($pdo), 'recent' => public_log_recent($pdo, $page, $size, $showTime)];
         if ($settings['search_enabled'] && is_string($asked) && trim($asked) !== '') {
             $call = public_log_call($asked);
             if ($call === null) $searchError = 'Not a valid call sign / 呼号格式不正确';
             elseif (!oqrs_rate_limit($pdo, 'public-log:' . ($_SERVER['REMOTE_ADDR'] ?? ''), 'GET', false)) $searchError = 'Too many searches, try again later / 查询过于频繁，请稍后再试';
-            else $search = public_log_search($pdo, $bridge, $call, $showTime);
+            else $search = public_log_search($pdo, $call, $showTime);
         }
     }
 } catch (Throwable $error) {

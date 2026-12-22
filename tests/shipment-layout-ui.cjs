@@ -17,7 +17,6 @@ const cards = Array.from({length: 63}, (_, i) => ({
       const errors = [], writes = []; let fail = false, delay = false, release, data = cards;
       page.on('pageerror', e => errors.push(e.message));
       await page.route('**/api/**', async route => {
-        if (route.request().url().includes('/sync.php')) return route.fulfill({json: {data: {enabled: true, changed: false, version: 1, error: ''}}}); // the background Wavelog sync of signed-in pages
         if (route.request().method() !== 'GET') writes.push(route.request().url());
         if (route.request().url().includes('shipments.php')) {
           if (delay) await new Promise(resolve => {release = resolve;});

@@ -1,11 +1,12 @@
 <script setup lang="ts">
 // LogBook export of the QSOs matching the log page's current filter: CSV (UTF-8 with BOM), Excel (.xlsx) or a PNG
 // image of the newest QSOs (for sharing). ADIF export stays in the ADIF tool. Everything is built in the browser from
-// the site's own copy of the log; nothing is sent elsewhere.
+// this site's log; nothing is sent elsewhere.
 import { computed, ref } from 'vue'
 import { Download, FileSpreadsheet, ImageDown } from 'lucide-vue-next'
 import { t } from '@/lib/i18n'
 import { downloadText, loadRows, log, type ExportRow, type LogFilter } from '@/lib/qsolog'
+import { stationLabel } from '@/lib/stations'
 import { csv, xlsx } from '@/lib/xlsx'
 import Button from '@/components/ui/Button.vue'
 import Field from '@/components/ui/Field.vue'
@@ -24,9 +25,8 @@ const columns: [string, number, (r: ExportRow) => string | number][] = [
   ['呼号', 12, r => r.call], ['通联时间（UTC）', 17, r => r.time_on], ['波段', 7, r => r.band], ['频率（MHz）', 11, r => mhz(r.freq_hz)], ['模式', 8, r => r.mode],
   ['发出信号报告', 8, r => r.rst_sent], ['收到信号报告', 8, r => r.rst_rcvd], ['对方网格', 9, r => r.gridsquare], ['对方姓名', 14, r => r.name], ['对方 QTH', 18, r => r.qth],
   ['国家 / 地区', 16, r => r.country], ['DXCC', 6, r => (r.dxcc ? Number(r.dxcc) || r.dxcc : '')], ['发射功率（W）', 8, r => (r.tx_pwr ? Number(r.tx_pwr) || r.tx_pwr : '')],
-  ['台站', 6, r => r.station_id], ['本台呼号', 12, r => r.station_call], ['QSL卡已寄出', 8, r => yes(r.qsl_sent)], ['QSL卡已收到', 8, r => yes(r.qsl_rcvd)],
+  ['本台呼号', 12, r => r.station_call], ['QSL卡已寄出', 8, r => yes(r.qsl_sent)], ['QSL卡已收到', 8, r => yes(r.qsl_rcvd)],
   ['收卡日期', 11, r => r.qsl_rcvd_date], ['eQSL卡已收到', 8, r => yes(r.eqsl_rcvd)], ['LoTW 已确认', 8, r => yes(r.lotw_rcvd)], ['备注', 24, r => r.comment],
-  ['尚未写入 Wavelog', 8, r => (r.pending ? 'Y' : '')],
 ]
 
 async function rows(max: number) {
@@ -114,7 +114,7 @@ function mostCommon(list: string[]) {
       <Field :label="t('台站')" for="exportStation">
         <NativeSelect id="exportStation" v-model="station">
           <option value="">{{ t('全部台站') }}</option>
-          <option v-for="id in stations" :key="id" :value="String(id)">{{ t('台站 {0}', [id]) }}</option>
+          <option v-for="s in stations" :key="s.id" :value="String(s.id)">{{ stationLabel(s) }}</option>
         </NativeSelect>
       </Field>
     </div>

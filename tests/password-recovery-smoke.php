@@ -113,14 +113,14 @@ try {
  recovery_check(recovery_worker(1)['failed']===1,'SMTP failure missed');
  recovery_check((int)$pdo->query('SELECT attempts FROM qsl_recovery_mail')->fetchColumn()===1,'Retry attempt missing');
  unlink($root.'/mail-fail');$pdo->exec('UPDATE qsl_recovery_mail SET next_attempt=0');recovery_check(recovery_worker()['sent']===1,'Retry failed');
- $created=recovery_http('platform.php',['action'=>'create','username'=>'member_a','password'=>'MemberPassword!123','email'=>'member@example.test','callsign'=>'TEST'],$token);
+ $created=recovery_http('platform.php',['action'=>'create','username'=>'member_a','password'=>'MemberPassword!123','email'=>'member@example.test','callsign'=>'BA1TEST'],$token);
  recovery_check($created[0]===201,'Create member: '.$created[2]);$member=$created[1]['data']['id'];$bind->execute(['microsoft','m-member',$member,'m@example.test']);
  $memberRow=$pdo->query('SELECT * FROM qsl_platform_users WHERE id='.$pdo->quote($member))->fetch();$memberDatabases[]=$memberRow['database_name'];
  $memberLogin=recovery_http('auth.php',['username'=>'member_a','password'=>'MemberPassword!123']);recovery_check($memberLogin[0]===200,'Member login');$memberToken=$memberLogin[1]['data']['token'];
  $pdo->prepare('INSERT INTO `'.$memberRow['database_name'].'`.admin_email_verifications (install_version,verified_email_hash,verified_at) VALUES (?,?,UTC_TIMESTAMP())')->execute([$memberRow['install_version'],hash('sha256','member@example.test')]);
  $memberCode=recovery_fresh('member_a','member@example.test',$member);
  $memberMail=json_decode(array_slice(file($root.'/mail.jsonl',FILE_IGNORE_NEW_LINES|FILE_SKIP_EMPTY_LINES),-1)[0],true);
- recovery_check(($memberMail[3]??null)==='TEST','Member reset mail signed with the member\'s own call sign');
+ recovery_check(($memberMail[3]??null)==='BA1TEST','Member reset mail signed with the member\'s own call sign');
  $pdo->prepare("UPDATE qsl_platform_users SET status='banned' WHERE id=?")->execute([$member]);
  recovery_check(recovery_confirm_http($memberCode,'member_a','member@example.test')[0]===422,'Banned member recovered');
  recovery_check(recovery_http('password-reset.php',['action'=>'request','username'=>'member_a','email'=>'member@example.test'])[2]===$generic[2],'Ban enumerated');

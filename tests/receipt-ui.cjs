@@ -8,11 +8,11 @@ const {chromium} = require('./playwright.cjs');
    const page = await browser.newPage({locale:'zh-CN',viewport:{width,height:900},locale:'zh-CN'}),errors=[];
    page.on('pageerror',e=>errors.push(e.message));
    let enabled=false, submissions=0, allow=true, dialogText='';
-   const problem={code:'TABLE_NOT_FOUND',message:'eQSL_images.qso_id 所需数据表不存在。',debug:'Debug：检查 Wavelog 原库和表名大小写。'};
+   const problem={code:'TABLE_NOT_FOUND',message:'eQSL_images.qso_id 所需数据表不存在。',debug:'Debug：检查数据库和表名大小写。'};
    await page.route('**/api/**',async route=>{
     const u=new URL(route.request().url()), endpoint=u.pathname.split('/').pop();
     if(endpoint==='site.php')return route.fulfill({json:{data:{site_name:'QSL Test',account_login:false}}});
-    if(endpoint==='wavelog.php')return route.fulfill({json:{data:{rows:[
+    if(endpoint==='logbook.php')return route.fulfill({json:{data:{rows:[
      {id:1,call:'TEST1',qso_date:'2026-01-01',frequency_hz:14074391,frequency_rx_hz:7076000,band:'20m',mode:'SSB',receipt_indicators:{paper_image:false,eqsl_image:true,paper_received:false,eqsl_received:true}},
      {id:2,call:'TEST2',qso_date:'2026-01-02',band:'40m',mode:'FT8',receipt_indicators:{paper_image:true,eqsl_image:false,paper_received:true,eqsl_received:false}},
      {id:3,call:'TEST3',qso_date:'2026-01-03',band:'2m',mode:'FM',receipt_indicators:{paper_image:true,eqsl_image:null,paper_received:true,eqsl_received:false,errors:{eqsl_image:problem}}},
@@ -33,7 +33,7 @@ const {chromium} = require('./playwright.cjs');
    assert.equal(await page.locator('thead th').count(),9);
    assert.match(await page.locator('#wlRows tr').first().locator('td').nth(2).textContent(),/14\.074391 MHz \/ 20 m.*RX 7\.076 MHz.*SSB/);
    assert.equal(await page.locator('.receipt-mark').count(),12);
-   const expected=[['尚无关联图片','自行将QSL卡图片'],['已有关联图片','不代表已收妥'],['尚未标记QSL卡收妥','收卡状态'],['已标记eQSL卡收妥','不代表QSL卡'],['已有关联图片','不代表已收妥'],['尚无关联图片','自行将eQSL卡图片'],['已标记QSL卡收妥','不代表eQSL卡'],['尚未标记eQSL卡收妥','收卡状态']];
+   const expected=[['还没有这条 QSO 的QSL卡图片','可在“收卡与图片”中上传'],['eQSL 已核对通过','不代表已收妥'],['尚未标记QSL卡收妥','上传图片不会自动标记收妥'],['已标记eQSL卡收妥','不代表QSL卡'],['已保存这条 QSO 的图片','不代表已收妥'],['没有核对通过的 eQSL','eQSL卡图片'],['已标记QSL卡收妥','不代表eQSL卡'],['尚未标记eQSL卡收妥','上传图片不会自动标记收妥']];
    for(let i=0;i<expected.length;i++){
     const mark=page.locator('.receipt-mark').nth(i);await mark.scrollIntoViewIfNeeded();await mark.focus();
     await page.waitForFunction(()=>!document.getElementById('receiptTooltip').hidden);

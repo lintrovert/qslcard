@@ -11,8 +11,7 @@ const {chromium}=require('./playwright.cjs');
    await page.addInitScript(()=>{sessionStorage.setItem('qsl_admin_token','fixture');window.print=()=>{window.printCalls=(window.printCalls||0)+1;};});
    await page.route('**/api/**',async route=>{
     const req=route.request(),url=new URL(req.url()),input=req.method()==='GET'?null:req.postDataJSON();let data;
-    if(req.url().includes('/sync.php'))return route.fulfill({json:{data:{enabled:true,changed:false,version:1,error:''}}});   // the background Wavelog sync of signed-in pages
-    if(url.pathname.endsWith('site.php'))data={site_name:'QSL Fixture',account_login:true,wavelog_available:true};
+    if(url.pathname.endsWith('site.php'))data={site_name:'QSL Fixture',account_login:true,log_available:true};
     else if(url.pathname.endsWith('settings.php'))data={return_address:'Owner'};
     else if(url.pathname.endsWith('tracking.php'))data={carriers:[{code:'cn_letter',name:'中国邮政平信'},{code:'chinapost',name:'中国邮政（挂号/小包）'}],default:'cn_letter',auto:false};
     else if(url.pathname.endsWith('shipments.php')){

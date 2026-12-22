@@ -13,7 +13,7 @@ import Textarea from '@/components/ui/Textarea.vue'
 import SettingsCard from './SettingsCard.vue'
 import StatusLine from './StatusLine.vue'
 
-export interface Embed { theme: 'dark' | 'light'; size: 's' | 'm' | 'l' | 'custom'; width: number; height: number; qso_count?: number; text?: 's' | 'm' | 'l' }
+export interface Embed { theme: 'dark' | 'light'; size: 's' | 'm' | 'l' | 'custom'; width: number; height: number; qso_count?: number }
 const props = defineProps<{
   name: string; title: string; description: string; icon: object
   embed: Embed; width: number; height: number; suggested: number

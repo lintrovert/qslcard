@@ -19,7 +19,7 @@ function platform_policy(): array {
     return $row ?: ['registration_open'=>0,'invites_enabled'=>1,'invite_days'=>7,'default_quota_mb'=>200,'public_log_allowed'=>0];
 }
 function platform_features(): array {
-    return ['cards'=>'寄送记录','gallery'=>'收卡图库与图片','wavelog'=>'Wavelog 日志','requests'=>'访客来卡申请','notifications'=>'寄卡邮件通知','map'=>'地图设置','address'=>'回邮地址设置'];
+    return ['cards'=>'寄送记录','gallery'=>'收卡图库与图片','log'=>'通联日志','requests'=>'访客来卡申请','notifications'=>'寄卡邮件通知','map'=>'地图设置','address'=>'回邮地址设置'];
 }
 function platform_permissions(array $user): array {
     $stored=json_decode($user['permissions']??'null',true);
@@ -67,9 +67,9 @@ function platform_invite_decrypt(?string $cipher): ?string {
 function platform_station_owner(mixed $value): string {
     $call = is_string($value) ? strtoupper(trim($value)) : '';
     if (!preg_match('/^[A-Z0-9][A-Z0-9\/]{1,31}$/D', $call)) json_response(['error'=>'无效的台站入口。'],404);
-    // the system administrator's own call sign always means this site
-    $own = strtoupper(trim((string) ($GLOBALS['platform_root_config']['wavelog']['callsign'] ?? $GLOBALS['config']['wavelog']['callsign'] ?? '')));
-    if ($own !== '' && $call === $own) return '';
+    // the system administrator's own stations always mean this site
+    require_once __DIR__ . '/stations.php';
+    if (in_array($call, station_callsigns(platform_db()), true)) return '';
     $s = platform_db()->prepare("SELECT id FROM qsl_platform_users WHERE UPPER(callsign)=? AND status='active' AND database_name IS NOT NULL ORDER BY approved_at, id LIMIT 1");
     $s->execute([$call]);
     return (string) ($s->fetchColumn() ?: '');
@@ -77,7 +77,7 @@ function platform_station_owner(mixed $value): string {
 
 /**
  * Stations accepting requests on this platform, for the request page's station picker (public): the site's own open
- * stations, then every active member with requests allowed, an enabled request bridge and a call sign.
+ * stations, then every active member with requests allowed, a call sign and a station open for requests.
  */
 function platform_request_directory(array $ownStations): array {
     $list = []; $seen = [];
@@ -86,9 +86,8 @@ function platform_request_directory(array $ownStations): array {
         foreach (platform_db()->query("SELECT id,callsign,permissions FROM qsl_platform_users WHERE status='active' AND database_name IS NOT NULL AND callsign<>'' ORDER BY callsign")->fetchAll() as $user) {
             $call = strtoupper((string) $user['callsign']);
             if (isset($seen[$call]) || !preg_match('/^[a-f0-9]{32}$/D', (string) $user['id']) || !platform_permissions($user)['requests']) continue;
-            // the member's Wavelog bridge as the site itself loads it (encrypted settings, or the older config file)
-            try { require_once __DIR__ . '/integration-settings.php'; $config = integration_load((string) $user['id']); } catch (Throwable $e) { continue; }
-            if (!integration_ready($config) || (isset($config['oqrs']['enabled']) && !$config['oqrs']['enabled'])) continue;
+            try { if (!(int) platform_db()->query('SELECT COUNT(*) FROM `qsl_u_' . $user['id'] . '`.qsl_stations WHERE active=1 AND requests=1')->fetchColumn()) continue; }
+            catch (Throwable $e) { continue; }
             $seen[$call] = true; $list[] = ['callsign' => $call];
         }
     } catch (Throwable $error) { error_log('Request directory: members unavailable ' . get_class($error)); }
@@ -134,9 +133,9 @@ function platform_context(): void {
     if (!$user || $user['status']!=='active' || !$user['database_name']) json_response(['error'=>'账号尚未启用或已停用。'],403);
     if (!preg_match('/^qsl_u_[a-f0-9]{32}$/D',$user['database_name'])) throw new RuntimeException('Invalid tenant schema');
     $GLOBALS['platform_tenant']=$user;
-    $features=['cards.php'=>'cards','public.php'=>'cards','received.php'=>'gallery','card-images.php'=>'gallery','wavelog.php'=>'wavelog','widgets.php'=>'wavelog','oqrs.php'=>'requests','notifications.php'=>'notifications','notification-settings.php'=>'notifications','mail-test.php'=>'notifications','map-settings.php'=>'map','settings.php'=>'address'];
-    $features['request-options.php']='requests';$features['eqsl-proofs.php']='requests';$features['qso-receipt.php']='wavelog';
-    $features['reply-plans.php']='cards';$features['shipments.php']='cards';$features['receipt-alerts.php']='notifications';$features['qso-log.php']='wavelog';$features['qso-map.php']='wavelog';$features['public-log-settings.php']='wavelog';$features['cards-bulk.php']='cards';$features['tracking.php']='cards';
+    $features=['cards.php'=>'cards','public.php'=>'cards','received.php'=>'gallery','card-images.php'=>'gallery','logbook.php'=>'log','stations.php'=>'log','widgets.php'=>'log','oqrs.php'=>'requests','notifications.php'=>'notifications','notification-settings.php'=>'notifications','mail-test.php'=>'notifications','map-settings.php'=>'map','settings.php'=>'address'];
+    $features['request-options.php']='requests';$features['eqsl-proofs.php']='requests';$features['qso-receipt.php']='log';
+    $features['reply-plans.php']='cards';$features['shipments.php']='cards';$features['receipt-alerts.php']='notifications';$features['qso-log.php']='log';$features['qso-map.php']='log';$features['public-log-settings.php']='log';$features['cards-bulk.php']='cards';$features['tracking.php']='cards';$features['card-scan.php']='log';
     $endpoint=basename($_SERVER['SCRIPT_NAME']??'');$permissions=platform_permissions($user);
     if (isset($features[$endpoint]) && !$permissions[$features[$endpoint]]) json_response(['error'=>'系统管理员已关闭此账号的该项功能。'],403);
     if ($endpoint==='account.php' && ($_SERVER['REQUEST_METHOD']??'GET')==='PUT' && !$permissions['map']) json_response(['error'=>'地图设置权限已关闭。'],403);
@@ -145,11 +144,7 @@ function platform_context(): void {
     $config['app']['admin_username']=$user['username']; $config['app']['admin_password_hash']=$user['password_hash'];
     $config['app']['admin_email']=$user['email']; $config['app']['auth_version']=$user['install_version'];
     $config['app']['admin_token']=''; $config['app']['site_name']=$user['username'].' QSL';
-    // Never inherit another station's external credentials or address settings.
-    $integrationFile=__DIR__.'/../tenant-config/'.$id.'.php';
-    $integration=is_file($integrationFile) ? require $integrationFile : [];
-    $GLOBALS['platform_tenant_integration']=$integration;
-    $config['wavelog']=$integration['wavelog']??[];
+    // Never inherit another station's mail settings.
     $config['notifications']=['enabled'=>false];
     // a member's own outgoing mailbox, when they set one (用户设置 → 邮件), replaces the site mailbox
     require_once __DIR__.'/account-mail.php'; account_mail_apply($id);
@@ -173,6 +168,8 @@ function platform_provision(string $id, string $actor = 'root'): void {
         $db=$GLOBALS['platform_root_config']['db'];
         $business=new PDO(sprintf('mysql:host=%s;port=%d;dbname=%s;charset=utf8mb4',$db['host'],$db['port'],$name),$db['username'],$db['password'],[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION,PDO::ATTR_DEFAULT_FETCH_MODE=>PDO::FETCH_ASSOC]);
         ensure_qsl_schema($business,dirname(__DIR__,2));
+        // the registered call sign is the account's first station (a sign-up from before call signs needed a digit adds its own)
+        require_once __DIR__.'/stations.php';if(preg_match('/\d/',(string)$user['callsign']))station_first($business,(string)$user['callsign']);
         // An address verified at sign-up counts as verified in the new station (password recovery works at once).
         if ($user['email_verified_at'] && $user['email']!=='') {
             $business->prepare('INSERT INTO admin_email_verifications (install_version,verified_email_hash,verified_at) VALUES (?,?,?) ON DUPLICATE KEY UPDATE verified_email_hash=IF(verified_at IS NULL,VALUES(verified_email_hash),verified_email_hash),verified_at=IFNULL(verified_at,VALUES(verified_at))')
@@ -195,10 +192,8 @@ function platform_registration(array $input, bool $admin = false): array {
     if (!is_string($email)||strlen($email)>254||($email!==''&&!filter_var($email,FILTER_VALIDATE_EMAIL))) throw new InvalidArgumentException('邮箱格式不正确。');
     if (!is_string($invite)||strlen($invite)>128) throw new InvalidArgumentException('邀请码格式不正确。');
     $callsign=$input['callsign']??'';
-    if (!is_string($callsign)||!preg_match('/^[A-Z0-9][A-Z0-9\/]{1,31}$/D',strtoupper(trim($callsign)))) throw new InvalidArgumentException('请填写有效呼号。');
+    if (!is_string($callsign)||!preg_match('/^(?=.*\d)[A-Z0-9][A-Z0-9\/]{1,31}$/D',strtoupper(trim($callsign)))) throw new InvalidArgumentException('请填写有效呼号。');
     $callsign=strtoupper(trim($callsign));
-    require_once __DIR__.'/integration-settings.php';
-    $integration=integration_validate(is_array($input['wavelog']??null)?$input['wavelog']:['mode'=>'none'],$admin);
     $pdo=platform_db();$id=bin2hex(random_bytes(16));$auto=$admin;
     // Sign-up e-mail verification (public and invite sign-ups, whenever site mail is enabled).
     require_once __DIR__.'/registration-verification.php';$codeHash=null;
@@ -224,7 +219,6 @@ function platform_registration(array $input, bool $admin = false): array {
             platform_audit($pdo,$id,'use_invite',$hash);
         } elseif (!$admin && !(bool)$pdo->query('SELECT registration_open FROM qsl_platform_settings WHERE id=1')->fetchColumn()) throw new InvalidArgumentException('公开注册未开放，请使用邀请码。');
         $pdo->prepare('INSERT INTO qsl_platform_users (id,username,password_hash,email,callsign,install_version,created_at,email_verified_at) VALUES (?,?,?,?,?,?,UTC_TIMESTAMP(),IF(?,UTC_TIMESTAMP(),NULL))')->execute([$id,$username,password_hash($password,PASSWORD_DEFAULT),$email,$callsign,bin2hex(random_bytes(32)),(int)($codeHash!==null)]);
-        integration_write($id,$integration,$admin?'root':$id);
         platform_audit($pdo,$admin?'root':$id,$admin?'create':'register',$id,['method'=>$admin?'admin':($invite!==''?'invite':'public'),'status'=>'pending','email_verified'=>$codeHash!==null]);
         $pdo->commit();
     } catch (Throwable $error) {if($pdo->inTransaction())$pdo->rollBack();if($error instanceof PDOException && $error->getCode()==='23000')throw new InvalidArgumentException('账号不可用。');throw $error;}

@@ -39,7 +39,7 @@
 3. 提交同一个账号或邮箱、重置码及两次新密码。密码至少 8 个字符，包含大写字母、小写字母、数字、符号中的任意两类，最多 72 字节，不能与当前密码相同。没有使用安全问题、原密码或公开 QSO 信息作为身份凭证。
 4. 成功后在同一数据库事务中更新密码哈希和认证版本、撤销该账号旧会话、清除待用邮箱验证码和找回码、写安全审计并排队发送变更通知。清除本次来源的登录失败计数及账号资料修改的密码确认计数；不会清除其他账号或匿名找回限流。不会自动登录，需要回到正常登录页使用新密码。
 
-`POST public/api/password-reset.php` 支持 `action=request, identifier` 与 `action=confirm, identifier, code, new_password, new_password_confirm`。identifier 为账号或已验证邮箱，邮箱按大小写不敏感查找，实际收件地址仍以数据库原值为准。旧客户端的 username/email 字段保持兼容，若同时提供则仍须匹配。新接口不使用租户参数、管理员 Token 或额外收件人字段选账号。公开请求绕过 Wavelog 配置加载，但仍经过本站数据库和维护锁保护。
+`POST public/api/password-reset.php` 支持 `action=request, identifier` 与 `action=confirm, identifier, code, new_password, new_password_confirm`。identifier 为账号或已验证邮箱，邮箱按大小写不敏感查找，实际收件地址仍以数据库原值为准。旧客户端的 username/email 字段保持兼容，若同时提供则仍须匹配。新接口不使用租户参数、管理员 Token 或额外收件人字段选账号。公开请求仍经过本站数据库和维护锁保护。
 
 匿名来源按 `REMOTE_ADDR` 计算带运行密钥的 HMAC，不保存原始 IP，不信任来访者填写的转发头。同一来源 15 分钟最多 20 个有效格式请求，申请/确认共用，超出返回 429 与 Retry-After。反向代理后可能共享该额度，云端应在可信代理/网关正确处理真实来源并增加边缘限流；不能直接放开信任任意 X-Forwarded-For。
 

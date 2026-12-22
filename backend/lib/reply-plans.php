@@ -1,6 +1,7 @@
 <?php
 declare(strict_types=1);
 require_once __DIR__.'/notifications.php';
+require_once __DIR__.'/logbook.php';
 
 class ReplyPlanConflict extends RuntimeException {}
 function reply_allowed(): bool {return empty($GLOBALS['platform_tenant'])||platform_permissions($GLOBALS['platform_tenant'])['cards'];}
@@ -53,9 +54,11 @@ function reply_public(array $row): array {
 function reply_get(PDO $pdo,string $source,int $qsoId): ?array {
     $s=$pdo->prepare('SELECT * FROM qsl_reply_plans WHERE source=? AND qso_id=?');$s->execute([$source,$qsoId]);$row=$s->fetch();return $row?reply_public($row):null;
 }
-function reply_save(PDO $pdo,array $qso,string $source,string $remoteSource,bool $received,?array $input): ?int {
-    $s=isset($qso['_plan_id'])?$pdo->prepare('SELECT * FROM qsl_reply_plans WHERE id=? AND source=? FOR UPDATE'):$pdo->prepare('SELECT * FROM qsl_reply_plans WHERE source=? AND qso_id=? FOR UPDATE');$lookup=isset($qso['_plan_id'])?[$qso['_plan_id'],$source]:[$source,$qso['COL_PRIMARY_KEY']];$s->execute($lookup);$old=$s->fetch();
-    if($old&&($old['remote_source']!==$remoteSource||strcasecmp($old['call_sign'],$qso['COL_CALL'])!==0||$old['qso_time']!==$qso['COL_TIME_ON']||(int)$old['station_id']!==(int)$qso['station_id']))throw new InvalidArgumentException('回卡排期与当前 QSO 来源或身份不一致，请核对后再保存。');
+/** Saves the reply plan of a log QSO (logbook_row; $qso['_plan_id']: the plan to update). $input null: only the received flag. */
+function reply_save(PDO $pdo,array $qso,bool $received,?array $input): ?int {
+    $source=$remoteSource=qso_log_key($pdo);
+    $s=isset($qso['_plan_id'])?$pdo->prepare('SELECT * FROM qsl_reply_plans WHERE id=? AND source=? FOR UPDATE'):$pdo->prepare('SELECT * FROM qsl_reply_plans WHERE source=? AND qso_id=? FOR UPDATE');$lookup=isset($qso['_plan_id'])?[$qso['_plan_id'],$source]:[$source,$qso['qso_id']];$s->execute($lookup);$old=$s->fetch();
+    if($old&&($old['remote_source']!==$remoteSource||strcasecmp($old['call_sign'],$qso['call_sign'])!==0||$old['qso_time']!==$qso['time_on']||(int)$old['station_id']!==(int)$qso['station_id']))throw new InvalidArgumentException('回卡排期与当前 QSO 来源或身份不一致，请核对后再保存。');
     if($input===null){if($old)$pdo->prepare("UPDATE qsl_reply_plans SET received=?,notice_status=IF(?=0 AND notice_status='pending','none',notice_status),revision=revision+1 WHERE id=? AND received<>?")->execute([(int)$received,(int)$received,$old['id'],(int)$received]);return $old?(int)$old['id']:null;}
     if(!reply_allowed())throw new InvalidArgumentException('当前账号没有卡片寄送权限。');
     // a QSO mailed in another request's envelope follows that request (request-bundles.php)
@@ -68,14 +71,14 @@ function reply_save(PDO $pdo,array $qso,string $source,string $remoteSource,bool
     if(!$old&&!$received)return null;
     $details=[(int)$received,$data['replied']===null?null:(int)$data['replied'],(int)$data['scheduled'],$data['planned_date']?:null,$data['recipient_name'],$data['address'],$data['email'],$data['notes'],$data['dispatched_date']?:null];
     if($old){$pdo->prepare('UPDATE qsl_reply_plans SET received=?,replied=?,scheduled=?,planned_date=?,recipient_name=?,address=?,email=?,notes=?,dispatched_date=?,revision=revision+1 WHERE id=?')->execute(array_merge($details,[$old['id']]));$id=(int)$old['id'];}
-    else{$pdo->prepare("INSERT INTO qsl_reply_plans(source,remote_source,qso_id,call_sign,qso_time,station_id,received,replied,scheduled,planned_date,recipient_name,address,email,notes,dispatched_date,band,mode,notice_body) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,'')")->execute(array_merge([$source,$remoteSource,$qso['COL_PRIMARY_KEY'],$qso['COL_CALL'],$qso['COL_TIME_ON'],$qso['station_id']],$details,[$qso['COL_BAND']??'',($qso['COL_SUBMODE']??'')?:($qso['COL_MODE']??'')]));$id=(int)$pdo->lastInsertId();}
+    else{$pdo->prepare("INSERT INTO qsl_reply_plans(source,remote_source,qso_id,call_sign,qso_time,station_id,received,replied,scheduled,planned_date,recipient_name,address,email,notes,dispatched_date,band,mode,notice_body) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,'')")->execute(array_merge([$source,$remoteSource,$qso['qso_id'],$qso['call_sign'],$qso['time_on'],$qso['station_id']],$details,[$qso['band']??'',logbook_mode($qso)]));$id=(int)$pdo->lastInsertId();}
     $s=$pdo->prepare('SELECT * FROM qsl_reply_plans WHERE id=?');$s->execute([$id]);$saved=$s->fetch();
     $pdo->prepare("UPDATE qsl_reply_plans SET sync_status=?,sync_error='' WHERE id=?")->execute([($data['scheduled']||$data['replied'])?'pending':'none',$id]);
     if(!$received||!$data['scheduled'])$pdo->prepare("UPDATE qsl_reply_plans SET notice_status='none' WHERE id=? AND notice_status='pending'")->execute([$id]);
     if($data['send_notice']&&$saved['notice_status']==='none'){
-        $lang=$saved['address_source']==='request'&&in_array($saved['notice_language'],['zh','en','ja','fr','ru'],true)?$saved['notice_language']:notification_language($qso['COL_CALL']);$templates=reply_templates($pdo);$config=app_config();
+        $lang=$saved['address_source']==='request'&&in_array($saved['notice_language'],['zh','en','ja','fr','ru'],true)?$saved['notice_language']:notification_language($qso['call_sign']);$templates=reply_templates($pdo);$config=app_config();
         $schedule=reply_mail_schedule($lang,$data['planned_date']);
-        $values=['{callsign}'=>$qso['COL_CALL'],'{station}'=>trim((string)($config['wavelog']['callsign']??''))?:(trim((string)($config['app']['admin_username']??''))?:'QSL'),'{site_name}'=>$config['app']['site_name']??'QSL','{schedule}'=>$schedule,'{planned_date}'=>$data['planned_date'],'{qso_date}'=>$qso['COL_TIME_ON'],'{owner_email}'=>site_mail_owner_email()];
+        $values=['{callsign}'=>$qso['call_sign'],'{station}'=>(station_names($pdo)[(int)$qso['station_id']]??'')?:(station_callsign($pdo)?:(trim((string)($config['app']['admin_username']??''))?:'QSL')),'{site_name}'=>$config['app']['site_name']??'QSL','{schedule}'=>$schedule,'{planned_date}'=>$data['planned_date'],'{qso_date}'=>$qso['time_on'],'{owner_email}'=>site_mail_owner_email()];
         $subject=preg_replace('/[\r\n]+/',' ',strtr($templates['subject_'.$lang],$values));$body=site_mail_template_body($templates,$lang,$values,['{schedule}'=>reply_mail_schedule(site_mail_secondary_language($lang),$data['planned_date'])]);
         $pdo->prepare("UPDATE qsl_reply_plans SET notice_status='pending',notice_email=?,notice_language=?,notice_subject=?,notice_body=?,notice_error='' WHERE id=? AND notice_status='none'")->execute([$data['email'],$lang,$subject,$body,$id]);
     }
@@ -88,9 +91,9 @@ function reply_dispatch(PDO $pdo,int $id,?callable $sender=null): void {
     try{($sender??'notification_transport')($notice);$status='sent';$error='';}catch(NotificationConnectionException $e){$status='failed';$error='邮件连接或认证失败，未提交邮件。';}catch(Throwable $e){$status='unknown';$error='发送结果不确定，请核查收件箱或邮件服务日志后再重试。';}
     $pdo->prepare("UPDATE qsl_reply_plans SET notice_status=?,notice_error=?,notice_sent_at=IF(?='sent',UTC_TIMESTAMP(),NULL) WHERE id=? AND notice_status='sending'")->execute([$status,$error,$status,$id]);
 }
-// $sync=false while Wavelog is offline: the plan stays 'pending' and is synced after reconnecting (qso_log_retry_reply_plans).
-function reply_dispatch_after_response(PDO $pdo,int $id,bool $sync=true): void {
-    register_shutdown_function(static function()use($pdo,$id,$sync){if(function_exists('fastcgi_finish_request'))fastcgi_finish_request();try{require_once __DIR__.'/reply-sync.php';if($sync){reply_sync($pdo,$id);
+// After the response: the plan's mark in the log (reply-sync.php), then the receipt mail (now or when due).
+function reply_dispatch_after_response(PDO $pdo,int $id): void {
+    register_shutdown_function(static function()use($pdo,$id){if(function_exists('fastcgi_finish_request'))fastcgi_finish_request();try{require_once __DIR__.'/reply-sync.php';{reply_sync($pdo,$id);
             // the other QSOs of its envelope (request-bundles.php), queued once the envelope is mailed
             $members=$pdo->prepare("SELECT id FROM qsl_reply_plans WHERE bundle_of=? AND sync_status='pending' ORDER BY id");$members->execute([$id]);foreach($members->fetchAll(PDO::FETCH_COLUMN) as $member)reply_sync($pdo,(int)$member);}
         // a delay set in Mail templates: queued once, sent when due (visitor-mails.php)

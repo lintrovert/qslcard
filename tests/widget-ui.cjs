@@ -10,7 +10,8 @@ async function sandbox(){
  fs.writeFileSync(path.join(root,'backend/lib/bootstrap.php'),['<?php','declare(strict_types=1);',
   '// test stand-in: the real security headers, a fixed site config, no database',
   "require_once __DIR__.'/http-security.php';",'qsl_security_headers();',
-  `$GLOBALS['config']=['wavelog'=>['callsign'=>'${SITE_CALL}']];`,'function db() { return null; }',''].join('\n'));
+  'function db() { return null; }',`function station_callsign($pdo): string { return '${SITE_CALL}'; }`,''].join('\n'));
+ fs.writeFileSync(path.join(root,'backend/lib/worker.php'),"<?php\nfunction qsl_worker_ensure(bool $force = false): void {}   // no background worker in this test\n");
  // the owner's switch (设置 → 控件; the real one is checked in tests/widgets-smoke.php): off while closed.txt exists
  fs.writeFileSync(path.join(root,'backend/lib/widgets.php'),"<?php\nfunction widget_site_open(string $name): bool { return true; }   // 站点功能: on\nfunction widget_enabled($pdo, string $name): bool { return !is_file(dirname(__DIR__, 2) . '/closed.txt'); }\n");
  const port=await new Promise(r=>{const s=net.createServer();s.listen(0,'127.0.0.1',()=>{const p=s.address().port;s.close(()=>r(p));});});
@@ -34,7 +35,7 @@ async function sandbox(){
  assert.ok(!/<script/i.test(await widget.text()),'No script in the widget');
  for(const page of ['/request','/login','/shipments']){const r=await context.request.get(site.base+page);assert.equal(r.headers()['x-frame-options'],'DENY',page+' must stay unframable');}
  // a malformed ?station= is refused by the real station lookup (platform.php): checked in tests/platform-smoke.php
- // Wavelog-style address /widgets/qcr/<CALL> (nothing to encode in QRZ's editor): same box, same headers
+ // Short address /widgets/qcr/<CALL> (nothing to encode in QRZ's editor): same box, same headers
  const byPath=await context.request.get(site.base+'/widgets/qcr/BA1TEST');
  assert.equal(byPath.status(),200);assert.equal(byPath.headers()['x-frame-options'],undefined);assert.match(byPath.headers()['content-security-policy'],/frame-ancestors \*;/);
  assert.equal((await context.request.get(site.base+'/widgets/qcr/%3Cb%3Ex')).status(),404,'Malformed path station refused');

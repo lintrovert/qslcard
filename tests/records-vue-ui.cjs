@@ -6,9 +6,9 @@ const {chromium} = require('./playwright.cjs');
 const shots = process.env.QSL_SHOTS || '';
 const cards = [
   {id: 5, record_no: 'QSL-1', call_sign: 'JA1AAA', sent_date: '2026-11-01', received_date: null, address: 'Tokyo', return_address: '', status: 'sent', incoming_card_received: 0,
-    public_token: 'a'.repeat(32), visitor_message: '', incoming_grid: '', incoming_received_at: null, wavelog_qso_id: null, tracking_carrier: 'sf', tracking_no: 'SF123456789', tracking_status: 'in_transit'},
+    public_token: 'a'.repeat(32), visitor_message: '', incoming_grid: '', incoming_received_at: null, qso_id: null, tracking_carrier: 'sf', tracking_no: 'SF123456789', tracking_status: 'in_transit'},
   {id: 6, record_no: 'QSL-2', call_sign: 'BV2XYZ', sent_date: '2026-10-01', received_date: '2026-10-20', address: 'Taipei', return_address: '', status: 'received', incoming_card_received: 1,
-    public_token: 'b'.repeat(32), visitor_message: 'TNX', incoming_grid: 'PL05', incoming_received_at: '2026-10-21', wavelog_qso_id: 9, notification_status: 'sent'},
+    public_token: 'b'.repeat(32), visitor_message: 'TNX', incoming_grid: 'PL05', incoming_received_at: '2026-10-21', qso_id: 9, notification_status: 'sent'},
 ];
 const writes = [], saved = {};   // records written through the editor, read back by id after saving
 async function api(route) {

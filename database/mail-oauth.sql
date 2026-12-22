@@ -1,6 +1,6 @@
 -- OAuth sign-in for outgoing mailboxes (Gmail, Outlook.com, Microsoft 365). One authorization per mailbox: 'site' is
 -- the site mailbox (系统设置 → 发信服务器), anything else a member's own (用户设置 → 邮件). The refresh token is sealed
--- like the Wavelog credentials. Used in the system administrator's database only.
+-- with the credential vault. Used in the system administrator's database only.
 CREATE TABLE IF NOT EXISTS qsl_mail_oauth (
     owner VARCHAR(32) NOT NULL PRIMARY KEY,
     provider VARCHAR(16) NOT NULL,

@@ -67,30 +67,18 @@ function install_config(array $input): array
         if (parse_url($origin, PHP_URL_PATH)) { throw new RuntimeException('跨域来源只填写协议、域名和端口。'); }
         $origins[] = $origin;
     }
-    $wl = ['site_url' => '', 'callsign' => '', 'token' => '', 'base_url' => '', 'oqrs_url' => '', 'visitor_url' => ''];
-    if (isset($input['wavelog_enabled'])) {
-        $wl['site_url'] = install_url(install_value($input, 'wavelog_site'));
-        if (parse_url($wl['site_url'], PHP_URL_SCHEME) !== 'https') { throw new RuntimeException('Wavelog 请使用 HTTPS 地址。'); }
-        $wl['callsign'] = strtoupper(install_value($input, 'wavelog_callsign'));
-        $wl['token'] = install_value($input, 'wavelog_token');
-        if (!preg_match('/^[A-Z0-9\/\-]{2,32}$/D', $wl['callsign']) || !preg_match('/^wl2_[a-zA-Z0-9]+$/D', $wl['token'])) {
-            throw new RuntimeException('请填写有效的 Wavelog 呼号和 API v2 密钥。');
-        }
-        foreach (['base_url', 'oqrs_url', 'visitor_url'] as $key) {
-            $value = install_value($input, 'wavelog_' . $key);
-            if ($value !== '') {
-                $wl[$key] = install_url($value);
-                if (parse_url($value, PHP_URL_SCHEME) !== 'https') { throw new RuntimeException('Wavelog 覆盖地址必须使用 HTTPS。'); }
-            }
-        }
-    }
+    // the first station: its call sign stands for the site (mails, request page, public log)
+    $call = strtoupper(install_value($input, 'station_callsign'));
+    if (!preg_match('/^[A-Z0-9][A-Z0-9\/]{1,31}$/D', $call) || !preg_match('/[0-9]/', $call)) { throw new RuntimeException('请填写有效的电台呼号。'); }
+    $grid = strtoupper(install_value($input, 'station_grid'));
+    if ($grid !== '' && !preg_match('/^[A-R]{2}[0-9]{2}([A-X]{2}([0-9]{2})?)?$/D', $grid)) { throw new RuntimeException('网格应为 4、6 或 8 位梅登黑德网格，如 OM89 或 OM89AA。'); }
     return [
         'backend' => [
             'db' => ['host' => $host, 'port' => $port, 'database' => $database, 'username' => $dbUser, 'password' => (string) ($input['db_password'] ?? ''), 'charset' => 'utf8mb4'],
             'app' => ['site_name' => $name, 'timezone' => 'Asia/Hong_Kong', 'cors_allowed_origins' => $origins, 'admin_token' => '', 'installed' => true, 'admin_username' => $user, 'admin_email' => $email, 'admin_password_hash' => password_hash($password, PASSWORD_DEFAULT), 'auth_version' => bin2hex(random_bytes(32))],
             'mail' => install_mail_config($input, $name),
-            'wavelog' => $wl,
         ],
+        'station' => ['callsign' => $call, 'gridsquare' => $grid],
         'frontend' => ['apiBase' => $api, 'publicPage' => $public, 'adminToken' => ''],
     ];
 }
@@ -150,9 +138,6 @@ function run_install(string $root, array $input): void
         }
         $db = $config['backend']['db'];
         $pdo = new PDO(sprintf('mysql:host=%s;port=%d;dbname=%s;charset=utf8mb4', $db['host'], $db['port'], $db['database']), $db['username'], $db['password'], [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_TIMEOUT => 10]);
-        // Refuse a Wavelog source database, even when its name has been changed.
-        $probe = $pdo->query("SHOW TABLES LIKE 'TABLE_HRD_CONTACTS_V01'");
-        if ($probe->fetchColumn()) { throw new RuntimeException('这是 Wavelog 原库，请选择本系统专用数据库。'); }
         $files = [
             $root . '/backend/config.php' => "<?php\nreturn " . var_export($config['backend'], true) . ";\n",
             $root . '/public/config.js' => 'window.QSL_CONFIG = ' . json_encode($config['frontend'], JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP | JSON_THROW_ON_ERROR) . ";\n",
@@ -166,12 +151,8 @@ function run_install(string $root, array $input): void
         }
         ensure_qsl_schema($pdo, $root);
         vault_initialize($root,$pdo);
-        if(!empty($config['backend']['wavelog']['token'])){
-            require_once __DIR__.'/credential-migration.php';
-            $target=$root.'/backend/config.php';
-            $encrypted=migration_config_code($target,$root,$config['backend'],true);
-            if(file_put_contents($temps[$target],$encrypted,LOCK_EX)!==strlen($encrypted))throw new RuntimeException('无法保存加密 Wavelog 配置。');
-        }
+        require_once __DIR__ . '/stations.php';
+        station_first($pdo, $config['station']['callsign'], $config['station']['gridsquare']);
         foreach ($temps as $target => $temp) {
             $previous[$target] = is_file($target) ? file_get_contents($target) : null;
             if (!rename($temp, $target)) { throw new RuntimeException('无法保存配置文件，请检查目录权限。'); }

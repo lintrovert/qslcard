@@ -12,8 +12,8 @@ function qsl_security_headers(): void {
     header('Cache-Control: no-store');
 }
 
-// The only pages other sites may show in a frame: the widgets (/widget, /widgets/qcr|log|on_air/CALL) for QRZ.com
-// biographies or any other site, like Wavelog's: read-only pages that run no script. Same as the example nginx
+// The only pages other sites may show in a frame: the widgets (/widget, /widgets/qcr|log/CALL) for QRZ.com
+// biographies or any other site: read-only pages that run no script. Same as the production nginx
 // rule (docs/nginx.example.conf); every other page keeps frame-ancestors 'none'.
 const QSL_WIDGET_FRAME_ANCESTORS = '*';
 function qsl_widget_frame_headers(): void {

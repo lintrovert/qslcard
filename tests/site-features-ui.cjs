@@ -6,7 +6,7 @@
 const assert=require('node:assert/strict'),path=require('node:path'),os=require('node:os');
 const {chromium}=require('./playwright.cjs');
 const base='http://127.0.0.1:8090',tenant='c'.repeat(32);
-const defaults={requests:true,eqsl:true,public_log:false,gallery:false,widgets:true,notifications:true,receipt_alerts:true,wavelog_sync:true,registration:false,invites:true};
+const defaults={requests:true,eqsl:true,public_log:false,gallery:false,widgets:true,notifications:true,receipt_alerts:true,card_scan:true,registration:false,invites:true};
 const order=Object.keys(defaults);
 (async()=>{
  const browser=await chromium.launch({headless:true,channel:'chrome'});
@@ -19,7 +19,7 @@ const order=Object.keys(defaults);
    const list=()=>order.map(key=>({key,enabled:state[key],default:defaults[key]}));
    await page.route('**/api/**',async route=>{
     const req=route.request(),name=new URL(req.url()).pathname.split('/').pop(),json=data=>route.fulfill({json:{data}});
-    if(name==='site.php')return json({site_name:'QSL Test',account_login:true,tenant_id:member?tenant:null,wavelog_available:false,site_features:{...state}});
+    if(name==='site.php')return json({site_name:'QSL Test',account_login:true,tenant_id:member?tenant:null,log_available:false,site_features:{...state}});
     if(name==='site-features.php'){
      if(req.method()==='GET')return json({features:list()});
      const body=req.postDataJSON();posts.push(body);
@@ -42,7 +42,7 @@ const order=Object.keys(defaults);
    // ---- the tab: four groups, ten rows in order, defaults shown, nothing to reset
    await page.goto(base+'/system#tab-site-features');await page.waitForSelector('#siteFeature_invites[data-enabled]');
    assert.equal(await page.getAttribute('#tab-site-features-button','aria-selected'),'true');
-   assert.deepEqual(await page.locator('#siteFeatures section > h3').allTextContents(),['访客与公开页面','邮件','同步','注册']);
+   assert.deepEqual(await page.locator('#siteFeatures section > h3').allTextContents(),['访客与公开页面','邮件','收卡','注册']);
    assert.deepEqual(await page.locator('#siteFeatures li').evaluateAll(ls=>ls.map(l=>l.id.replace('siteFeature_',''))),order);
    for(const key of order){
     assert.equal(await page.getAttribute(`#siteFeatureSwitch_${key}`,'aria-checked'),String(defaults[key]),'Switch shows '+key);

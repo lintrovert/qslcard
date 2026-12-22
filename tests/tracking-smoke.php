@@ -3,7 +3,7 @@ declare(strict_types=1);
 // Shipment tracking: carrier detection rules, manual save/events/audit, public shape, write-only sealed settings,
 // 17TRACK and Kuaidi100 lookups through a fake HTTP client, polling selection, notice variables. Isolated DB only.
 function check(bool $ok, string $message): void { if (!$ok) throw new RuntimeException($message); }
-function app_config(): array { return ['app' => ['admin_token' => 'fixture', 'site_name' => 'T'], 'wavelog' => [], 'db' => ['database' => 'x']]; }
+function app_config(): array { return ['app' => ['admin_token' => 'fixture', 'site_name' => 'T'], 'db' => ['database' => 'x']]; }
 require __DIR__ . '/runtime-key-fixture.php';
 require __DIR__ . '/../backend/lib/schema.php';
 require __DIR__ . '/../backend/lib/tracking.php';

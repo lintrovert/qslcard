@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // Sign-up: call sign, account, password, invite code (required when public sign-up is closed), e-mail with a code
-// when the site can send mail, and an optional Wavelog connection. The account may need the administrator's approval.
+// when the site can send mail. The first station is made from the call sign. The account may need the administrator's
+// approval.
 import { onBeforeUnmount, onMounted, reactive, ref } from 'vue'
 import { MailCheck, UserPlus } from 'lucide-vue-next'
 import { t } from '@/lib/i18n'
@@ -11,11 +12,9 @@ import AuthLink from './AuthLink.vue'
 import Field from '@/components/ui/Field.vue'
 import Input from '@/components/ui/Input.vue'
 import Button from '@/components/ui/Button.vue'
-import WavelogFields from '@/components/WavelogFields.vue'
 
 const blank = () => ({ callsign: '', username: '', password: '', confirmation: '', invite: '', email: '', email_code: '' })
 const form = reactive(blank())
-const wavelog = ref<InstanceType<typeof WavelogFields>>()
 const busy = ref(false), inviteRequired = ref(false), verify = ref(false)
 const status = ref<{ text: string; args?: (string | number)[] } | null>(null)
 const say = (text: string, args?: (string | number)[]) => { status.value = { text, args } }
@@ -57,12 +56,12 @@ async function submit() {
   if (!passwordValid(form.password)) return say(passwordMessage)
   if (form.password !== form.confirmation) return say('两次密码不一致。')
   const { confirmation: _, email_code, ...input } = form
-  const body: Record<string, unknown> = { ...input, ...(verify.value ? { email_code } : {}), wavelog: wavelog.value?.read() }
+  const body: Record<string, unknown> = { ...input, ...(verify.value ? { email_code } : {}) }
   busy.value = true; say('正在注册')
   try {
     const data = await publicApi<{ status?: string }>('register.php', { method: 'POST', body: JSON.stringify(body), fallback: '注册失败' })
     say(data?.status === 'active' ? '账号已开通，可以登录。' : '注册已提交，等待管理员审核。')
-    Object.assign(form, blank()); wavelog.value?.reset(); clearInterval(timer); wait.value = 0; sentOnce.value = false
+    Object.assign(form, blank()); clearInterval(timer); wait.value = 0; sentOnce.value = false
   } catch (error) { say(error instanceof PublicError ? error.source : '注册失败') }
   finally { busy.value = false }
 }
@@ -98,10 +97,6 @@ async function submit() {
           <Button id="registerSendCode" variant="outline" class="h-auto min-h-10 whitespace-normal" :disabled="sending || wait > 0" @click="sendCode">
             <MailCheck /><span class="min-w-0">{{ wait > 0 ? t('{0} 秒后可重发', [wait]) : t(sentOnce ? '重新获取验证码' : '获取验证码') }}</span>
           </Button>
-        </div>
-        <div class="grid gap-3 border-t pt-4 sm:col-span-2">
-          <h2 class="text-sm font-semibold">{{ t('Wavelog 配置') }}</h2>
-          <WavelogFields ref="wavelog" />
         </div>
         <Button type="submit" size="lg" class="w-full sm:col-span-2" :disabled="busy"><UserPlus />{{ t('注册') }}</Button>
       </fieldset>

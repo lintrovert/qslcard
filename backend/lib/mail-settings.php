@@ -2,7 +2,7 @@
 declare(strict_types=1);
 // Site-wide outgoing mail (SMTP) settings editable from the web by the root administrator.
 // Stored in backend/config.php ('mail'); the password is write-only and, when the file already
-// uses the credential vault, sealed together with the Wavelog credentials. A preset (mail-providers.php) fixes the
+// uses the credential vault, sealed together with the file's other secret sections. A preset (mail-providers.php) fixes the
 // server and makes the account the sender; OAuth mailboxes sign in with an authorization from mail-oauth.php.
 require_once __DIR__ . '/mail-providers.php';
 
@@ -97,6 +97,26 @@ function mail_settings_test(array $mail): void {
     finally { $mailer->smtpClose(); }
 }
 
+/**
+ * Names of the sections of $config that backend/config.php keeps sealed now (read from its vault_open calls; they stay
+ * sealed). A sealed value holds either whole sections by name or, written by an early version, one section's contents.
+ */
+function site_config_sealed(string $text, string $owner, string $root, array $config): array {
+    $tokens = array_values(array_filter(token_get_all($text), static fn($t) => !is_array($t) || !in_array($t[0], [T_WHITESPACE, T_COMMENT, T_DOC_COMMENT], true)));
+    $sections = [];
+    foreach ($tokens as $i => $t) {
+        if (!is_array($t) || $t[0] !== T_STRING || $t[1] !== 'vault_open' || ($tokens[$i + 1] ?? null) !== '(') continue;
+        $literal = $tokens[$i + 4] ?? null;
+        if (!is_array($literal) || $literal[0] !== T_CONSTANT_ENCAPSED_STRING || $literal[1][0] !== "'") throw new RuntimeException('CONFIG_SEALED_UNREADABLE');
+        $sealed = vault_open($owner, strtr(substr($literal[1], 1, -1), ['\\\\' => '\\', "\\'" => "'"]), null, $root);
+        $whole = !array_filter(array_keys($sealed), static fn($name) => !array_key_exists($name, $config) || $config[$name] !== $sealed[$name]);
+        $names = $whole ? array_keys($sealed) : array_keys(array_filter($config, static fn($section) => $section === $sealed));
+        if (!$names && $sealed) throw new RuntimeException('CONFIG_SEALED_UNREADABLE');   // better no change than a secret written in plain text
+        $sections = array_merge($sections, $names);
+    }
+    return array_values(array_unique($sections));
+}
+
 /** Rewrites backend/config.php atomically, keeping (or strengthening) its credential-vault format. */
 function site_config_write(string $root, callable $mutate): array {
     require_once __DIR__ . '/credential-vault.php';
@@ -117,8 +137,8 @@ function site_config_write(string $root, callable $mutate): array {
         $owner = 'config:backend/config.php';
         $lib = "__DIR__.'/lib/credential-vault.php'";
         if (str_contains($text, 'vault_open(')) {
-            // Seal the secret sections; keep the rest readable for operators.
-            $secret = array_intersect_key($next, array_flip(['wavelog', 'mail']));
+            // Seal the secret sections (mail, and whatever the file seals already); keep the rest readable for operators.
+            $secret = array_intersect_key($next, array_flip(array_merge(['mail'], site_config_sealed($text, $owner, $root, $current))));
             $plain = $next; foreach (array_keys($secret) as $key) $plain[$key] = [];
             $envelope = vault_seal($owner, $secret, $root);
             if (vault_open($owner, $envelope, $root) !== $secret) throw new RuntimeException('CONFIG_ROUNDTRIP_FAILED');

@@ -1,119 +1,56 @@
-// This site's log (backend qso-log.php), the primary copy: status, "sync now", the lists of changes still waiting
-// for Wavelog, ADIF import/export and the received-cards CSV. The background sync (lib/sync.ts) writes this site's
-// changes and new QSOs to Wavelog and brings in what changed there.
+// This site's log (backend qso-log.php): status, adding / editing / deleting QSOs, statistics and export rows,
+// ADIF import / export and the received-cards CSV. The list itself is /api/logbook.php.
 import { reactive } from 'vue'
 import { api, apiBase, token, ApiError } from './api'
 import { t } from './i18n'
-import { syncNow, syncState } from './sync'
+import type { Station } from './stations'
 
-export interface LogStatus {
-  configured: boolean; stations?: number[]; total?: number; stale?: boolean
-  counts?: { synced?: number; pending_push?: number; push_failed?: number; remote_deleted?: number }
-  receipt_pending?: number; receipt_discarded?: number; edit_pending?: number; edit_discarded?: number; bands?: string[]
-  last_run?: { status: string; finished_at?: string; error?: string } | null
-}
-export interface ImportReport { parsed: number; new: number; duplicates: number; invalid: number; committed: boolean; problems: { record: number; call?: string; reason: string }[]; offline?: boolean; replay_deferred?: boolean; replay?: { applied?: number; discarded?: number } | null; matches?: { record: number; call: string; qso_time: string; kind: string }[] }
+export interface LogStatus { total?: number; stations_used?: number; latest?: string | null; stations?: Station[]; bands?: string[] }
+export interface ImportReport { parsed: number; new: number; duplicates: number; invalid: number; committed: boolean; problems: { record: number; call?: string; reason: string }[]; matches?: { record: number; call: string; qso_time: string; kind: string }[] }
 
-type Text = (() => string) | null
-export const log = reactive({
-  status: null as LogStatus | null, visible: false, busy: false,
-  note: null as Text,           // appended to the status line (last pull result or an error)
-  pendingOpen: false, receiptsOpen: false,
-  pending: null as null | { items: { id: number; call_sign: string; time_on: string; band: string; mode: string; sync_state: string; sync_error?: string }[] } | string,
-  receipts: null as null | { pending: ReceiptChange[]; discarded: ReceiptChange[] } | string,
-  editsOpen: false,
-  edits: null as null | { items: QueuedEdit[] } | string,
-})
-export interface QueuedEdit { id: number; kind: 'create' | 'update' | 'delete'; ref: string; call_sign: string; qso_time: string; state: 'pending' | 'discarded'; reason: string; created_at: string }
-export interface ReceiptChange { id: number; call_sign: string; qso_time: string; kind: string; received: boolean; received_date?: string; reason?: string }
+export const log = reactive({ status: null as LogStatus | null, visible: false })
 
-export const pendingCount = () => (log.status?.counts?.pending_push || 0) + (log.status?.counts?.push_failed || 0)
-export function statusLine(): string {
-  const data = log.status
-  if (!data) return ''
-  const run = data.last_run, c = data.counts || {}
-  const parts = [t('本地日志 {0} 条', [data.total ?? 0])]
-  if (c.remote_deleted) parts.push(t('{0} 条已在 Wavelog 删除', [c.remote_deleted]))
-  const at = syncState.syncedAt || run?.finished_at
-  if (syncState.error) parts.push(t('同步失败：{0}', [t(syncState.error)]))
-  else if (run && run.status !== 'ok' && run.status !== 'running' && !syncState.syncedAt) parts.push(t('同步失败：{0}', [t(run.error || '')]))
-  else parts.push(at ? t('上次同步 {0}', [new Date(at).toLocaleString()]) : t('尚未同步'))
-  if (data.receipt_pending) parts.push(t('{0} 条收卡修改等待写回 Wavelog', [data.receipt_pending]))
-  if (data.edit_pending) parts.push(t('{0} 条 QSO 修改等待写回 Wavelog', [data.edit_pending]))
-  return parts.join(' · ')
-}
-
-// qso-log.php answers 401/403 for accounts without log access: the bar then stays hidden (no sign-in redirect).
+// qso-log.php answers 401/403 for accounts without log access: the tools then stay hidden (no sign-in redirect).
 async function request<T>(body?: unknown, query = ''): Promise<T> {
   const options: RequestInit = body instanceof FormData ? { method: 'POST', body } : body ? { method: 'POST', body: JSON.stringify(body) } : {}
   return api<T>('/qso-log.php' + query, { ...options, cache: 'no-store' }, true)
 }
 
 export async function loadLog() {
-  try {
-    const data = await request<LogStatus>()
-    if (!data?.configured) return
-    log.status = data; log.visible = true
-  } catch (error) {
-    const status = (error as ApiError).status
-    if (status !== 401 && status !== 403) { log.visible = true; const message = (error as Error).message; log.note = () => message }
-  }
-}
-export async function refreshStatus() {
-  try { log.status = await request<LogStatus>() } catch { /* keep the last status */ }
-  if (log.pendingOpen) void loadPending()
-  if (log.receiptsOpen) void loadReceipts()
+  try { log.status = await request<LogStatus>(); log.visible = true }
+  catch (error) { const status = (error as ApiError).status; if (status !== 401 && status !== 403) log.visible = true }
 }
 
-/** "Sync now": writes this site's changes to Wavelog and brings in Wavelog's; pages reload through onSynced. */
-export async function sync() {
-  if (log.busy) return
-  log.busy = true; log.note = () => t('正在同步')
-  try { await syncNow(true); log.note = null; await refreshStatus() }
-  finally { log.busy = false }
-}
-
-export async function loadPending() {
-  log.pending = null
-  try { log.pending = await request('', '?pending=1') } catch (error) { log.pending = (error as Error).message }
-}
-export async function loadEdits() {
-  log.edits = null
-  try { log.edits = await request('', '?edits=1') } catch (error) { log.edits = (error as Error).message }
-}
-
-// ---- LogBook: add / edit / delete (written to Wavelog; queued while it cannot be reached) ----
+// ---- LogBook: add / edit / delete ----
 export interface QsoFields {
   station_id: number; call: string; time_on: string; band: string; freq_hz: number | null; freq_rx_hz: number | null; mode: string; submode: string
-  rst_sent: string; rst_rcvd: string; gridsquare: string; tx_pwr: string; name: string; qth: string; comment: string; notes: string
+  rst_sent: string; rst_rcvd: string; gridsquare: string; tx_pwr: string; dxcc: number | null; name: string; qth: string; comment: string; notes: string
 }
-export interface QsoEdit {
-  ref: string; origin: 'wavelog' | 'local'; live: boolean; queued: boolean; sync_state: string; sync_error: string
-  links: { card_id?: number; plan_id?: number; images?: number }; fields: QsoFields; stations: number[]; bands: string[]
-}
-export interface EditResult { state: 'saved' | 'queued' | 'unchanged' | 'failed' | 'deleted'; ref: string; error?: string }
-export const loadQso = (ref: string) => request<QsoEdit>(undefined, '?edit=' + encodeURIComponent(ref))
+export interface Entity { adif: number; name: string }
+export interface QsoEdit { id: number; links: { card_id?: number; plan_id?: number; images?: number }; fields: QsoFields; stations: Station[]; bands: string[]; entities: Entity[] }
+export interface EditResult { state: 'saved' | 'unchanged' | 'deleted'; id: number }
+export const loadQso = (id: number) => request<QsoEdit>(undefined, '?edit=' + id)
+export const loadEntities = () => request<{ entities: Entity[] }>(undefined, '?entities=1')
 async function change(body: Record<string, unknown>) {
   const data = await request<LogStatus & { result: EditResult }>(body)
   const { result, ...status } = data
-  log.status = { ...log.status, ...status } as LogStatus
-  if (log.editsOpen) void loadEdits()
+  log.status = { ...log.status, ...status }
   return result
 }
-export const saveQso = (ref: string | null, qso: Record<string, unknown>) => change(ref ? { action: 'update', ref, qso } : { action: 'create', qso })
-export const deleteQso = (ref: string) => change({ action: 'delete', ref })
+export const saveQso = (id: number | null, qso: Record<string, unknown>) => change(id ? { action: 'update', id, qso } : { action: 'create', qso })
+export const deleteQso = (id: number) => change({ action: 'delete', id })
 
 // ---- LogBook: statistics and export rows (same filters as the log list) ----
 export interface Count { key: string; count: number }
 export interface LogStats {
-  totals: { qsos: number; calls: number; first: string | null; last: string | null; paper_sent: number; paper_rcvd: number; eqsl_rcvd: number; lotw_rcvd: number; confirmed: number; local_only: number; dxcc_worked: number; dxcc_confirmed: number }
+  totals: { qsos: number; calls: number; first: string | null; last: string | null; paper_sent: number; paper_rcvd: number; eqsl_rcvd: number; lotw_rcvd: number; confirmed: number; dxcc_worked: number; dxcc_confirmed: number }
   bands: Count[]; modes: Count[]; years: Count[]; months: Count[]; hours: Count[]; continents: Count[]
   dxcc: { adif: number; name: string; prefix: string; count: number; confirmed: number }[]
 }
 export interface ExportRow {
-  ref: string; station_id: number; station_call: string; call: string; time_on: string; band: string; mode: string; freq_hz: number | null; rst_sent: string; rst_rcvd: string
+  id: number; station_id: number; station_call: string; call: string; time_on: string; band: string; mode: string; freq_hz: number | null; rst_sent: string; rst_rcvd: string
   gridsquare: string; name: string; qth: string; country: string; dxcc: string; tx_pwr: string; comment: string; qsl_sent: string; qsl_rcvd: string; qsl_rcvd_date: string
-  eqsl_rcvd: string; lotw_rcvd: string; pending: boolean
+  eqsl_rcvd: string; lotw_rcvd: string
 }
 export interface LogFilter { keyword?: string; since?: string; until?: string; station?: string }
 export function filterQuery(filter: LogFilter) {
@@ -139,15 +76,10 @@ export async function loadRows(filter: LogFilter, max: number, progress?: (done:
   return { rows, all }
 }
 
-export async function loadReceipts() {
-  log.receipts = null
-  try { log.receipts = await request('', '?receipts=1') } catch (error) { log.receipts = (error as Error).message }
-}
-
 export async function upload(field: 'adif' | 'csv', file: File, data: Record<string, unknown>) {
   const form = new FormData(); form.append(field, file); form.append('data', JSON.stringify(data))
   const result = await request<LogStatus & { report: ImportReport }>(form)
-  if (data.commit) log.status = { ...log.status, ...result } as LogStatus
+  if (data.commit) { const { report: _report, ...status } = result; log.status = { ...log.status, ...status } }
   return result.report
 }
 

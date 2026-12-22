@@ -13,7 +13,7 @@ const deferred=()=>{let resolve;const promise=new Promise(r=>resolve=r);return {
    page.on('pageerror',e=>errors.push(e.message));
    await page.route('**/api/**',async route=>{
     const url=new URL(route.request().url());assert.equal(route.request().method(),'GET');let data;
-    if(url.pathname.endsWith('/site.php'))data={site_name:'Fixture',account_login:true,wavelog_available:true,requests_available:true};
+    if(url.pathname.endsWith('/site.php'))data={site_name:'Fixture',account_login:true,log_available:true,requests_available:true};
     else if(url.pathname.endsWith('/settings.php'))data={return_address:'Owner address'};
     else if(url.pathname.endsWith('/card-images.php'))data=[];
     else if(url.pathname.endsWith('/tracking.php'))data={carriers:[],auto:false,tracking:null};
@@ -46,7 +46,7 @@ const deferred=()=>{let resolve;const promise=new Promise(r=>resolve=r);return {
    log.on('pageerror',e=>errors.push(e.message));
    await log.route('**/api/**',async route=>{
     const url=new URL(route.request().url());assert.equal(route.request().method(),'GET');
-    if(url.pathname.endsWith('/site.php'))return route.fulfill({json:{data:{site_name:'Fixture',account_login:false,wavelog_available:true}}});
+    if(url.pathname.endsWith('/site.php'))return route.fulfill({json:{data:{site_name:'Fixture',account_login:false,log_available:true}}});
     let call='ORIGINAL';const current=phase;
     if(current==='slow'){arrival.resolve();await finish.promise;call='STALE';}
     else if(current==='new')call='LATEST';
@@ -54,12 +54,12 @@ const deferred=()=>{let resolve;const promise=new Promise(r=>resolve=r);return {
     else if(current==='forbidden')return route.fulfill({status:403,json:{error:'Fixture access denied'}});
     try{await route.fulfill({json:{data:{rows:[{id:1,call,qso_date:'2026-11-01',band:'20m',mode:'FT8'}],meta:{total:1,total_pages:1,has_more:false}}}});}catch(e){if(current!=='slow')throw e;}
    });
-   await log.goto(base+'wavelog');await log.waitForFunction(()=>document.querySelector('#wlRows tr'));
+   await log.goto(base+'logbook');await log.waitForFunction(()=>document.querySelector('#wlRows tr'));
    phase='slow';await log.locator('#wlRefresh').click();await arrival.promise;assert.match(await log.locator('#wlRows').textContent(),/ORIGINAL/);assert.equal(await log.locator('#wlRows').evaluate(el=>el.inert),true);
    phase='new';await log.locator('#wlCall').fill('LATEST');await log.locator('#wlFilter [type=submit]').click();await log.waitForFunction(()=>document.getElementById('wlRows').textContent.includes('LATEST'));finish.resolve();await log.waitForLoadState('networkidle');assert.ok(!(await log.locator('#wlRows').textContent()).includes('STALE'));
-   phase='error';await log.locator('#wlRefresh').click();await log.waitForFunction(()=>document.getElementById('wlStatus').textContent==='Fixture unavailable');assert.match(await log.locator('#wlRows').textContent(),/LATEST/);assert.equal(await log.locator('#wlRows').evaluate(el=>el.inert),false);
+   phase='error';await log.locator('#wlRefresh').click();await log.waitForFunction(()=>document.getElementById('wlStatus').textContent.trim()==='Fixture unavailable');assert.match(await log.locator('#wlRows').textContent(),/LATEST/);assert.equal(await log.locator('#wlRows').evaluate(el=>el.inert),false);
    assert.ok(await log.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));await log.screenshot({path:path.join(os.tmpdir(),`qsl-responsive-${width}.png`)});
-   phase='forbidden';await log.locator('#wlRefresh').click();await log.waitForFunction(()=>document.getElementById('wlStatus').textContent==='Fixture access denied');assert.equal(await log.locator('#wlRows tr').count(),0,'Revoked access clears existing rows');
+   phase='forbidden';await log.locator('#wlRefresh').click();await log.waitForFunction(()=>document.getElementById('wlStatus').textContent.trim()==='Fixture access denied');assert.equal(await log.locator('#wlRows tr').count(),0,'Revoked access clears existing rows');
    assert.deepEqual(errors,[]);await log.close();
   }
   console.log('PASS: 1000 records on card shipping filtered locally (address search, stage tab, no requests), editor opens the right record, list kept during a slow refresh, retained QSO rows, newest result only, failure recovery and permission clearing; desktop/mobile. Mock APIs only.');

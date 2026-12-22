@@ -53,7 +53,7 @@ function adif_band_for_mhz(float $mhz): string {
 
 /**
  * One ADIF record -> local log columns. Throws InvalidArgumentException with a readable reason.
- * Frequencies: ADIF uses MHz; the local log (like Wavelog) stores Hz.
+ * Frequencies: ADIF uses MHz; the local log stores Hz.
  */
 function adif_record_to_local(array $r, int $stationId): array {
     $call = strtoupper(trim($r['CALL'] ?? ''));
@@ -82,22 +82,11 @@ function adif_record_to_local(array $r, int $stationId): array {
         'raw' => $raw, 'row_hash' => hash('sha256', $raw)];
 }
 
-/** Local log row (wavelog- or local-origin) -> ADIF field map with every stored detail. */
+/** Log row -> ADIF field map with every stored detail (raw = {"adif": {...}}). */
 function adif_from_local_row(array $row): array {
     $raw = json_decode((string) $row['raw'], true) ?: [];
-    $fields = [];
-    if (isset($raw['adif']) && is_array($raw['adif'])) $fields = $raw['adif'];
-    else foreach ($raw as $key => $value) {
-        if (!is_string($key) || !str_starts_with($key, 'COL_') || $value === null || $value === '' || in_array($key, ['COL_PRIMARY_KEY', 'COL_TIME_ON', 'COL_TIME_OFF', 'COL_FREQ', 'COL_FREQ_RX'], true)) continue;
-        $name = substr($key, 4);
-        if (preg_match('/^[0-9]{4}-[0-9]{2}-[0-9]{2}( [0-9:]{8})?$/D', (string) $value)) $value = str_replace('-', '', substr((string) $value, 0, 10));
-        $fields[$name] = $value;
-    }
-    if (!isset($raw['adif'])) {
-        if (!empty($raw['COL_TIME_OFF'])) { $fields['QSO_DATE_OFF'] = str_replace('-', '', substr($raw['COL_TIME_OFF'], 0, 10)); $fields['TIME_OFF'] = str_replace(':', '', substr($raw['COL_TIME_OFF'], 11, 8)); }
-        if (!empty($raw['COL_FREQ_RX']) && is_numeric($raw['COL_FREQ_RX'])) $fields['FREQ_RX'] = rtrim(rtrim(sprintf('%.6f', $raw['COL_FREQ_RX'] / 1000000), '0'), '.');
-    }
-    // Normalised columns always win (they reflect the latest synced/edited state).
+    $fields = isset($raw['adif']) && is_array($raw['adif']) ? $raw['adif'] : [];
+    // Normalised columns always win (they reflect the latest edited state).
     $fields['CALL'] = $row['call_sign']; $fields['QSO_DATE'] = str_replace('-', '', substr($row['time_on'], 0, 10)); $fields['TIME_ON'] = str_replace(':', '', substr($row['time_on'], 11, 8));
     $fields['BAND'] = $row['band']; $fields['MODE'] = $row['mode'];
     foreach (['submode' => 'SUBMODE', 'rst_sent' => 'RST_SENT', 'rst_rcvd' => 'RST_RCVD', 'gridsquare' => 'GRIDSQUARE', 'qsl_sent' => 'QSL_SENT', 'qsl_rcvd' => 'QSL_RCVD', 'eqsl_rcvd' => 'EQSL_QSL_RCVD'] as $col => $name) {

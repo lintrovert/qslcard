@@ -4,7 +4,8 @@ require __DIR__ . '/../backend/lib/notification-language.php';
 function verify_notice(bool $ok, string $message): void { if (!$ok) throw new RuntimeException($message); }
 foreach (['BA1TEST', 'B1ABC', 'VR2ABC', 'XX9A', 'BM2ABC', 'BN0A', 'BO2A', 'BP0A', 'BQ1A', 'BU2A', 'BV9P', 'BW0A', 'BX2A', 'VR2/K1ABC', 'ba1test/p'] as $call) verify_notice(notification_language($call) === 'zh', 'Chinese default: ' . $call);
 foreach (['K1ABC', 'JA1ABC', 'DL1ABC', 'BY', 'AB1C', ''] as $call) verify_notice(notification_language($call) === 'en', 'English default: ' . $call);
-$name = 'qsl_notice_test_' . bin2hex(random_bytes(5)); $remoteName = $name . '_wl'; $root = sys_get_temp_dir() . '/' . $name;
+require __DIR__ . '/log-fixture.php';
+$name = 'qsl_notice_test_' . bin2hex(random_bytes(5)); $root = sys_get_temp_dir() . '/' . $name;
 $pdo = new PDO('mysql:host=127.0.0.1;port=3306;charset=utf8mb4', getenv('QSL_TEST_DB_USER') ?: 'root', getenv('QSL_TEST_DB_PASSWORD') ?: '', [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC]);
 $server = null;
 function notice_http(string $path, ?array $data = null, string $method = 'GET', bool $authorized = true): array {
@@ -17,22 +18,17 @@ function notice_http(string $path, ?array $data = null, string $method = 'GET', 
 }
 function notice_messages(): array { global $root; return is_file($root . '/messages') ? file($root . '/messages', FILE_IGNORE_NEW_LINES) : []; }
 try {
-    foreach ([$name, $remoteName] as $dbName) $pdo->exec('CREATE DATABASE `' . $dbName . '` CHARACTER SET utf8mb4');
-    $pdo->exec('USE `' . $remoteName . '`');
-    $pdo->exec('CREATE TABLE station_profile (station_id INT PRIMARY KEY,station_callsign VARCHAR(32),oqrs INT)');
-    $pdo->exec("INSERT INTO station_profile VALUES (1,'BA1TEST',1),(2,'OTHER',1)");
-    $pdo->exec('CREATE TABLE oqrs (id INT AUTO_INCREMENT PRIMARY KEY,`date` DATE,`time` TIME,band VARCHAR(10),mode VARCHAR(12),requestcallsign VARCHAR(32),station_id INT,note TEXT,email TEXT,qslroute VARCHAR(1),status INT,qsoid BIGINT NULL) ENGINE=InnoDB');
+    $pdo->exec('CREATE DATABASE `' . $name . '` CHARACTER SET utf8mb4'); $pdo->exec('USE `' . $name . '`');
+    foreach (['stations.sql', 'qso-log.sql'] as $file) $pdo->exec(file_get_contents(__DIR__ . '/../database/' . $file));
+    fixture_station($pdo, 1, 'BA1TEST');
     mkdir($root . '/public/api', 0700, true); mkdir($root . '/backend/lib', 0700, true); mkdir($root . '/database');
     require __DIR__.'/vault-fixture.php';copy_vault_fixture($root);
     foreach (glob(__DIR__ . '/../database/*.sql') as $file) copy($file, $root . '/database/' . basename($file));
     foreach (glob(__DIR__ . '/../backend/lib/*.php') as $file) copy($file, $root . '/backend/lib/' . basename($file));
-    foreach (['cards.php', 'public.php', 'oqrs.php', 'notification-settings.php', 'notifications.php','shipments.php','reply-plans.php','business-audit.php','home.php','sync.php'] as $file) copy(__DIR__ . '/../public/api/' . $file, $root . '/public/api/' . $file);
+    foreach (['cards.php', 'public.php', 'oqrs.php', 'notification-settings.php', 'notifications.php','shipments.php','reply-plans.php','business-audit.php','home.php'] as $file) copy(__DIR__ . '/../public/api/' . $file, $root . '/public/api/' . $file);
     $db = ['host' => '127.0.0.1', 'port' => 3306, 'database' => $name, 'username' => getenv('QSL_TEST_DB_USER') ?: 'root', 'password' => getenv('QSL_TEST_DB_PASSWORD') ?: ''];
-    $config = ['db' => $db, 'app' => ['site_name' => 'QSL Test', 'admin_token' => 'notice-test-token'], 'wavelog' => ['callsign' => 'BA1TEST', 'site_url' => 'https://example.test'], 'mail' => ['enabled' => true, 'from_address' => 'fixture@example.test'], 'notifications' => ['enabled' => true]];
-    $config['wavelog']['token']='wl2_notice_fixture';
+    $config = ['db' => $db, 'app' => ['site_name' => 'QSL Test', 'admin_token' => 'notice-test-token'], 'mail' => ['enabled' => true, 'from_address' => 'fixture@example.test'], 'notifications' => ['enabled' => true]];
     file_put_contents($root . '/backend/config.php', '<?php return ' . var_export($config, true) . ';');
-    file_put_contents($root . '/backend/wavelog-db.config.php', '<?php return ' . var_export(array_replace($db, ['database' => $remoteName]), true) . ';');
-    file_put_contents($root . '/backend/oqrs.config.php', '<?php return ' . var_export(['enabled' => true, 'station_ids' => [1], 'database_config' => $root . '/backend/wavelog-db.config.php'], true) . ';');
     file_put_contents($root . '/backend/lib/mailer.php', <<<'PHP'
 <?php
 class NoticeFixtureMailer {
@@ -50,7 +46,7 @@ PHP
     );
     $socket = stream_socket_server('tcp://127.0.0.1:0'); $port = (int) substr(strrchr(stream_socket_get_name($socket, false), ':'), 1); fclose($socket);
     $server = proc_open([PHP_BINARY, '-S', '127.0.0.1:' . $port, '-t', $root], [['pipe','r'],['file',$root . '/server.log','a'],['file',$root . '/server.log','a']], $pipes, $root);
-    for ($i = 0; $i < 30; $i++) { if (notice_http('notification-settings.php')[0] === 200) break; usleep(100000); }
+    for ($i = 0; $i < 150; $i++) { if (notice_http('notification-settings.php')[0] === 200) break; usleep(100000); }
     $pdo->exec('USE `' . $name . '`');
     verify_notice(notice_http('notification-settings.php', null, 'GET', false)[0] === 401, 'Public template access');
     verify_notice(notice_http('notifications.php?callsign=BG1ABC', null, 'GET', false)[0] === 401, 'Public email access');
@@ -77,11 +73,11 @@ PHP
     $settings['enabled'] = true; verify_notice(notice_http('notification-settings.php', $settings, 'PUT')[0] === 200, 'Shipping notice switched on');
     $request = ['station_id'=>1,'callsign'=>'VR2ABC','date'=>'2026-01-01','time'=>'12:00','band'=>'20m','mode'=>'SSB','qslroute'=>'D','email'=>'visitor@example.test','address'=>'Fixture address','message'=>'Fixture message'];
     verify_notice(notice_http('oqrs.php', $request, 'POST', false)[0] === 200, 'Public request failed');
-    $stored = $pdo->query('SELECT * FROM `' . $remoteName . '`.oqrs')->fetch();
-    verify_notice(strpos($stored['note'], '[QSL-NOTIFY-LANG:zh]') === 0, 'Automatic language not retained');
+    $stored = $pdo->query('SELECT * FROM qsl_reply_plans')->fetch();
+    verify_notice($stored['notice_language'] === 'zh' && $stored['notes'] === 'Fixture message' && $stored['approval'] === 'pending', 'Automatic language not retained');
     $duplicate = $request; $duplicate['email'] = 'attacker@example.test';
     notice_http('oqrs.php', $duplicate, 'POST', false);
-    verify_notice($pdo->query('SELECT email FROM `' . $remoteName . '`.oqrs')->fetchColumn() === $request['email'], 'Duplicate overwrote recipient');
+    verify_notice($pdo->query('SELECT GROUP_CONCAT(email) FROM qsl_reply_plans')->fetchColumn() === $request['email'], 'Duplicate overwrote recipient');
     $matches = notice_http('notifications.php?callsign=VR2ABC');
     verify_notice($matches[0] === 200 && count($matches[1]['data']) === 1 && $matches[1]['data'][0]['language'] === 'zh', 'Request lookup failed');
     $card = ['call_sign'=>'VR2ABC','sent_date'=>'2026-01-01','address'=>'Fixture address','notification'=>['request_id'=>(int)$stored['id'],'email'=>'forged@example.test','language'=>'en']];
@@ -151,9 +147,9 @@ PHP
     file_put_contents($root . '/mode', '');
     verify_notice(notice_http('notifications.php', ['card_id'=>$unknown['id'],'confirm_unknown'=>true], 'POST')[1]['data']['status'] === 'sent', 'Confirmed retry failed');
     foreach (['ja','fr','ru'] as $language) {
-        $native = $pdo->prepare('INSERT INTO `' . $remoteName . '`.oqrs (`date`,`time`,band,mode,requestcallsign,station_id,email,note,qslroute,status) VALUES (?,?,?,?,?,?,?,?,?,0)');
-        $native->execute(['2026-01-01','12:00','20m','SSB','K2ABC',1,'language@example.test','[QSL-NOTIFY-LANG:'.$language."]\n",'D']);
-        $translated = $manual; $translated['call_sign'] = 'K2ABC'; $translated['notification'] = ['request_id'=>(int)$pdo->lastInsertId()];
+        $pdo->exec('DELETE FROM qsl_oqrs_rate_limits');
+        verify_notice(notice_http('oqrs.php', array_replace($request, ['callsign' => 'K2ABC', 'time' => ['ja' => '12:00', 'fr' => '13:00', 'ru' => '14:00'][$language], 'email' => 'language@example.test', 'language' => $language]), 'POST', false)[0] === 200, 'Request in ' . $language);
+        $translated = $manual; $translated['call_sign'] = 'K2ABC'; $translated['notification'] = ['request_id'=>(int)$pdo->query("SELECT MAX(id) FROM qsl_reply_plans WHERE call_sign='K2ABC'")->fetchColumn()];
         $entry = notice_http('cards.php', $translated, 'POST')[1]['data'];
         verify_notice($entry['notification_language'] === $language, 'Request language lost');
         $translated['notification'] = ['email'=>'language@example.test'];
@@ -170,10 +166,10 @@ PHP
     require __DIR__.'/shipment-request-cases.php';
     require __DIR__.'/request-details-cases.php';
     require __DIR__.'/notification-status-cases.php';
-    echo "PASS: automatic language, OQRS recipient protection, create/edit remain draft, first print/manual send, repeated print/send deduplication, custom templates, public privacy, connection failure and uncertain retry, disable switch and unified shipment requests. Isolated local databases and mock mailer only.\n";
+    echo "PASS: automatic language, request recipient protection, create/edit remain draft, first print/manual send, repeated print/send deduplication, custom templates, public privacy, connection failure and uncertain retry, disable switch and unified shipment requests. Isolated local databases and mock mailer only.\n";
 } finally {
     if (is_resource($server)) {proc_terminate($server); proc_close($server);}
-    foreach ([$name, $remoteName] as $dbName) $pdo->exec('DROP DATABASE IF EXISTS `' . $dbName . '`');
+    $pdo->exec('DROP DATABASE IF EXISTS `' . $name . '`');
     if (is_dir($root) && strpos(realpath($root), realpath(sys_get_temp_dir()) . DIRECTORY_SEPARATOR . 'qsl_notice_test_') === 0) {
         foreach (new RecursiveIteratorIterator(new RecursiveDirectoryIterator($root, FilesystemIterator::SKIP_DOTS), RecursiveIteratorIterator::CHILD_FIRST) as $item) $item->isDir() ? rmdir($item->getPathname()) : unlink($item->getPathname());
         rmdir($root);

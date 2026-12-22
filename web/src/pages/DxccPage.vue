@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// DXCC map: every current DXCC entity (340, from Wavelog's entity list) as a dot at its position: green when worked
+// DXCC map: every current DXCC entity (from the bundled country file) as a dot at its position: green when worked
 // (or, with the switch, only when confirmed), red when not yet. Hovering a dot shows the entity, its region and the
 // latest QSOs there; clicking or picking it in the search box above the map moves the map to it and opens its QSOs.
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
@@ -22,13 +22,13 @@ let map: Leaflet = null, homeGrid = 'OM89XP'
 const markers = new Map<number, Leaflet>()
 
 const continents: Record<string, string> = { AF: '非洲', AN: '南极洲', AS: '亚洲', EU: '欧洲', NA: '北美洲', OC: '大洋洲', SA: '南美洲' }
-// Wavelog names are upper case ("ASIATIC RUSSIA"): shown in title case, short words kept small
+// entity names are shown in title case, short words kept small
 const titleCase = (name: string) => name.toLowerCase().replace(/(^|[\s\-(/.])([a-z])/g, (_, a, b) => a + b.toUpperCase()).replace(/\b(Of|And|The|De|Da|Du|Del|El|La|Le|Y|I|Is)\b/g, (m, _w, at) => (at === 0 ? m : m.toLowerCase()))
 const region = (e: Entity) => [t(continents[e.cont] || ''), e.cqz ? 'CQ ' + e.cqz : '', e.ituz ? 'ITU ' + e.ituz : ''].filter(Boolean).join(' · ')
 const done = (e: Entity) => !!e.worked && (confirmedOnly.value ? e.worked.confirmed > 0 : true)
 const doneCount = computed(() => entities.value.filter(done).length)
 
-// the search box: by entity name (Chinese is not in Wavelog's list) or prefix, best matches first
+// the search box: by entity name (English only) or prefix, best matches first
 const matches = computed(() => {
   const q = query.value.trim().toLowerCase()
   if (!q) return []
@@ -125,7 +125,7 @@ onBeforeUnmount(() => { map?.remove(); map = null })
 <template>
   <div class="mx-auto grid max-w-7xl gap-4">
     <div v-if="!configured" id="dxccNotConfigured" class="rounded-xl border bg-card p-6 text-sm text-muted-foreground">
-      {{ t('尚未配置 Wavelog，无法读取 DXCC 实体和通联记录。') }} <a href="/account#tab-wavelog" class="font-medium text-primary hover:underline">{{ t('前往 Wavelog 配置') }}</a>
+      {{ t('当前账号没有通联日志权限。') }}
     </div>
     <template v-else>
       <!-- search above the map, totals and legend -->
@@ -166,7 +166,7 @@ onBeforeUnmount(() => { map?.remove(); map = null })
         <div v-show="!loading && !loadError" id="dxccMap" ref="mapEl" class="h-[68vh] max-h-[760px] min-h-[360px] bg-[#e1e9eb]" />
         <p id="dxccMapStatus" role="status" class="border-t px-4 py-2 text-sm text-warning empty:hidden">{{ mapError ? t(mapError) : '' }}</p>
       </section>
-      <p class="text-xs text-muted-foreground">{{ t('实体列表与位置来自 Wavelog（与 ARRL 现行 DXCC 列表一致）；通联记录来自本站 LogBook。') }}</p>
+      <p class="text-xs text-muted-foreground">{{ t('实体列表与位置来自内置的 AD1C 国家文件（与 ARRL 现行 DXCC 列表一致）；通联记录来自本站 LogBook。') }}</p>
     </template>
   </div>
 </template>

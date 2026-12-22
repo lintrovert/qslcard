@@ -3,7 +3,7 @@
 // Maidenhead overlay) or a 3D globe. Layers on both: circles sized by QSO count, the same with routes from the station
 // (great circles on the globe), or the QSO heat (lib/heat) with small dots; the choice is remembered.
 // Filters: call sign, station, band, mode, UTC range. Tiles follow the QSO map's own setting or the shared default.
-// The squares are also listed in a table.
+// The squares are also listed in a table, and the QSOs themselves in the LogBook's QSO log right under the map (same filters).
 import { computed, defineAsyncComponent, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { CircleDot, Flame, Globe2, Grid3x3, LocateFixed, Map as MapIcon, Minus, Plus, RotateCcw, Search, Spline } from 'lucide-vue-next'
 import { api } from '@/lib/api'
@@ -17,11 +17,13 @@ import NativeSelect from '@/components/ui/NativeSelect.vue'
 import DateTimeParts from '@/components/DateTimeParts.vue'
 import { control } from '@/components/ui/control'
 import type { GlobeLayer, GlobePoint } from '@/components/maps/GlobeView.vue'
+import LogbookPage from '@/pages/LogbookPage.vue'
+import { stationLabel } from '@/lib/stations'
 
 const GlobeView = defineAsyncComponent(() => import('@/components/maps/GlobeView.vue'))   // d3 + land outlines load only for the globe
 
 interface Square { grid: string; qsos: number; calls: number; confirmed: number; last: string; bands: string[]; call_list: string[] }
-interface Payload { configured: boolean; map: MapSettings; origin_grid: string; squares?: Square[]; truncated?: boolean; total?: number; located?: number; bands?: string[]; modes?: string[]; stations?: number[] }
+interface Payload { configured: boolean; map: MapSettings; origin_grid: string; squares?: Square[]; truncated?: boolean; total?: number; located?: number; bands?: string[]; modes?: string[]; stations?: { id: number; callsign: string; name: string }[] }
 
 const remembered = (key: string) => { try { return localStorage.getItem(key) } catch { return null } }
 const remember = (key: string, value: string) => { try { localStorage.setItem(key, value) } catch { /* not remembered */ } }
@@ -30,6 +32,7 @@ const layers: { value: GlobeLayer; id: string; label: string; icon: typeof Splin
   { value: 'dots', id: 'qsoMapDots', label: '圆点', icon: CircleDot }, { value: 'lines', id: 'qsoMapLines', label: '连线', icon: Spline }, { value: 'heat', id: 'qsoMapHeat', label: '热力图', icon: Flame }]
 const layer = ref<GlobeLayer>(layers.find(l => l.value === remembered('qsl_qso_map_layer'))?.value || 'lines')
 const filters = reactive({ keyword: '', station: '', band: '', mode: '', since: '', until: '' })
+const applied = ref({ ...filters })   // the query the map shows: the log under it follows this, not half-typed fields
 const data = ref<Payload | null>(null), loading = ref(true), error = ref(''), mapError = ref('')
 const showGrid = ref(false)
 const form = ref<HTMLFormElement>(), mapEl = ref<HTMLElement>(), globe = ref<{ reset(): void; zoomIn(): void; zoomOut(): void }>()
@@ -50,7 +53,6 @@ const statusLine = computed(() => {
   if (error.value) return t(error.value)
   const d = data.value
   if (!d) return ''
-  if (!d.configured) return t('尚未连接 Wavelog，QSO 地图暂无数据。')
   if (!squares.value.length) return t('没有符合条件且带网格的 QSO。')
   return t('{0} 个网格，{1} 条 QSO（共 {2} 条，其余没有网格）', [squares.value.length, d.located ?? 0, d.total ?? 0]) + (d.truncated ? ' · ' + t('只显示 QSO 最多的 {0} 个网格', [squares.value.length]) : '')
 })
@@ -126,6 +128,7 @@ async function load() {
   if (filters.mode) query.set('mode', filters.mode)
   if (filters.since) query.set('qso_since', filters.since)
   if (filters.until) query.set('qso_until', filters.until)
+  applied.value = { ...filters, keyword: filters.keyword.trim() }
   try {
     const [payload] = await Promise.all([api<Payload>('/qso-map.php?' + query, { cache: 'no-store' }), loadMapLibraries()])
     const first = !data.value
@@ -156,7 +159,7 @@ onBeforeUnmount(() => { map?.remove(); map = null; expose() })
         <NativeSelect id="qsoMapMode" v-model="filters.mode"><option value="">{{ t('全部模式') }}</option><option v-for="mode in data?.modes || []" :key="mode" :value="mode">{{ mode }}</option></NativeSelect>
       </Field>
       <Field v-if="(data?.stations?.length || 0) > 1" :label="t('台站')" for="qsoMapStation">
-        <NativeSelect id="qsoMapStation" v-model="filters.station"><option value="">{{ t('全部台站') }}</option><option v-for="id in data!.stations" :key="id" :value="String(id)">{{ t('台站 {0}', [id]) }}</option></NativeSelect>
+        <NativeSelect id="qsoMapStation" v-model="filters.station"><option value="">{{ t('全部台站') }}</option><option v-for="s in data!.stations" :key="s.id" :value="String(s.id)">{{ stationLabel(s) }}</option></NativeSelect>
       </Field>
       <Field :label="t('起始通联时间（UTC）')" for="qsoMapSinceYear" class="lg:col-span-2">
         <DateTimeParts v-model="filters.since" id-prefix="qsoMapSince" time-optional />
@@ -206,6 +209,8 @@ onBeforeUnmount(() => { map?.remove(); map = null; expose() })
       </div>
       <p id="qsoMapStatus" role="status" :class="['border-t px-4 py-2 text-sm', error ? 'text-destructive' : 'text-muted-foreground']">{{ statusLine }}<template v-if="mapError && view === 'map'"> · <span class="text-warning">{{ t(mapError) }}</span></template></p>
     </section>
+
+    <LogbookPage embedded :filter="applied" @changed="load" />
 
     <details v-if="squares.length" id="qsoMapTable" class="rounded-xl border bg-card px-4 py-3 text-sm shadow-xs">
       <summary class="cursor-pointer font-medium">{{ t('以表格查看') }}</summary>

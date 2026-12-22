@@ -73,7 +73,7 @@ const couriers=[{code:'sf',names:{zh:'顺丰速运',en:'SF Express'}},{code:'dhl
  {const page=await browser.newPage({locale:'zh-CN',viewport:{width:1280,height:900}});await page.addInitScript(()=>sessionStorage.setItem('qsl_admin_token','fixture'));const puts=[];
   await page.route('**/api/**',r=>{const e=new URL(r.request().url()).pathname.split('/').pop();
    if(e==='request-options.php'){if(r.request().method()==='PUT')puts.push(r.request().postDataJSON());return r.fulfill({json:{data:{eqsl_enabled:false,eqsl_notice:'x',eqsl_notices:{zh:'x'},eqsl_notices_written:{zh:'x'},eyeball_requires_card:puts.length?puts.at(-1).eyeball_requires_card:true}}});}
-   return r.fulfill({json:{data:e==='site.php'?{site_name:'T',requests_available:true,wavelog_available:true}:{}}})});
+   return r.fulfill({json:{data:e==='site.php'?{site_name:'T',requests_available:true,log_available:true}:{}}})});
   await page.goto('http://127.0.0.1:8090/account#tab-site');await page.waitForSelector('#eyeballRequiresCard');
   assert.equal(await page.getAttribute('#eyeballRequiresCard','aria-checked'),'true','On by default');
   await page.click('#eyeballRequiresCard');await page.click('#eqslSettingsForm button[type=submit]');
@@ -85,7 +85,7 @@ const couriers=[{code:'sf',names:{zh:'顺丰速运',en:'SF Express'}},{code:'dhl
   const card=(id,call,p)=>({id:-id,record_no:'',call_sign:call,address:'Addr',created_at:'2026-11-18 10:00:00',sent_date:null,received_date:null,status:'pending',flow_status:'review',incoming_card_received:0,plan:p});
   await page.route('**/api/**',r=>{const e=new URL(r.request().url()).pathname.split('/').pop();
    if(e==='shipments.php')return r.fulfill({json:{data:{cards:[card(5,'BV2XYZ',plan(5,'eyeball','Eyeball：对方已寄出卡片（快递：顺丰速运，单号 SF123456）\n73')),card(6,'JA1AAA',plan(6,'request',''))],requests_allowed:true,sync_error:'',import:{imported:0,has_more:false},mail_enabled:false}}});
-   return r.fulfill({json:{data:e==='site.php'?{site_name:'T',requests_available:true,wavelog_available:true}:{}}})});
+   return r.fulfill({json:{data:e==='site.php'?{site_name:'T',requests_available:true,log_available:true}:{}}})});
   await page.goto('http://127.0.0.1:8090/shipments');await page.waitForSelector('[data-card-id="-5"]');
   const eb=page.locator('[data-card-id="-5"]');
   assert.equal((await eb.locator('.eyeball-tag').textContent()).trim(),'EB');assert.match(await eb.textContent(),/Eyeball 申请/);

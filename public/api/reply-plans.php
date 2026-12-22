@@ -5,19 +5,13 @@ require __DIR__.'/../../backend/lib/reply-sync.php';
 require __DIR__.'/../../backend/lib/request-bundles.php';
 handle_cors();header('Cache-Control: no-store');require_admin();
 try {
-    if(!empty($GLOBALS['platform_tenant'])&&!platform_permissions($GLOBALS['platform_tenant'])['wavelog'])json_response(['error'=>'当前账号没有 Wavelog 权限。'],403);
+    if(!logbook_allowed())json_response(['error'=>'当前账号没有通联日志权限。'],403);
     $pdo=db();$method=$_SERVER['REQUEST_METHOD'];
     $requestsAllowed=empty($GLOBALS['platform_tenant'])||platform_permissions($GLOBALS['platform_tenant'])['requests'];
     if($method==='GET'){
         $filter=$_GET['filter']??'pending';if(!in_array($filter,['pending','review','declined','replied','all'],true))throw new InvalidArgumentException('排期筛选无效。');
         $keyword=$_GET['keyword']??'';if(!is_string($keyword)||strlen($keyword)>32)throw new InvalidArgumentException('呼号过长。');
-        $import=['imported'=>0,'has_more'=>false];$syncError='';
-        if(($_GET['sync']??'')==='1'){
-            if(!$requestsAllowed)json_response(['error'=>'当前账号没有来卡申请权限。'],403);
-            try{$bridge=oqrs_config();if(empty($bridge['enabled']))throw new InvalidArgumentException('请先配置 Wavelog 数据库连接。');$import=reply_import_requests($pdo,$bridge);}
-            catch(Throwable $e){if($e instanceof InvalidArgumentException)$syncError=$e->getMessage();else{$problem=receipt_db_problem($e,'QSL 申请同步');$syncError=$problem['message'].' '.$problem['debug'];}}
-        }
-        $page=max(1,min(100000,(int)($_GET['page']??1)));$where="(received=1 OR origin IN ('request','both','eyeball')) AND bundle_of IS NULL";$params=[];
+        $page=max(1,min(100000,(int)($_GET['page']??1)));$where="source=? AND (received=1 OR origin IN ('request','both','eyeball')) AND bundle_of IS NULL";$params=[qso_log_key($pdo)];
         if($filter==='pending')$where.=" AND approval='approved' AND replied=0 AND scheduled=1";
         elseif($filter==='review')$where.=" AND approval='pending'";
         elseif($filter==='declined')$where.=" AND approval='declined'";
@@ -25,7 +19,7 @@ try {
         if(trim($keyword)!==''){$where.=" AND call_sign LIKE ? ESCAPE '!'";$params[]='%'.strtr(trim($keyword),['!'=>'!!','%'=>'!%','_'=>'!_']).'%';}
         $s=$pdo->prepare('SELECT COUNT(*) FROM qsl_reply_plans WHERE '.$where);$s->execute($params);$total=(int)$s->fetchColumn();
         $s=$pdo->prepare('SELECT * FROM qsl_reply_plans WHERE '.$where.' ORDER BY planned_date IS NULL,planned_date,id DESC LIMIT 25 OFFSET '.(($page-1)*25));$s->execute($params);
-        json_response(['data'=>['rows'=>array_map('reply_public',$s->fetchAll()),'total'=>$total,'page'=>$page,'has_more'=>$page*25<$total,'mail_allowed'=>reply_mail_allowed(),'requests_allowed'=>$requestsAllowed,'import'=>$import,'sync_error'=>$syncError]]);
+        json_response(['data'=>['rows'=>array_map('reply_public',$s->fetchAll()),'total'=>$total,'page'=>$page,'has_more'=>$page*25<$total,'mail_allowed'=>reply_mail_allowed(),'requests_allowed'=>$requestsAllowed]]);
     }
     if(!in_array($method,['PUT','POST'],true))json_response(['error'=>'不支持的请求方法。'],405);
     $input=read_json();$bundled=null;$id=filter_var($input['id']??null,FILTER_VALIDATE_INT);if(!$id||$id<1)throw new InvalidArgumentException('排期编号无效。');
@@ -33,10 +27,10 @@ try {
     reply_plan_lock($pdo,$peek);
     $pdo->beginTransaction();$s=$pdo->prepare('SELECT *,notice_attempted_at<DATE_SUB(UTC_TIMESTAMP(),INTERVAL 5 MINUTE) AS stale FROM qsl_reply_plans WHERE id=? FOR UPDATE');$s->execute([$id]);$row=$s->fetch();
     if(!$row)throw new ReplyPlanConflict('记录已变更，请刷新。');
-    $qso=['_plan_id'=>$id,'COL_PRIMARY_KEY'=>$row['qso_id'],'COL_CALL'=>$row['call_sign'],'COL_TIME_ON'=>$row['qso_time'],'station_id'=>$row['station_id'],'COL_BAND'=>$row['band'],'COL_MODE'=>$row['mode']];
+    $qso=['_plan_id'=>$id,'qso_id'=>$row['qso_id'],'call_sign'=>$row['call_sign'],'time_on'=>$row['qso_time'],'station_id'=>$row['station_id'],'band'=>$row['band'],'mode'=>$row['mode'],'submode'=>''];
     if($method==='PUT'){
         if(!is_array($input['reply_plan']??null))throw new InvalidArgumentException('请填写回卡资料。');
-        reply_save($pdo,$qso,$row['source'],$row['remote_source'],(bool)$row['received'],$input['reply_plan']);
+        reply_save($pdo,$qso,(bool)$row['received'],$input['reply_plan']);
     } else {
         $action=$input['action']??'';
         if(in_array($action,['approve','decline','ship','sync','incoming','restore','delete','bundle'],true)){
@@ -49,9 +43,9 @@ try {
             }
             if($action==='delete'){
                 if(!$requestsAllowed)throw new InvalidArgumentException('当前账号没有申请审核权限。');
-                request_plan_for($pdo,$id);$removed=request_delete($pdo,$row);
-                business_audit($pdo,'plan_delete','plan',(string)$id,['call_sign'=>$row['call_sign'],'count'=>$removed['wavelog_requests']]);
-                $pdo->commit();json_response(['data'=>['deleted'=>true,'wavelog_requests'=>$removed['wavelog_requests']]]);
+                request_plan_for($pdo,$id);request_delete($pdo,$row);
+                business_audit($pdo,'plan_delete','plan',(string)$id,['call_sign'=>$row['call_sign']]);
+                $pdo->commit();json_response(['data'=>['deleted'=>true]]);
             }
             if($action==='restore'){if(!$requestsAllowed)throw new InvalidArgumentException('当前账号没有申请审核权限。');request_restore($pdo,$row);}
             if(in_array($action,['approve','decline'],true)){
@@ -62,10 +56,10 @@ try {
                 request_bundle_follow($pdo,$id);
             }elseif($action==='ship'){
                 if($row['approval']!=='approved'||!$row['scheduled']||$row['replied'])throw new ReplyPlanConflict('只有待回卡记录可以确认寄出。');
-                if(!$row['qso_id']&&$row['origin']!=='eyeball')throw new InvalidArgumentException('请先在 Wavelog 匹配正确 QSO，并同步申请。');
+                if(!$row['qso_id']&&$row['origin']!=='eyeball')throw new InvalidArgumentException('这条申请还没有对应的 QSO，请先核对日志。');
                 if(empty($input['sent_date']))throw new InvalidArgumentException('请填写实际寄出日期。');
                 $data=array_merge($row,['replied'=>true,'scheduled'=>false,'dispatched_date'=>$input['sent_date'],'send_notice'=>false]);
-                reply_save($pdo,$qso,$row['source'],$row['remote_source'],(bool)$row['received'],$data);
+                reply_save($pdo,$qso,(bool)$row['received'],$data);
                 request_bundle_follow($pdo,$id);   // the envelope's other QSOs are mailed with it
             }elseif($action==='incoming'){
                 // Eyeball requests have no QSO (so no receipt page): the other station's card is confirmed here, with its date

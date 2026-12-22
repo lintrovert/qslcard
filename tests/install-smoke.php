@@ -28,14 +28,19 @@ try {
     copy(__DIR__ . '/../public/api/security-events.php', $root . '/public/api/security-events.php');
     copy(__DIR__ . '/../public/api/email-verification.php', $root . '/public/api/email-verification.php');
     $pdo->exec('CREATE DATABASE `' . $name . '`');
-    $input = ['site_name' => 'Installer Test', 'db_host' => '127.0.0.1', 'db_port' => '3306', 'db_name' => $name, 'db_username' => getenv('QSL_TEST_DB_USER') ?: 'root', 'db_password' => getenv('QSL_TEST_DB_PASSWORD') ?: '', 'admin_username' => 'testadmin', 'admin_password' => 'abcd1234', 'admin_password_confirm' => 'abcd1234'];
+    $input = ['site_name' => 'Installer Test', 'station_callsign' => 'ba1test', 'station_grid' => 'om89', 'db_host' => '127.0.0.1', 'db_port' => '3306', 'db_name' => $name, 'db_username' => getenv('QSL_TEST_DB_USER') ?: 'root', 'db_password' => getenv('QSL_TEST_DB_PASSWORD') ?: '', 'admin_username' => 'testadmin', 'admin_password' => 'abcd1234', 'admin_password_confirm' => 'abcd1234'];
     foreach(['abcdefg1','ABCDEFG1','Abcdefgh','abcdefg!','ABCDEFG!','1234567!'] as $password){$candidate=array_replace($input,['admin_password'=>$password,'admin_password_confirm'=>$password]);install_config($candidate);}
     foreach(['abcdef1','abcdefgh','ABCDEFGH','12345678','!!!!!!!!'] as $password){$candidate=array_replace($input,['admin_password'=>$password,'admin_password_confirm'=>$password]);try{install_config($candidate);throw new LogicException('Weak installer password accepted');}catch(RuntimeException $error){ensure($error->getMessage()===QSL_PASSWORD_RULE,'Wrong policy error');}}
+    foreach ([['station_callsign' => ''], ['station_callsign' => 'TEST'], ['station_callsign' => 'BA1 TEST'], ['station_grid' => 'ZZ99']] as $wrong) {
+        try { install_config(array_replace($input, $wrong)); throw new LogicException('Installer accepted station ' . json_encode($wrong)); } catch (RuntimeException $error) { }
+    }
     $bad = $input; $bad['db_name'] = 'missing_' . $name;
     try { run_install($root, $bad); throw new LogicException('Failed DB accepted'); } catch (RuntimeException $error) { ensure(!file_exists($root . '/backend/install.lock'), 'Failed install locked'); }
     run_install($root, $input);
     ensure((bool)$pdo->query("SHOW TABLES FROM `".$name."` LIKE 'qsl_platform_audit'")->fetchColumn(), 'Installer missed audit table');
     ensure(is_file($root . '/backend/install.lock'), 'Missing install lock');
+    $stations = $pdo->query('SELECT callsign,gridsquare,dxcc,requests,is_default FROM `' . $name . '`.qsl_stations')->fetchAll(PDO::FETCH_ASSOC);
+    ensure(count($stations) === 1 && $stations[0]['callsign'] === 'BA1TEST' && $stations[0]['gridsquare'] === 'OM89' && (int) $stations[0]['dxcc'] === 318 && (int) $stations[0]['requests'] === 1 && (int) $stations[0]['is_default'] === 1, 'First station: ' . json_encode($stations));
     $config = require $root . '/backend/config.php';
     ensure($config['app']['admin_email'] === '' && !$config['mail']['enabled'], 'Optional mail fields required');
     ensure(password_verify($input['admin_password'], $config['app']['admin_password_hash']), 'Password hash invalid');
@@ -85,7 +90,7 @@ try {
     ensure(http_call('/public/api/auth.php?action=remember', [], $token)[0] === 200, 'Session saved again');
     ensure(http_call('/public/api/auth.php?action=logout', [], $token)[0] === 200 && http_call('/public/api/cards.php', null, $token)[0] === 401, 'Signing out ends a saved session');
     $token = http_call('/public/api/auth.php', ['username' => 'testadmin', 'password' => $input['admin_password']])[1]['data']['token'];
-    foreach (['qsl_platform_audit' => 'settings.php', 'qsl_owner_settings' => 'settings.php', 'qsl_map_settings' => 'account.php', 'qsl_card_images' => 'received.php', 'qsl_incoming_details' => 'cards.php', 'qsl_wavelog_links' => 'cards.php', 'admin_login_attempts' => 'settings.php'] as $table => $api) {
+    foreach (['qsl_platform_audit' => 'settings.php', 'qsl_owner_settings' => 'settings.php', 'qsl_map_settings' => 'account.php', 'qsl_card_images' => 'received.php', 'qsl_incoming_details' => 'cards.php', 'qsl_card_qsos' => 'cards.php', 'admin_login_attempts' => 'settings.php'] as $table => $api) {
         $pdo->exec('DROP TABLE `' . $name . '`.`' . $table . '`');
         foreach(glob($root.'/backend/cache/schema-*.cache')?:[] as $cache)unlink($cache);
         ensure(http_call('/public/api/' . $api, null, $token)[0] === 200, 'Runtime auto schema failed: ' . $table);
@@ -313,8 +318,7 @@ try {
     preg_match('/name="csrf" value="([a-f0-9]+)"/', $html, $match);
     ensure(isset($match[1]), 'CSRF field missing');
     $input['csrf'] = $match[1]; $input['confirm_install'] = 'on';
-    $input['wavelog_enabled'] = 'on'; $input['wavelog_site'] = 'https://example.test/logger';
-    $input['wavelog_callsign'] = 'TEST'; $input['wavelog_token'] = 'wl2_fixture';
+    $input['station_callsign'] = 'BA2OTHER';
     $input['admin_email'] = 'admin@example.test';
     $input['mail_enabled'] = 'on'; $input['mail_transport'] = 'smtp';
     $input['mail_from_address'] = 'sender@example.test'; $input['smtp_host'] = 'smtp.example.test';
@@ -326,14 +330,12 @@ try {
     ensure(curl_getinfo($curl, CURLINFO_HTTP_CODE) === 200 && strpos($html, '安装完成') !== false, 'HTTP installation failed: ' . ($installError[1] ?? 'No alert'));
     curl_close($curl);
     $config = require $root . '/backend/config.php';
-    ensure($config['wavelog']['site_url'] === 'https://example.test/logger', 'Wavelog configuration missing');
-    ensure($config['wavelog']['token']===$input['wavelog_token'],'Encrypted installed token cannot be read');
-    ensure(!str_contains(file_get_contents($root.'/backend/config.php'),$input['wavelog_token']),'Installer wrote plaintext Wavelog token');
+    ensure($pdo->query('SELECT GROUP_CONCAT(callsign) FROM `' . $name . '`.qsl_stations')->fetchColumn() === 'BA1TEST', 'Reinstall changed the stations');
     ensure($config['app']['admin_email'] === 'admin@example.test' && $config['mail']['enabled'] && $config['mail']['password'] === 'smtp-fixture-secret', 'Mail configuration missing');
     ensure(strpos(file_get_contents($root . '/public/config.js'), 'smtp-fixture-secret') === false, 'SMTP secret leaked to frontend');
     $publicSettings = http_call('/public/api/site.php')[2];
     ensure(strpos($publicSettings, 'smtp-fixture-secret') === false && strpos($publicSettings, 'admin@example.test') === false, 'Private email settings exposed');
-    ensure(strpos(file_get_contents($root . '/public/config.js'), 'wl2_fixture') === false, 'Frontend secret leak');
+    ensure(strpos(file_get_contents($root . '/public/config.js'), $input['admin_password']) === false, 'Frontend secret leak');
     ensure(is_file($root . '/backend/install.lock'), 'HTTP install did not lock');
     ensure((int) $pdo->query('SELECT COUNT(*) FROM qsl_cards')->fetchColumn() === 1, 'HTTP reinstall lost data');
     ensure((int) $pdo->query('SELECT incoming_card_received FROM qsl_cards LIMIT 1')->fetchColumn() === 0, 'Legacy table migration failed');
@@ -343,7 +345,7 @@ try {
     $legacy['app']['admin_token'] = 'legacy-security-fixture';
     file_put_contents($root . '/backend/config.php', '<?php return ' . var_export($legacy, true) . ';');
     ensure(http_call($securityPath, $changeEmail, 'legacy-security-fixture')[0] === 409, 'Legacy token mode accepted credential modification');
-    echo "PASS: installation, auth, email/password update, validation and cooldown, effective mail recipient (stub only), old sessions revoked, configuration unchanged, data-preserving reinstall, legacy guard, logout, rate limit\n";
+    echo "PASS: installation with the first station, auth, email/password update, validation and cooldown, effective mail recipient (stub only), old sessions revoked, configuration unchanged, data-preserving reinstall, legacy guard, logout, rate limit\n";
 } finally {
     if (is_resource($server)) { proc_terminate($server); proc_close($server); }
     $pdo->exec('DROP DATABASE `' . $name . '`');

@@ -15,14 +15,13 @@ foreach (glob(__DIR__ . '/../backend/lib/*.php') as $file) copy($file, $root . '
 foreach (glob(__DIR__ . '/../backend/vendor/phpmailer/src/*.php') as $file) copy($file, $root . '/backend/vendor/phpmailer/src/' . basename($file));
 file_put_contents($root . '/backend/tenant-config/.vault-runtime.php', '<?php return ' . var_export(base64_encode(random_bytes(32)), true) . ';');
 require $root . '/backend/lib/credential-vault.php';
-require $root . '/backend/lib/credential-migration.php';
 require $root . '/backend/lib/mail-settings.php';
 $path = $root . '/backend/config.php';
 $readConfig = static function () use ($path) { if (function_exists('opcache_invalidate')) @opcache_invalidate($path, true); return (static fn(string $f) => require $f)($path); };
 $smtp = null;
 try {
     $mail = ['enabled' => true, 'transport' => 'smtp', 'host' => 'smtp.old.test', 'port' => 587, 'encryption' => 'tls', 'auth' => true, 'username' => 'station@old.test', 'password' => 'old-mail-secret', 'from_address' => 'station@old.test', 'from_name' => 'Old', 'reply_to' => '', 'timeout' => 15];
-    $config = ['wavelog' => ['site_url' => 'https://wl.test', 'token' => 'wl2_private_fixture'], 'db' => ['host' => '127.0.0.1', 'password' => 'fixed-db-password'], 'notifications' => ['enabled' => false], 'mail' => $mail, 'app' => ['site_name' => 'Fixture']];
+    $config = ['service' => ['site_url' => 'https://service.test', 'token' => 'private_service_token'], 'db' => ['host' => '127.0.0.1', 'password' => 'fixed-db-password'], 'notifications' => ['enabled' => false], 'mail' => $mail, 'app' => ['site_name' => 'Fixture']];
 
     // Validation and write-only password
     $public = mail_settings_public($mail);
@@ -43,18 +42,23 @@ try {
     $phpMail = mail_settings_validate(array_replace($same, ['transport' => 'mail']), $mail);
     mail_check($phpMail['host'] === '' && $phpMail['password'] === '', 'PHP mail transport drops SMTP credentials');
 
-    // Partial-vault config: secrets stay sealed, SMTP password now sealed too
-    file_put_contents($path, migration_config_code($path, $root, $config, true));
+    // Partly sealed config (one section, as early versions wrote it): it stays sealed, SMTP password now sealed too
+    file_put_contents($path, sealed_config_fixture($root, $config, 'service'));
     mail_check(str_contains(file_get_contents($path), 'old-mail-secret'), 'Fixture starts with plaintext SMTP password (current production format)');
     $updated = array_replace($mail, ['host' => 'smtp.new.test', 'password' => 'new-mail-secret']);
     $saved = site_config_write($root, function (array $c) use ($updated) { $c['mail'] = $updated; return $c; });
     $text = file_get_contents($path); $loaded = $readConfig();
     mail_check(str_contains($text, 'vault_open('), 'Vault format preserved');
-    foreach (['new-mail-secret', 'old-mail-secret', 'wl2_private_fixture'] as $secret) mail_check(!str_contains($text, $secret), 'No plaintext secret in config: ' . $secret);
-    mail_check($loaded === $saved && $loaded['mail'] === $updated && $loaded['wavelog'] === $config['wavelog'] && $loaded['db'] === $config['db'] && $loaded['app'] === $config['app'], 'Config round-trips exactly');
+    foreach (['new-mail-secret', 'old-mail-secret', 'private_service_token'] as $secret) mail_check(!str_contains($text, $secret), 'No plaintext secret in config: ' . $secret);
+    mail_check($loaded === $saved && $loaded['mail'] === $updated && $loaded['service'] === $config['service'] && $loaded['db'] === $config['db'] && $loaded['app'] === $config['app'], 'Config round-trips exactly');
     mail_check(array_keys($loaded) === array_keys($config), 'Top-level key order kept');
     mail_check(!glob($root . '/backend/.config-*'), 'No staging file left');
     if (PHP_OS_FAMILY !== 'Windows') mail_check((fileperms($path) & 0777) === 0600, 'config.php stays 0600');
+
+    // the format written now (whole sections sealed): changed again, still nothing in plain text
+    site_config_write($root, function (array $c) { $c['mail']['from_name'] = 'Second'; return $c; });
+    $text = file_get_contents($path); $loaded = $readConfig();
+    mail_check($loaded['mail']['from_name'] === 'Second' && $loaded['service'] === $config['service'] && !str_contains($text, 'private_service_token') && !str_contains($text, 'new-mail-secret'), 'Second change keeps both sections sealed');
 
     // A failing change leaves the file byte-identical
     $before = file_get_contents($path);

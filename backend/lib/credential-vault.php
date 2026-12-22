@@ -10,7 +10,7 @@ function vault_initialize(string $root,PDO $pdo): void {
         if($raw===false||strlen($raw)!==32)throw new RuntimeException('已有运行密钥无效，请从备份恢复，不可覆盖。');
         return;
     }
-    if((int)$pdo->query('SELECT COUNT(*) FROM qsl_integrations WHERE envelope IS NOT NULL')->fetchColumn()>0)throw new RuntimeException('已有加密配置但运行密钥缺失，请从备份恢复，不可重新生成。');
+    if((int)$pdo->query("SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='qsl_integrations'")->fetchColumn()>0&&(int)$pdo->query('SELECT COUNT(*) FROM qsl_integrations WHERE envelope IS NOT NULL')->fetchColumn()>0)throw new RuntimeException('已有加密配置但运行密钥缺失，请从备份恢复，不可重新生成。');
     if((int)$pdo->query("SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='qsl_recovery_mail'")->fetchColumn()>0&&(int)$pdo->query('SELECT COUNT(*) FROM qsl_recovery_mail')->fetchColumn()>0)throw new RuntimeException('已有加密邮件但运行密钥缺失，请从备份恢复，不可重新生成。');
     $file=@fopen($path,'x');if(!$file)throw new RuntimeException('无法初始化运行密钥，目录不可写或正在初始化。');
     $content='<?php return '.var_export(base64_encode(random_bytes(32)),true).';';

@@ -19,7 +19,7 @@ const osm='https://tile.openstreetmap.org/{z}/{x}/{y}.png';
    await page.addInitScript(theme=>{localStorage.setItem('qsl_theme',theme);localStorage.setItem('qsl_language','zh');sessionStorage.setItem('qsl_admin_token','fixture');},theme);
    await page.route('**/api/**',async route=>{
     const req=route.request(),name=new URL(req.url()).pathname.split('/').pop(),json=data=>route.fulfill({json:{data}});
-    if(name==='site.php')return json({site_name:'QSL Test',account_login:true,tenant_id:member?tenant:null,wavelog_available:false});
+    if(name==='site.php')return json({site_name:'QSL Test',account_login:true,tenant_id:member?tenant:null,log_available:false});
     if(name==='map-settings.php'){
      if(req.method()==='PUT'){const body=req.postDataJSON();writes.push(['map',body]);
       if(body.use_site===true)maps.use_site=true;else Object.assign(maps,{map_type:body.map_type,tile_url:body.tile_url,attribution:body.attribution,show_labels:body.show_labels?1:0,use_site:member?false:undefined});}
@@ -66,7 +66,7 @@ const osm='https://tile.openstreetmap.org/{z}/{x}/{y}.png';
    assert.equal(await page.locator('#mailboxTest').count(),0,'Nothing to test on the site mailbox');
    await page.click('label:has(#mailboxOwn)');await page.waitForSelector('#mailboxProvider');
    const fields=async()=>({host:await page.inputValue('#mailboxHost'),port:await page.inputValue('#mailboxPort'),enc:await page.inputValue('#mailboxEncryption'),
-     secret:(await page.locator('label[for=mailboxPassword]').textContent()).trim(),link:await page.locator('#mailboxGuideLink').getAttribute('href').catch(()=>null),guide:await page.textContent('#mailboxGuide')});
+     secret:(await page.locator('label[for=mailboxPassword]').textContent()).trim(),link:await page.locator('#mailboxGuideLink').getAttribute('href',{timeout:500}).catch(()=>null),guide:await page.textContent('#mailboxGuide')});
    let f=await fields();
    assert.deepEqual([f.host,f.port,f.enc,f.secret,f.link],['smtp.qq.com','465','ssl','授权码','https://help.mail.qq.com/detail/106/985'],'QQ preset');
    assert.match(f.guide,/密码框填写：授权码/);assert.match(f.guide,/生成授权码/);

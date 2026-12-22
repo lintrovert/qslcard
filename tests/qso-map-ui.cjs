@@ -17,19 +17,24 @@ const map = {map_type: 'xyz', tile_url: 'https://tile.openstreetmap.org/{z}/{x}/
   const browser = await chromium.launch({headless: true, channel: 'chrome'});
   try {
     for (const [width, theme] of [[1280, 'light'], [390, 'dark']]) {
-      const page = await browser.newPage({locale: 'zh-CN', viewport: {width, height: 900}, deviceScaleFactor: width < 600 ? 2 : 1}), errors = [], requests = [];
+      const page = await browser.newPage({locale: 'zh-CN', viewport: {width, height: 900}, deviceScaleFactor: width < 600 ? 2 : 1}), errors = [], requests = [], logRequests = [];
       await page.addInitScript(t => { localStorage.setItem('qsl_theme', t); sessionStorage.setItem('qsl_admin_token', 'fixture'); }, theme);
       page.on('pageerror', e => errors.push(e.message));
       let mode = 'ok';
       await page.route('https://tile.openstreetmap.org/**', r => r.fulfill({status: 204}));
       await page.route('**/api/**', r => {
         const url = new URL(r.request().url()), name = url.pathname.split('/').pop();
-        if (name === 'site.php') return r.fulfill({json: {data: {site_name: 'T', account_login: true, wavelog_available: true}}});
+        if (name === 'site.php') return r.fulfill({json: {data: {site_name: 'T', account_login: true, log_available: true}}});
         if (name === 'qso-map.php') {
           requests.push(Object.fromEntries(url.searchParams));
-          if (mode === 'off') return r.fulfill({json: {data: {configured: false, map, origin_grid: 'OM89XP'}}});
+          if (mode === 'off') return r.fulfill({json: {data: {configured: true, map, origin_grid: 'OM89XP', squares: [], truncated: false, total: 0, located: 0, bands: [], modes: [], stations: []}}});
           return r.fulfill({json: {data: {configured: true, map, origin_grid: 'OM89XP', squares, truncated: mode === 'many', total: 700, located: 580,
-            bands: ['15m', '160m', '20m', '40m', '6m', '2m', '70cm'], modes: ['CW', 'FT8', 'SSB'], stations: [1, 2]}}});
+            bands: ['15m', '160m', '20m', '40m', '6m', '2m', '70cm'], modes: ['CW', 'FT8', 'SSB'], stations: [{id: 1, callsign: 'BA1TEST', name: ''}, {id: 2, callsign: 'BA1TEST/P', name: 'Portable'}]}}});
+        }
+        // the LogBook's QSO log under the map
+        if (name === 'logbook.php') {
+          logRequests.push(Object.fromEntries(url.searchParams));
+          return r.fulfill({json: {data: {rows: [{id: 11, call: 'JA1ABC', qso_date: '2026-01-02 03:04:00', band: '20m', mode: 'FT8', frequency_hz: 14074000, rst_sent: '-10', rst_rcvd: '-12', receipt_indicators: {}}], meta: {total: 1, total_pages: 1, has_more: false}}}});
         }
         return r.fulfill({json: {data: {}}});
       });
@@ -84,6 +89,13 @@ const map = {map_type: 'xyz', tile_url: 'https://tile.openstreetmap.org/{z}/{x}/
       await page.locator('#qsoMapAll').click();
       assert.ok(await page.evaluate(() => qsoMap.getZoom() < 4));
 
+      // the LogBook's QSO log right under the map: rows, no filter form or row selection of its own
+      await page.waitForSelector('#qsoMapLog #wlRows tr');
+      assert.match(await page.locator('#qsoMapLog').textContent(), /QSO 日志[\s\S]*JA1ABC/);
+      assert.equal(await page.locator('#qsoMapLog #wlFilter, #qsoMapLog .wl-select, #qsoMapLog #logSyncBar').count(), 0, 'Embedded log: no own filters, selection or sync bar');
+      assert.ok(await page.evaluate(() => { const map = document.querySelector('section[aria-label="QSO 地图"]'); return map.nextElementSibling === document.getElementById('qsoMapLog'); }), 'Log right under the map');
+      assert.deepEqual(logRequests.at(-1), {resource: 'qso', page: '1'}, 'All QSOs at first');
+
       // filters: wavelength order, sent as query parameters; a half-typed date is refused
       assert.deepEqual(await page.locator('#qsoMapBand option').allTextContents(), ['全部波段', '160m', '40m', '20m', '15m', '6m', '2m', '70cm']);
       assert.ok(await page.locator('#qsoMapStation').isVisible(), 'Station filter shown when the log has several stations');
@@ -99,6 +111,9 @@ const map = {map_type: 'xyz', tile_url: 'https://tile.openstreetmap.org/{z}/{x}/
       await page.locator('#qsoMapFilter button[type=submit]').click();
       await page.waitForFunction(() => document.getElementById('qsoMapStatus')?.textContent.includes('只显示'));
       assert.deepEqual(requests.shift(), {keyword: 'ja1', station_id: '2', band: '20m', mode: 'FT8', qso_since: '2026-01-02'});
+      await page.waitForFunction(() => true);
+      await page.waitForTimeout(200);
+      assert.deepEqual(logRequests.at(-1), {resource: 'qso', page: '1', keyword: 'ja1', station_id: '2', band: '20m', mode: 'FT8', qso_since: '2026-01-02'}, 'The log follows the map query');
       assert.match(await page.locator('#qsoMapStatus').textContent(), /只显示 QSO 最多的 8 个网格/);
 
       // the squares as a table
@@ -155,10 +170,10 @@ const map = {map_type: 'xyz', tile_url: 'https://tile.openstreetmap.org/{z}/{x}/
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'No overflow (globe)');
       await page.screenshot({path: path.join(os.tmpdir(), `qsl-qso-globe-${width}.png`), fullPage: true});
 
-      // the choice is remembered; not connected → no data, says so
+      // the choice is remembered; no QSOs → says so
       mode = 'off';
       await page.reload();
-      await page.waitForFunction(() => document.getElementById('qsoMapStatus')?.textContent.includes('尚未连接 Wavelog'));
+      await page.waitForFunction(() => document.getElementById('qsoMapStatus')?.textContent.includes('没有符合条件且带网格的 QSO'));
       assert.equal(await page.locator('#qsoMapGlobe').getAttribute('aria-pressed'), 'true');
       assert.equal(await page.locator('#qsoMapHeat').getAttribute('aria-pressed'), 'true', 'Layer remembered');
       assert.equal(await page.locator('#qsoMapHeatLegend').count(), 0, 'No legend without squares');
@@ -169,6 +184,6 @@ const map = {map_type: 'xyz', tile_url: 'https://tile.openstreetmap.org/{z}/{x}/
       assert.deepEqual(errors, []);
       await page.close();
     }
-    console.log('PASS: QSO map — circles sized by count, routes, popups, dots/lines/heat layers (heat by QSO count, legend, globe heat, remembered), grid toggle, station and overview buttons, filters sent (bands by wavelength, half-typed date refused), truncated and not-connected states, table view; 3D globe dots at projected spots, hover tip, drag/keys/reset, view remembered; light desktop and dark phone. Mock APIs only.');
+    console.log('PASS: QSO map — circles sized by count, routes, popups, dots/lines/heat layers (heat by QSO count, legend, globe heat, remembered), grid toggle, station and overview buttons, filters sent (bands by wavelength, half-typed date refused), truncated and not-connected states, table view, the LogBook QSO log under the map following the map query; 3D globe dots at projected spots, hover tip, drag/keys/reset, view remembered; light desktop and dark phone. Mock APIs only.');
   } finally { await browser.close(); }
 })().catch(error => { console.error(error); process.exitCode = 1; });

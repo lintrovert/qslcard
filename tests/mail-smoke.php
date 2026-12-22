@@ -5,7 +5,7 @@ require __DIR__ . '/../backend/lib/installer.php';
 require __DIR__ . '/../backend/lib/mailer.php';
 function assert_mail(bool $ok, string $message): void { if (!$ok) { throw new RuntimeException($message); } }
 function app_config(): array { global $testConfig; return $testConfig; }
-$base = ['site_name'=>'Mail Test','admin_username'=>'admin','admin_password'=>'TestPassword123!','admin_password_confirm'=>'TestPassword123!','db_host'=>'127.0.0.1','db_port'=>'3306','db_name'=>'test','db_username'=>'root'];
+$base = ['site_name'=>'Mail Test','station_callsign'=>'BA1TEST','admin_username'=>'admin','admin_password'=>'TestPassword123!','admin_password_confirm'=>'TestPassword123!','db_host'=>'127.0.0.1','db_port'=>'3306','db_name'=>'test','db_username'=>'root'];
 $parsed = install_config($base);
 assert_mail(!$parsed['backend']['mail']['enabled'] && $parsed['backend']['app']['admin_email'] === '', 'Optional defaults failed');
 foreach (['admin_email' => 'bad', 'mail_enabled' => 'on'] as $key => $value) {

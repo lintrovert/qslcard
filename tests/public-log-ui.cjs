@@ -127,7 +127,7 @@ async function visitorPage(browser,{theme='light',width=1280,settings={show_time
     const stored={enabled:0,show_time:0,search_enabled:1,map_enabled:1,recent_count:25,allowed:false,station:'BA1TEST',tenant:null,configured:true};
     await page.route(url=>url.pathname.includes('/api/'),r=>{const url=new URL(r.request().url()),name=url.pathname.split('/').pop();
       const json=data=>r.fulfill({json:{data}});
-      if(name==='site.php')return json({site_name:'T',account_login:true,authenticated:true,wavelog_available:true});
+      if(name==='site.php')return json({site_name:'T',account_login:true,authenticated:true,log_available:true});
       if(name==='platform.php'&&r.request().method()==='POST'){const body=r.request().postDataJSON();posts.push(body);if(body.action==='public_log')stored.allowed=!!body.enabled;return json({ok:true});}
       if(name==='public-log-settings.php'){if(r.request().method()==='PUT'){const body=r.request().postDataJSON();puts.push(body);
         Object.assign(stored,{enabled:+body.enabled,show_time:+body.show_time,search_enabled:+body.search_enabled,map_enabled:+body.map_enabled,recent_count:body.recent_count});}return json(stored);}
@@ -156,7 +156,7 @@ async function visitorPage(browser,{theme='light',width=1280,settings={show_time
   {const page=await browser.newPage({locale:'zh-CN',viewport:{width:1280,height:900}}),errors=[];page.on('pageerror',e=>errors.push(e.message));
    await page.addInitScript(()=>sessionStorage.setItem('qsl_admin_token','0123456789abcdef0123456789abcdef.fixture'));
    await page.route(url=>url.pathname.includes('/api/'),r=>{const name=new URL(r.request().url()).pathname.split('/').pop(),json=data=>r.fulfill({json:{data}});
-     if(name==='site.php')return json({site_name:'T',account_login:true,authenticated:true,wavelog_available:true,tenant_id:'0123456789abcdef0123456789abcdef'});
+     if(name==='site.php')return json({site_name:'T',account_login:true,authenticated:true,log_available:true,tenant_id:'0123456789abcdef0123456789abcdef'});
      if(name==='public-log-settings.php')return json({enabled:0,show_time:0,search_enabled:1,map_enabled:1,recent_count:25,allowed:false,station:'BA1AA',tenant:'0123456789abcdef0123456789abcdef',configured:true});
      return json({});});
    await page.goto(`${base}/account#tab-site`);await page.waitForSelector('#publicLogNotAllowed');

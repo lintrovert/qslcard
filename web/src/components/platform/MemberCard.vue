@@ -1,9 +1,8 @@
 <script setup lang="ts">
-// One member station: status, contact, image quota, Wavelog sharing, approve / ban / delete, feature permissions
-// and the right to create invite codes. Every change goes through `act` (the page reloads the list afterwards).
+// One member station: status, contact, image quota, approve / ban / delete, feature permissions and the right to
+// create invite codes. Every change goes through `act` (the page reloads the list afterwards).
 import { computed, ref } from 'vue'
-import { Ban, CheckCircle2, HardDrive, Link2, ShieldOff, Trash2, UserRound } from 'lucide-vue-next'
-import { api } from '@/lib/api'
+import { Ban, CheckCircle2, HardDrive, ShieldOff, Trash2, UserRound } from 'lucide-vue-next'
 import { t } from '@/lib/i18n'
 import Badge from '@/components/ui/Badge.vue'
 import Button from '@/components/ui/Button.vue'
@@ -25,7 +24,7 @@ const usage = computed(() => (props.user.storage_estimate_bytes == null ? t('尚
   : limit.value > 0 ? t('约已用 {0} / {1} MB', [mb(props.user.storage_estimate_bytes), limit.value]) : t('约已用 {0} / 不限', [mb(props.user.storage_estimate_bytes)])))
 
 const quota = ref(props.user.storage_quota_mb == null ? '' : String(props.user.storage_quota_mb))
-const until = ref(''), stations = ref(''), sharing = ref(false)
+const until = ref('')
 
 function confirmed(label: string) { return confirm(t('确认{0}？', [t(label)])) }
 function remove() {
@@ -41,13 +40,6 @@ function tempBan() { if (confirm(t('确认临时封禁 {0}？', [props.user.user
 // The page redraws every card from the server after each action, so a refused change flips back by itself.
 const permission = (event: Event, key: string) => props.act({ action: 'permissions', id: props.user.id, permissions: { [key]: (event.target as HTMLInputElement).checked } })
 const grantInvite = (event: Event) => props.act({ action: 'grant_invite', id: props.user.id, enabled: (event.target as HTMLInputElement).checked })
-async function share() {
-  if (!confirm(t('将覆盖 {0} 的对接设置，仅授权所填台站。确认？', [props.user.username]))) return
-  sharing.value = true
-  try { await api('/integration.php', { method: 'POST', body: JSON.stringify({ action: 'share', owner: props.user.id, station_ids: stations.value }) }); props.note(t('授权已同步')) }
-  catch (error) { props.note((error as Error).message) }
-  finally { sharing.value = false }
-}
 const sub = 'grid content-start gap-2 rounded-lg border bg-muted/30 p-3'
 const caption = 'text-xs font-medium text-muted-foreground'
 </script>
@@ -77,14 +69,6 @@ const caption = 'text-xs font-medium text-muted-foreground'
           <small class="text-xs text-muted-foreground">{{ usage }}</small>
         </form>
 
-        <form :class="sub" @submit.prevent="share">
-          <span :class="[caption, 'flex items-center gap-1.5']"><Link2 class="size-3.5" />{{ t('授权台站编号') }}</span>
-          <div class="flex gap-2">
-            <Input v-model="stations" required :aria-label="t('授权台站编号')" class="h-9" />
-            <Button type="submit" variant="outline" size="sm" class="h-9" :disabled="sharing">{{ t('同步主管理员 Wavelog') }}</Button>
-          </div>
-          <a :href="`/integration?owner=${encodeURIComponent(user.id)}`" class="text-xs font-medium text-primary hover:underline">{{ t('覆盖 Wavelog 配置') }}</a>
-        </form>
       </div>
 
       <div class="grid gap-3 md:grid-cols-2">

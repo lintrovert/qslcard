@@ -71,7 +71,6 @@ const name = (chart: Chart, key: string) => (chart.label ? chart.label(key) : ke
       <p class="text-xs text-muted-foreground">
         {{ t('统计本站 LogBook 中符合当前筛选条件的 QSO。') }}
         <template v-if="stats.totals.first">{{ t('时间范围 {0} — {1}（UTC）', [stats.totals.first.slice(0, 10), (stats.totals.last || '').slice(0, 10)]) }}</template>
-        <template v-if="stats.totals.local_only"> · {{ t('其中 {0} 条尚未写入 Wavelog', [stats.totals.local_only]) }}</template>
       </p>
       <div class="grid grid-cols-2 gap-3 sm:grid-cols-4">
         <div v-for="tile in tiles" :key="tile.id" :data-stat="tile.id" class="grid gap-1 rounded-lg border bg-card px-3 py-2.5">

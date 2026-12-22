@@ -7,7 +7,7 @@ import { clearSession } from './session'
 export interface SiteFooter { copyright_text?: string; icp_number?: string; police_number?: string; police_url?: string }
 export interface Site {
   site_name: string; account_login?: boolean; tenant_id?: string; footer?: SiteFooter
-  wavelog_available?: boolean; requests_available?: boolean; mail_enabled?: boolean
+  log_available?: boolean; requests_available?: boolean; mail_enabled?: boolean
   site_features?: Record<string, boolean>   // 系统设置 → 站点功能: what is on for the whole site (see lib/site-features.ts)
 }
 

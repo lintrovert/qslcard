@@ -27,7 +27,7 @@ require_once __DIR__ . '/public-cache.php';
 qsl_public_cache_serve();
 if (is_file(__DIR__ . '/platform.php')) {
     require_once __DIR__ . '/platform.php';
-    try { platform_context(); require_once __DIR__.'/integration-settings.php'; integration_context(); }
+    try { platform_context(); }
     catch (QslSchemaException $error) { handle_cors(); header('Cache-Control: no-store'); json_response(['error'=>$error->getMessage(),'code'=>'QSL_SCHEMA_UNAVAILABLE'],503); }
     catch (Throwable $error) { json_response(['error'=>'平台账号服务暂不可用。'],503); }
 }
@@ -196,6 +196,19 @@ function admin_session_remember(PDO $pdo, string $token): void
     $hash = hash('sha256', $token);
     $pdo->prepare('UPDATE admin_session_details SET last_seen_at=UTC_TIMESTAMP() WHERE token_hash=?')->execute([$hash]);
     $pdo->prepare('UPDATE admin_sessions SET expires_at=DATE_ADD(UTC_TIMESTAMP(),INTERVAL ' . ADMIN_SESSION_REMEMBER_DAYS . ' DAY) WHERE token_hash=? AND expires_at>UTC_TIMESTAMP()')->execute([$hash]);
+}
+
+/** Whether the request carries a valid sign-in; refuses nothing (for answers that tell the signed-in owner more). */
+function admin_signed_in(): bool
+{
+    $token = admin_request_token(); $app = app_config()['app'];
+    if ($token === '') return false;
+    if (empty($app['admin_password_hash'])) return ($app['admin_token'] ?? '') !== '' && hash_equals($app['admin_token'], $token);
+    try {
+        $s = db()->prepare('SELECT 1 FROM admin_sessions s JOIN qsl_admin_accounts a ON a.auth_version=s.auth_version WHERE a.install_version=? AND s.token_hash=? AND s.expires_at>UTC_TIMESTAMP()');
+        $s->execute([$app['auth_version'] ?? '', hash('sha256', $token)]);
+        return (bool) $s->fetchColumn();
+    } catch (Throwable $error) { return false; }
 }
 
 function require_admin(): void

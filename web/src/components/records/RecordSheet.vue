@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// A shipping record in a side panel: new record (optionally prefilled from a Wavelog QSO), edit, delete. Records made
+// A shipping record in a side panel: new record (optionally prefilled from a QSO in the log), edit, delete. Records made
 // from a request are edited with the request instead (the caller's PlanDialog), so they are handed back via "plan".
 import { ref } from 'vue'
 import { toast } from 'vue-sonner'

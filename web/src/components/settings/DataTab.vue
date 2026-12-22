@@ -34,7 +34,7 @@ function describe(item: AuditItem) {
   const target = [d.record_no, d.call_sign].filter(Boolean).join(' ')
   if (target) parts.push(target); else if (item.entity_id) parts.push(t(entityNames[item.entity] || item.entity) + ' #' + item.entity_id)
   if (Array.isArray(d.fields)) parts.push(d.fields.length ? t('修改：') + d.fields.map(name => field(name, item.entity)).join(t('、')) : t('无字段变化'))
-  if (d.count !== undefined) parts.push(item.action === 'audit_archive' ? t('{0} 条', [d.count]) : item.action === 'plan_delete' ? t('Wavelog 申请 {0} 条', [d.count])
+  if (d.count !== undefined) parts.push(item.action === 'audit_archive' ? t('{0} 条', [d.count])
     : String(d.kind || '').startsWith('bundle_') ? t('一并发卡 {0} 个 QSO', [d.count]) : t('{0} 张', [d.count]))
   if (d.kind) parts.push(t(kinds[d.kind] || d.kind))
   if (d.received !== undefined) parts.push(t(d.received ? '已收到' : '未收到'))

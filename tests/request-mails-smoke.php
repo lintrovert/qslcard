@@ -6,10 +6,21 @@ declare(strict_types=1);
 // several QSOs; at most once per request; a failed send can be retried); the automatic-mail line and the
 // "<station> QSL卡片管理系统 · Powered By NPCTeam" signature once, NPCTeam linking to the site (HTML mail, text part keeps the address). Isolated DB only.
 function check(bool $ok, string $message): void { if (!$ok) throw new RuntimeException($message); }
-$GLOBALS['test_config'] = ['app' => ['site_name' => 'Test QSL', 'admin_email' => 'owner@example.test'], 'wavelog' => ['callsign' => 'BA1TEST'], 'mail' => ['enabled' => true]];
+$GLOBALS['test_config'] = ['app' => ['site_name' => 'Test QSL', 'admin_email' => 'owner@example.test'], 'mail' => ['enabled' => true]];
 function app_config(): array { return $GLOBALS['test_config']; }
 require __DIR__ . '/../backend/lib/request-mails.php';
 require __DIR__ . '/../backend/lib/oqrs.php';
+require __DIR__ . '/log-fixture.php';
+
+$user = getenv('QSL_TEST_DB_USER') ?: 'root'; $pass = getenv('QSL_TEST_DB_PASSWORD') ?: '';
+$name = 'qsl_reqmail_' . bin2hex(random_bytes(5));
+$admin = new PDO('mysql:host=127.0.0.1;port=3306;charset=utf8mb4', $user, $pass, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
+$admin->exec("CREATE DATABASE `$name` CHARACTER SET utf8mb4");
+register_shutdown_function(static function () use ($admin, $name): void { $admin->exec("DROP DATABASE IF EXISTS `$name`"); });
+$pdo = new PDO("mysql:host=127.0.0.1;port=3306;dbname=$name;charset=utf8mb4", $user, $pass, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC]);
+function db(): PDO { return $GLOBALS['pdo']; }
+foreach (['stations.sql', 'qso-log.sql', 'reply-plans.sql', 'request-options.sql'] as $file) $pdo->exec(file_get_contents(__DIR__ . '/../database/' . $file));
+fixture_station($pdo, 1, 'BA1TEST');
 
 // ---- footer and signature on every mail
 check(site_mail_station() === 'BA1TEST', 'Station call sign');
@@ -49,13 +60,7 @@ foreach (REQUEST_MAIL_LANGUAGES as $lang) {
 }
 
 // ---- database part: owner recipient, applicant mails
-$user = getenv('QSL_TEST_DB_USER') ?: 'root'; $pass = getenv('QSL_TEST_DB_PASSWORD') ?: '';
-$name = 'qsl_reqmail_' . bin2hex(random_bytes(5));
-$admin = new PDO('mysql:host=127.0.0.1;port=3306;charset=utf8mb4', $user, $pass, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
-try {
-    $admin->exec("CREATE DATABASE `$name` CHARACTER SET utf8mb4");
-    $pdo = new PDO("mysql:host=127.0.0.1;port=3306;dbname=$name;charset=utf8mb4", $user, $pass, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC]);
-    foreach (['reply-plans.sql', 'request-options.sql'] as $file) $pdo->exec(file_get_contents(__DIR__ . '/../database/' . $file));
+{
     require_once __DIR__ . '/../backend/lib/schema.php';
     $pdo->exec(file_get_contents(__DIR__ . '/../database/mail-template-options.sql'));
     foreach (['request_mail_at', 'eyeball_requires_card', 'mail_enabled', 'mail_texts'] as $column) { [$table, $definition] = qsl_platform_columns()[$column]; $pdo->exec("ALTER TABLE `$table` ADD COLUMN `$column` $definition"); }
@@ -103,4 +108,4 @@ try {
     $GLOBALS['test_config']['mail']['enabled'] = false;
     check(request_mail_applicants($pdo, [$plan(['call_sign' => 'W1AW', 'email' => 'w1@example.test'])], $sender) === 0, 'Mail disabled: nothing sent');
     echo "PASS: request e-mails in five languages (owner: new request with type, QSOs, route, Eyeball mailing details, e-mail, message, review link; applicant: request received, never approved, Eyeball note only when waiting for the card, one mail for several QSOs, once per request, retry after a failure); footer + station / Powered By NPCTeam signature once on every mail (plain text). Isolated database only.\n";
-} finally { try { $admin->exec("DROP DATABASE IF EXISTS `$name`"); } catch (Throwable $ignored) {} }
+}

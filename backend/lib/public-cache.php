@@ -21,7 +21,7 @@ function qsl_public_cache_generation(?string $root = null): string
     return is_string($value) && preg_match('/^[a-f0-9]{16}$/D', trim($value)) ? trim($value) : '0';
 }
 
-/** Settings behind the public answers changed (request options, appearance, Wavelog bridge): older copies are unused. */
+/** Settings behind the public answers changed (request options, appearance, stations): older copies are unused. */
 function qsl_public_cache_bump(?string $root = null): void
 {
     $path = qsl_public_cache_generation_path($root);
@@ -46,7 +46,7 @@ function qsl_public_cache_key(): ?string
     if (isset($query['action']) && $query['action'] !== 'directory') return null;
     ksort($query);
     $db = function_exists('app_config') ? (app_config()['db'] ?? []) : [];
-    return $script . '?' . http_build_query($query) . '|' . qsl_public_cache_generation() . '|' . qsl_cache_database_key(is_array($db) ? $db : []);
+    return 'v2|' . $script . '?' . http_build_query($query) . '|' . qsl_public_cache_generation() . '|' . qsl_cache_database_key(is_array($db) ? $db : []);
 }
 
 /** Called by bootstrap before any database work. Serves a cached answer (and exits) or arranges to store this one. */
@@ -69,7 +69,7 @@ function qsl_public_cache_serve(): void
         fastcgi_finish_request();
         set_error_handler(static fn(int $no, string $message): bool => str_contains($message, 'headers already sent') || str_contains($message, 'Cannot modify header'), E_WARNING);
     }
-    $quiet = $refresh;
+    $quiet = $refresh && function_exists('fastcgi_finish_request');   // elsewhere no older copy was sent: this is the answer
     ob_start(static function (string $buffer, int $phase) use ($key, $quiet): string {
         static $body = '';
         $body .= $buffer;

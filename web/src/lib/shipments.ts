@@ -3,7 +3,6 @@
 import { reactive } from 'vue'
 import { api } from './api'
 import { t } from './i18n'
-import { syncNow } from './sync'
 
 export interface Plan {
   id: number; revision: number; approval: string; replied: boolean; scheduled: boolean; origin?: string
@@ -18,7 +17,7 @@ export interface ShipmentCard {
   id: number | string; record_no: string; call_sign: string; public_token?: string | null; tenant_id?: string | null
   created_at?: string | null; sent_date?: string | null; received_date?: string | null; status?: string; flow_status?: string
   incoming_card_received?: number | string | boolean; incoming_received_at?: string | null; incoming_grid?: string | null
-  address?: string | null; return_address?: string | null; visitor_message?: string | null; wavelog_qso_id?: number | string | null
+  address?: string | null; return_address?: string | null; visitor_message?: string | null; qso_id?: number | string | null
   postal_code?: string; postcode?: string; plan?: Plan | null; bundle?: Bundle
   notification_email?: string | null; notification_status?: string | null; notification_error?: string | null
   notification_stale?: boolean | number | null; notification_unavailable?: boolean
@@ -81,13 +80,12 @@ export const hooks = { printsQr: () => true, afterLoad: () => {} }
 const post = <T>(path: string, body: unknown, signal?: AbortSignal) => api<T>(path, { method: 'POST', body: JSON.stringify(body), signal })
 
 let generation = 0
-// The list is this site's own data and shows at once; force (the refresh button) also asks for a Wavelog sync now,
-// and the page reloads by itself when that sync brings new or changed requests.
-export async function load(force = false): Promise<boolean> {
+// The list is this site's own data; the page also reloads by itself when it changes in the background.
+export async function load(): Promise<boolean> {
   const mine = ++generation
   store.loading = true; store.loadError = ''
   try {
-    const data = await api<ShipmentCard[] | { cards: ShipmentCard[]; requests_allowed?: boolean; mail_enabled?: boolean; sync_error?: string }>('/shipments.php', { cache: 'no-store' })
+    const data = await api<ShipmentCard[] | { cards: ShipmentCard[]; requests_allowed?: boolean; mail_enabled?: boolean }>('/shipments.php', { cache: 'no-store' })
     const cards = Array.isArray(data) ? data : data?.cards
     if (!Array.isArray(cards)) throw new Error(t('寄送列表响应无效，请刷新。'))
     if (mine !== generation) return false
@@ -96,10 +94,9 @@ export async function load(force = false): Promise<boolean> {
     else {
       store.requestsAllowed = !!data.requests_allowed
       if (typeof data.mail_enabled === 'boolean') store.mailEnabled = data.mail_enabled
-      store.syncNote = data.sync_error || (!data.mail_enabled ? '寄卡通知未启用，请检查邮件模板开关和邮件配置。' : '')
+      store.syncNote = (!data.mail_enabled ? '寄卡通知未启用，请检查邮件模板开关和邮件配置。' : '')
     }
     hooks.afterLoad()
-    if (force) void syncNow(true)
     return true
   } catch (error) {
     if (mine !== generation) return false
@@ -276,8 +273,8 @@ export interface RequestDetails {
   plan: Plan & { call_sign: string; station_id: number; qsl_route?: string; request_mail_at?: string | null }
   qso: DetailQso | null; station_callsign: string; message: string; mailed: string
   card: { id: number; record_no: string; status: string; sent_date: string | null; received_date: string | null; visitor_message: string | null } | null
-  requests: { id: number; status: number }[]; related: RelatedQso[]; bundle_cards: 'one' | 'each'
-  wavelog_error: string; can_review: boolean; can_delete: boolean
+  related: RelatedQso[]; bundle_cards: 'one' | 'each'
+  can_review: boolean; can_delete: boolean
 }
 export const requestDetails = (planId: number) => api<RequestDetails>('/shipments.php?details=' + planId, { cache: 'no-store' })
 export type DetailAction = 'approve' | 'decline' | 'restore' | 'delete' | 'bundle'
@@ -293,7 +290,7 @@ const columns: [string, (card: ShipmentCard) => unknown][] = [
   ['收卡日期', card => String(card.incoming_received_at || '').slice(0, 10)],
   ['对方网格', card => card.incoming_grid], ['寄送地址', card => card.address],
   ['本条回邮地址', card => card.return_address], ['访客留言', card => card.visitor_message],
-  ['生成时间', card => card.created_at], ['Wavelog QSO ID', card => card.wavelog_qso_id],
+  ['生成时间', card => card.created_at], ['QSO 编号', card => card.qso_id],
 ]
 function cell(value: unknown) {
   let text = String(value ?? '')

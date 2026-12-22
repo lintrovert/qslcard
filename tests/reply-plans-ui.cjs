@@ -11,7 +11,7 @@ const {chromium}=require('./playwright.cjs');
   const receipt={COL_PRIMARY_KEY:7,COL_CALL:row.call_sign,COL_TIME_ON:'2026-10-31 12:00:00',COL_BAND:'20m',COL_MODE:'FT8',COL_QSL_RCVD:'N',COL_EQSL_QSL_RCVD:'N',source,gallery_allowed:false,reply_allowed:true,reply_mail_allowed:true,reply_plan:null};
   await page.route('**/api/**',async route=>{
    const u=new URL(route.request().url()),name=u.pathname.split('/').pop(),method=route.request().method();
-   if(name==='site.php')return route.fulfill({json:{data:{site_name:'QSL Test',account_login:true,wavelog_available:true}}});
+   if(name==='site.php')return route.fulfill({json:{data:{site_name:'QSL Test',account_login:true,log_available:true}}});
    if(name==='qso-receipt.php'){
     if(method==='POST'){const body=route.request().postDataJSON();writes.push(body);receipt.COL_QSL_RCVD=body.received?'Y':'N';receipt.reply_plan={...row,...body.reply_plan,revision:2,notice_status:body.reply_plan?.send_notice?'pending':'none'};}
     return route.fulfill({json:{data:receipt}});
@@ -29,7 +29,6 @@ const {chromium}=require('./playwright.cjs');
    }
    if(name==='tracking.php'&&method==='GET')return route.fulfill({json:{data:{carriers:[{code:'cn_letter',name:'中国邮政平信'}],default:'cn_letter',auto:false}}});
    if(new URL(page.url()).pathname==='/shipments')return route.fulfill({json:{data:{}}}); // shipments page after the redirect
-   if(name==='sync.php')return route.fulfill({json:{data:{enabled:true,changed:false,version:1,error:''}}});   // the background Wavelog sync of signed-in pages
    throw Error('Unexpected API '+name);
   });
   await page.goto('http://127.0.0.1:8090/qso-receipt?qso_id=7');await page.waitForFunction(()=>document.getElementById('receiptFields')?.disabled===false);

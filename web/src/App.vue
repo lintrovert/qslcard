@@ -6,7 +6,6 @@ import { Toaster, toast } from 'vue-sonner'
 import { ChevronDown, LogOut, Menu, X } from 'lucide-vue-next'
 import { t } from '@/lib/i18n'
 import { loadSite, logout, site, siteLoaded, siteName, systemAdmin, theme } from '@/lib/site'
-import { startSync, stopSync } from '@/lib/sync'
 import { navSections, type NavEntry } from '@/lib/nav'
 import { watchSession } from '@/lib/session'
 import Button from '@/components/ui/Button.vue'
@@ -33,7 +32,7 @@ onMounted(() => document.addEventListener('keydown', onKey))
 onBeforeUnmount(() => document.removeEventListener('keydown', onKey))
 
 // Optional features appear only once the site confirms them (never by default when the settings cannot be read).
-const visible = (feature?: string) => !feature || (siteLoaded.value && site[`${feature}_available` as 'wavelog_available'] !== false)
+const visible = (feature?: string) => !feature || (siteLoaded.value && site[`${feature}_available` as 'log_available'] !== false)
 const shown = (entry: NavEntry) => visible(entry.feature) && (!entry.admin || systemAdmin.value)
 // sections with something to show, each with its title
 // a group (the maps) keeps the entries it may show, and is left out when none is left
@@ -65,11 +64,9 @@ let stopWatch = () => {}
 onMounted(() => {
   loadSite().then(() => {
     if (site.account_login && !window.QSL_CONFIG?.adminToken) stopWatch = watchSession(() => { void logout(true) })
-    // this site's data stays in step with Wavelog while the site is open (accounts with Wavelog only)
-    if (site.wavelog_available === true) startSync()
   }).catch(() => {})
 })
-onBeforeUnmount(() => { stopWatch(); stopSync() })
+onBeforeUnmount(() => stopWatch())
 </script>
 
 <template>

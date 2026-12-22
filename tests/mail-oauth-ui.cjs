@@ -22,7 +22,7 @@ async function open(browser,{width,theme,member}){
   await page.route('**/api/**',async route=>{
     const req=route.request(),name=new URL(req.url()).pathname.split('/').pop(),method=req.method(),json=data=>route.fulfill({json:{data}});
     const body=method==='GET'?null:req.postDataJSON();if(body)calls.push([name,body]);
-    if(name==='site.php')return json({site_name:'QSL Test',account_login:true,tenant_id:member?tenant:null,wavelog_available:false});
+    if(name==='site.php')return json({site_name:'QSL Test',account_login:true,tenant_id:member?tenant:null,log_available:false});
     if(name==='mail-settings.php'){
       if(member)return route.fulfill({status:403,json:{error:'仅系统管理员可操作。'}});
       if(method==='PUT')Object.assign(site,body,{password:undefined,password_set:body.auth_type==='password'},body.auth_type==='oauth'?{username:oauth.account.email,from_address:oauth.account.email}:{});

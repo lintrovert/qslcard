@@ -1,7 +1,6 @@
 <?php
 declare(strict_types=1);
-// Public Log: what visitors may see of an account's log (like Wavelog's public logbook), read from this site's copy of
-// the log (qsl_log_qsos, the account's authorised stations only). Open only while the system administrator allows
+// Public Log: what visitors may see of an account's log (qsl_log_qsos). Open only while the system administrator allows
 // public logs (qsl_platform_settings.public_log_allowed) and the account has switched its own on.
 // Shown: call signs, UTC date (the time only when the owner allows it), band, mode, RST and QSL state; totals and
 // breakdowns; 4-character grid squares for the map. Never names, QTH, comments, notes, e-mail, addresses or the other
@@ -11,8 +10,8 @@ require_once __DIR__ . '/qso-map.php';
 
 const PUBLIC_LOG_DEFAULTS = ['enabled' => 0, 'show_time' => 0, 'search_enabled' => 1, 'map_enabled' => 1, 'recent_count' => 25];
 const PUBLIC_LOG_PAGE_SIZES = [10, 25, 50];
-const PUBLIC_LOG_EQSL_SENT_SQL = "UPPER(COALESCE(JSON_UNQUOTE(JSON_EXTRACT(raw,'$.COL_EQSL_QSL_SENT')),JSON_UNQUOTE(JSON_EXTRACT(raw,'$.adif.EQSL_QSL_SENT')),''))";
-const PUBLIC_LOG_LOTW_SENT_SQL = "UPPER(COALESCE(JSON_UNQUOTE(JSON_EXTRACT(raw,'$.COL_LOTW_QSL_SENT')),JSON_UNQUOTE(JSON_EXTRACT(raw,'$.adif.LOTW_QSL_SENT')),''))";
+const PUBLIC_LOG_EQSL_SENT_SQL = "UPPER(COALESCE(JSON_UNQUOTE(JSON_EXTRACT(raw,'$.adif.EQSL_QSL_SENT')),''))";
+const PUBLIC_LOG_LOTW_SENT_SQL = "UPPER(COALESCE(JSON_UNQUOTE(JSON_EXTRACT(raw,'$.adif.LOTW_QSL_SENT')),''))";
 
 /** The system administrator's switch for every public log (系统设置 → 站点功能; off by default). */
 function public_log_allowed(): bool
@@ -51,16 +50,16 @@ function public_log_save(PDO $pdo, array $settings): array
     return $changed;
 }
 
-/** The account's station call sign: a member's own, or this site's Wavelog call sign. */
-function public_log_station(): string
+/** The account's call sign: a member's own, or the default station's. */
+function public_log_station(PDO $pdo): string
 {
-    return strtoupper(trim((string) (($GLOBALS['platform_tenant']['callsign'] ?? '') ?: ($GLOBALS['platform_root_config']['wavelog']['callsign'] ?? $GLOBALS['config']['wavelog']['callsign'] ?? ''))));
+    return strtoupper(trim((string) (($GLOBALS['platform_tenant']['callsign'] ?? '') ?: station_callsign($pdo))));
 }
 
 /** Totals and breakdowns (QSOs, call signs, DXCC worked / confirmed, bands, modes, years, months, top entities). */
-function public_log_summary(PDO $pdo, array $bridge, ?callable $entities = null): array
+function public_log_summary(PDO $pdo): array
 {
-    $s = qso_log_stats($pdo, $bridge, [], '', $entities);
+    $s = qso_log_stats($pdo, []);
     $t = $s['totals'];
     return [
         'totals' => ['qsos' => $t['qsos'], 'calls' => $t['calls'], 'confirmed' => $t['confirmed'], 'dxcc_worked' => $t['dxcc_worked'], 'dxcc_confirmed' => $t['dxcc_confirmed'],
@@ -78,9 +77,9 @@ function public_log_qsl(array $row): array
 }
 
 /** One page of QSOs, newest first. The time of day only when the owner shows it. */
-function public_log_recent(PDO $pdo, array $bridge, int $page, int $size, bool $showTime): array
+function public_log_recent(PDO $pdo, int $page, int $size, bool $showTime): array
 {
-    [$where, $params] = qso_log_filter($bridge, []);
+    [$where, $params] = logbook_filter($pdo, []);
     $from = ' FROM qsl_log_qsos WHERE ' . implode(' AND ', $where);
     $s = $pdo->prepare('SELECT COUNT(*)' . $from); $s->execute($params);
     $total = (int) $s->fetchColumn(); $pages = max(1, (int) ceil($total / $size)); $page = max(1, min($pages, $page));
@@ -93,9 +92,9 @@ function public_log_recent(PDO $pdo, array $bridge, int $page, int $size, bool $
 }
 
 /** QSOs per UTC day of one year (only days with QSOs), and the years the log covers. */
-function public_log_calendar(PDO $pdo, array $bridge, ?int $year = null): array
+function public_log_calendar(PDO $pdo, ?int $year = null): array
 {
-    [$where, $params] = qso_log_filter($bridge, []);
+    [$where, $params] = logbook_filter($pdo, []);
     $from = ' FROM qsl_log_qsos WHERE ' . implode(' AND ', $where);
     $s = $pdo->prepare('SELECT DISTINCT YEAR(time_on) y' . $from . ' ORDER BY y DESC'); $s->execute($params);
     $years = array_map('intval', $s->fetchAll(PDO::FETCH_COLUMN));
@@ -114,9 +113,9 @@ function public_log_call(mixed $value): ?string
 }
 
 /** Exact call-sign search: band × mode cells with QSO counts and confirmations (paper / eQSL / LoTW). */
-function public_log_search(PDO $pdo, array $bridge, string $call, bool $showTime): array
+function public_log_search(PDO $pdo, string $call, bool $showTime): array
 {
-    [$where, $params] = qso_log_filter($bridge, []);
+    [$where, $params] = logbook_filter($pdo, []);
     $where[] = 'call_sign=?'; $params[] = $call;
     $s = $pdo->prepare("SELECT band,COALESCE(NULLIF(submode,''),mode) m,COUNT(*) n,MAX(qsl_rcvd IN ('Y','V')) paper,MAX(eqsl_rcvd='Y') eqsl,MAX(" . QSO_REPORT_LOTW_SQL . "='Y') lotw,"
         . 'MIN(time_on) first,MAX(time_on) last FROM qsl_log_qsos WHERE ' . implode(' AND ', $where) . ' GROUP BY band,m');
@@ -132,8 +131,8 @@ function public_log_search(PDO $pdo, array $bridge, string $call, bool $showTime
 }
 
 /** Grid squares (4 characters) with their QSO count, for the map. No call signs. */
-function public_log_squares(PDO $pdo, array $bridge): array
+function public_log_squares(PDO $pdo): array
 {
-    $data = qso_map_data($pdo, $bridge, []);
+    $data = qso_map_data($pdo, []);
     return ['squares' => array_map(static fn($q) => ['grid' => $q['grid'], 'qsos' => $q['qsos']], $data['squares']), 'truncated' => $data['truncated']];
 }

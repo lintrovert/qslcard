@@ -1,11 +1,9 @@
 <?php
 declare(strict_types=1);
-// CSV bulk marking of received cards. Each row is matched to one QSO in the local full log (same call sign;
-// band/mode when given; time within ±50 minutes, or the same UTC day when no time is given). Committed rows go
-// through the offline receipt queue, so the Wavelog-wins rule applies; when Wavelog is reachable they are
-// written back immediately, otherwise after reconnecting.
+// CSV bulk marking of received cards. Each row is matched to one QSO in the log (same call sign; band/mode when
+// given; time within ±50 minutes, or the same UTC day when no time is given) and marked received there.
 require_once __DIR__ . '/csv.php';
-require_once __DIR__ . '/qso-log-queue.php';
+require_once __DIR__ . '/logbook.php';
 require_once __DIR__ . '/qso-gallery.php';
 require_once __DIR__ . '/received.php';
 require_once __DIR__ . '/reply-plans.php';
@@ -29,12 +27,11 @@ function receipt_bulk_kind(string $value): string {
 }
 
 /** Preview (and with $commit, apply) a received-cards CSV against the local log. */
-function receipt_bulk_csv(PDO $local, array $bridge, string $bytes, bool $commit, bool $gallery): array {
+function receipt_bulk_csv(PDO $local, string $bytes, bool $commit, bool $gallery): array {
     $csv = csv_read($bytes, RECEIPT_BULK_CSV_ALIASES, ['call_sign', 'qso_date']);
-    $report = ['parsed' => count($csv['rows']), 'new' => 0, 'duplicates' => 0, 'invalid' => 0, 'problems' => [], 'committed' => false, 'replay' => null, 'offline' => false];
-    $source = receipt_source($bridge); $stations = qso_log_stations($bridge);
-    $s = $local->prepare("SELECT COUNT(*) FROM qsl_log_qsos WHERE source=? AND remote_id IS NOT NULL AND sync_state<>'remote_deleted'"); $s->execute([$source]);
-    if ((int) $s->fetchColumn() === 0) throw new InvalidArgumentException('本站日志为空，请先点「从 Wavelog 拉取」后再导入。');
+    $report = ['parsed' => count($csv['rows']), 'new' => 0, 'duplicates' => 0, 'invalid' => 0, 'problems' => [], 'committed' => false];
+    $source = qso_log_key($local);
+    if (logbook_status($local)['total'] === 0) throw new InvalidArgumentException('日志中还没有 QSO，请先导入 ADIF 或新增 QSO。');
     $rows = []; $problem = static function (array &$report, int $line, string $call, string $reason, bool $dup = false): void { $dup ? $report['duplicates']++ : $report['invalid']++; $report['problems'][] = ['record' => $line, 'call' => mb_substr($call, 0, 32), 'reason' => $reason]; };
     foreach ($csv['rows'] as $r) {
         $v = $r['values'];
@@ -49,11 +46,11 @@ function receipt_bulk_csv(PDO $local, array $bridge, string $bytes, bool $commit
             $rows[] = ['line' => $r['line'], 'call' => $call, 'date' => $date, 'time' => $time, 'band' => strtolower(trim($v['band'] ?? '')), 'mode' => strtoupper(trim($v['mode'] ?? '')), 'kind' => receipt_bulk_kind($v['kind'] ?? ''), 'received' => $received, 'grid' => $grid];
         } catch (InvalidArgumentException $e) { $problem($report, $r['line'], (string) ($v['call_sign'] ?? ''), $e->getMessage()); }
     }
-    // One query for every candidate QSO of the listed call signs (authorised stations only).
+    // One query for every candidate QSO of the listed call signs.
     $candidates = [];
     foreach (array_chunk(array_values(array_unique(array_column($rows, 'call'))), 500) as $chunk) {
-        $q = $local->prepare("SELECT remote_id,call_sign,time_on,band,mode,submode,qsl_rcvd,eqsl_rcvd FROM qsl_log_qsos WHERE source=? AND remote_id IS NOT NULL AND sync_state<>'remote_deleted' AND call_sign IN (" . implode(',', array_fill(0, count($chunk), '?')) . ') AND station_id IN (' . implode(',', array_fill(0, count($stations), '?')) . ')');
-        $q->execute(array_merge([$source], $chunk, $stations));
+        $q = $local->prepare('SELECT qso_id,call_sign,time_on,band,mode,submode,qsl_rcvd,eqsl_rcvd FROM qsl_log_qsos WHERE source=? AND call_sign IN (' . implode(',', array_fill(0, count($chunk), '?')) . ')');
+        $q->execute(array_merge([$source], $chunk));
         foreach ($q->fetchAll(PDO::FETCH_ASSOC) as $c) $candidates[$c['call_sign']][] = $c;
     }
     $accepted = []; $seen = [];
@@ -66,11 +63,11 @@ function receipt_bulk_csv(PDO $local, array $bridge, string $bytes, bool $commit
         }));
         if (!$matches) { $problem($report, $row['line'], $row['call'], '本站日志中找不到对应的 QSO（同呼号' . ($row['band'] !== '' ? '、波段' : '') . ($row['mode'] !== '' ? '、模式' : '') . ($row['time'] ? '、时间相差 50 分钟内' : '、同一天') . '）'); continue; }
         if (count($matches) > 1) { $problem($report, $row['line'], $row['call'], '匹配到 ' . count($matches) . ' 条 QSO，请补充通联时间、波段或模式'); continue; }
-        $m = $matches[0]; $key = $m['remote_id'] . '|' . $row['kind'];
+        $m = $matches[0]; $key = $m['qso_id'] . '|' . $row['kind'];
         if (isset($seen[$key])) { $problem($report, $row['line'], $row['call'], '与文件中前面的行是同一条 QSO', true); continue; }
         $seen[$key] = true;
         if (in_array($m[$row['kind'] === 'paper' ? 'qsl_rcvd' : 'eqsl_rcvd'], ['Y', 'V'], true)) { $problem($report, $row['line'], $row['call'], ($row['kind'] === 'paper' ? 'QSL卡' : 'eQSL卡') . '已是收妥状态', true); continue; }
-        $accepted[] = $row + ['qso_id' => (int) $m['remote_id'], 'qso_time' => $m['time_on']];
+        $accepted[] = $row + ['qso_id' => (int) $m['qso_id'], 'qso_time' => $m['time_on']];
     }
     usort($report['problems'], static fn($a, $b) => $a['record'] <=> $b['record']);
     $report['problems'] = array_slice($report['problems'], 0, 200);
@@ -82,40 +79,24 @@ function receipt_bulk_csv(PDO $local, array $bridge, string $bytes, bool $commit
     $local->beginTransaction();
     try {
         foreach ($accepted as $a) {
-            $row = qso_log_mirror_qso($local, $bridge, $a['qso_id'], true);
+            $row = logbook_qso($local, $a['qso_id'], true);
+            if (!$row) continue;
             if ($a['kind'] === 'paper') {
                 if ($gallery) {
-                    $grid = $a['grid'] !== '' ? $a['grid'] : strtoupper(trim((string) ($row['COL_GRIDSQUARE'] ?? '')));
+                    $grid = $a['grid'] !== '' ? $a['grid'] : strtoupper(trim($row['gridsquare']));
                     try { $details = incoming_details(['incoming_received_at' => $a['received'], 'incoming_grid' => $grid]); }
                     catch (InvalidArgumentException $badGrid) { $details = incoming_details(['incoming_received_at' => $a['received'], 'incoming_grid' => '']); }
-                    qso_gallery_save($local, $row, $source, true, $details);
+                    qso_gallery_save($local, $row, true, $details);
                 }
-                $plan = reply_save($local, $row, wavelog_source(), $source, true, null);
+                $plan = reply_save($local, $row, true, null);
                 if ($plan) $plans[] = $plan;
             }
-            qso_log_queue_receipt($local, $bridge, $row, $a['kind'], true, $a['received']);
+            logbook_receipt($local, $a['qso_id'], $a['kind'], true, $a['received']);
         }
         business_audit($local, 'receipt_bulk', 'qso', '', ['count' => count($accepted), 'ids' => array_slice(array_column($accepted, 'qso_id'), 0, 2000)]);
         $local->commit();
     } catch (Throwable $error) { if ($local->inTransaction()) $local->rollBack(); throw $error; }
     $report['committed'] = true;
-    // Write back now when Wavelog is reachable; otherwise the entries wait for the next pull after reconnecting.
-    $online = true;
-    try {
-        $remote = oqrs_db($bridge);
-        $lockName = 'qsl-log-' . substr(qso_log_scope($bridge), 0, 48);
-        $lock = $local->prepare('SELECT GET_LOCK(?,10)'); $lock->execute([$lockName]);
-        if ((int) $lock->fetchColumn() === 1) {
-            try { $report['replay'] = qso_log_replay_receipts($local, $remote, $bridge); }
-            finally { $local->prepare('SELECT RELEASE_LOCK(?)')->execute([$lockName]); }
-            require_once __DIR__ . '/wavelog-database.php'; wavelog_database_invalidate($bridge);
-        }
-    } catch (Throwable $error) {
-        // Already saved locally; a write-back problem must not turn the import into an error. The queue keeps the entries.
-        if (qso_log_is_unreachable($error)) $online = false;
-        else { error_log('Bulk receipt write-back deferred: ' . get_class($error)); $report['replay_deferred'] = true; }
-    }
-    $report['offline'] = !$online;
-    foreach (array_unique($plans) as $plan) reply_dispatch_after_response($local, $plan, $online);
+    foreach (array_unique($plans) as $plan) reply_dispatch_after_response($local, $plan);
     return $report;
 }

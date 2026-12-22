@@ -19,7 +19,7 @@ const entities=[
   await page.route('**/tile.openstreetmap.org/**',r=>r.fulfill({status:204,body:''}));
   await page.route('**/api/**',r=>{const e=new URL(r.request().url()).pathname.split('/').pop();
    if(e==='dxcc.php')return r.fulfill({json:{data:{configured:true,entities,totals:{entities:4,worked:2,confirmed:1},from:'mirror',origin_grid:'OM89XP',map:{map_type:'xyz',tile_url:'https://tile.openstreetmap.org/{z}/{x}/{y}.png',attribution:'OSM',show_labels:0}}}});
-   return r.fulfill({json:{data:e==='site.php'?{site_name:'T',wavelog_available:true,requests_available:true}:{}}})});
+   return r.fulfill({json:{data:e==='site.php'?{site_name:'T',log_available:true,requests_available:true}:{}}})});
   await page.goto('http://127.0.0.1:8090/dxcc');await page.waitForSelector('#dxccMap .leaflet-interactive',{state:'attached'});
   // a dot per entity: green worked, red not
   const fills=await page.$$eval('#dxccMap path.leaflet-interactive',p=>p.map(x=>x.getAttribute('fill')));
@@ -60,9 +60,9 @@ const entities=[
   await page.screenshot({path:path.join(os.tmpdir(),`qsl-dxcc-${width}-${theme}.png`)});
   assert.deepEqual(errors,[]);await page.close();
  }
- // no Wavelog: a notice instead of the map
+ // no log yet: a notice instead of the map
  {const page=await browser.newPage({locale:'zh-CN'});await page.addInitScript(()=>sessionStorage.setItem('qsl_admin_token','fixture'));
-  await page.route('**/api/**',r=>r.fulfill({json:{data:new URL(r.request().url()).pathname.endsWith('dxcc.php')?{configured:false}:{site_name:'T',wavelog_available:true}}}));
+  await page.route('**/api/**',r=>r.fulfill({json:{data:new URL(r.request().url()).pathname.endsWith('dxcc.php')?{configured:false}:{site_name:'T',log_available:true}}}));
   await page.goto('http://127.0.0.1:8090/dxcc');await page.waitForSelector('#dxccNotConfigured');assert.equal(await page.locator('#dxccMap').count(),0);await page.close();}
  console.log('PASS: DXCC map — a dot per entity (green worked / red not), totals, search by prefix (keyboard) and name (mouse) moving the map and opening the QSOs with region and confirmations, hover card, only-confirmed switch, text-only cards, not-configured notice, 1280 light / 390 dark. Mock APIs only.');
 }finally{await browser.close();}})().catch(e=>{console.error(e);process.exit(1);});

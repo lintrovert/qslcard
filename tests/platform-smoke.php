@@ -14,15 +14,14 @@ try {
  $config=['db'=>['host'=>'127.0.0.1','port'=>3306,'database'=>$name,'username'=>getenv('QSL_TEST_DB_USER')?:'root','password'=>getenv('QSL_TEST_DB_PASSWORD')?:''],'app'=>['admin_token'=>'root-fixture','admin_username'=>'rootadmin'],'mail'=>['enabled'=>false]];
  file_put_contents($root.'/backend/config.php','<?php return '.var_export($config,true).';');
  file_put_contents($root.'/backend/tenant-config/.vault-runtime.php','<?php return '.var_export(base64_encode(random_bytes(32)),true).';');
- $config['wavelog']=['site_url'=>'https://root.example.test','base_url'=>'https://root.example.test/api/v2','token'=>'wl2_root_fixture','callsign'=>'ROOT'];
- file_put_contents($root.'/backend/config.php','<?php return '.var_export($config,true).';');
- file_put_contents($root.'/backend/oqrs.config.php','<?php return '.var_export(['enabled'=>true,'station_ids'=>[1,2],'database'=>['host'=>'127.0.0.1','port'=>3306,'database'=>'root_remote_fixture','username'=>'fixture','password'=>'root-database-secret']],true).';');
  $socket=stream_socket_server('tcp://127.0.0.1:0');$port=(int)substr(strrchr(stream_socket_get_name($socket,false),':'),1);fclose($socket);
  $server=proc_open([PHP_BINARY,'-S','127.0.0.1:'.$port,'-t',$root],[['pipe','r'],['file',$root.'/server.log','a'],['file',$root.'/server.log','a']],$pipes,$root);
- for($i=0;$i<30;$i++){if(platform_http('platform.php')[0]===200)break;usleep(100000);}
+ for($i=0;$i<150;$i++){if(platform_http('platform.php')[0]===200)break;usleep(100000);}
  platform_check(platform_http('platform.php',null,'bad')[0]===401,'Unauthenticated platform access');
  platform_check(platform_http('site.php?session=1',null,'')[0]===401,'Anonymous session probe accepted');
  platform_check(platform_http('site.php?session=1',null,'bad')[0]===401,'Invalid session probe accepted');
+ // the site's own station; its call sign always means this site
+ require __DIR__.'/log-fixture.php';$pdo->exec('USE `'.$name.'`');fixture_station($pdo,1,'BA0ROOT');
  platform_check(platform_http('site.php?session=1')[1]['data']['authenticated']===true,'Root session probe failed');
  $account=['username'=>'member_a','password'=>'FixturePassword!123','email'=>'a@example.test','callsign'=>'VR2ABC'];
  foreach(['abcdef1','abcdefghijkl','12345678'] as $weak){$bad=array_replace($account,['password'=>$weak]);platform_check(platform_http('platform.php',['action'=>'create']+$bad,'root-fixture','POST')[0]===422,'Weak admin-created password accepted');platform_check(platform_http('register.php',$bad,'','POST')[0]===422,'Weak registration password accepted');}
@@ -92,7 +91,7 @@ try {
  platform_check(platform_http('shipments.php?tenant='.$aId,null,$bToken)[1]['data']['cards']===[],'Unified shipment list crossed tenant boundary');
  platform_check(platform_http('notifications.php?action=status&card_ids='.$card['id'].'&tenant='.$aId,null,$bToken)[1]['data']['rows']===[],'Mail status crossed tenant boundary');
  platform_check(platform_http('shipments.php',null,$aToken)[1]['data']['cards'][0]['tenant_id']===$aId,'Unified member QR must retain tenant routing');
- platform_check(platform_http('shipments.php',['action'=>'prepare','plans'=>[['id'=>1,'revision'=>1]]],$bToken,'POST')[0]===422,'Unconfigured tenant can prepare another request');
+ platform_check(platform_http('shipments.php',['action'=>'prepare','plans'=>[['id'=>1,'revision'=>1]]],$bToken,'POST')[0]===409,'A member can prepare another account\'s request');
  $schemaA='qsl_u_'.$aId;
  $pdo->exec("INSERT INTO `".$schemaA."`.qsl_qso_receipts(source,remote_source,qso_id,call_sign,qso_time,station_id,received,incoming_received_at,incoming_grid) VALUES(REPEAT('a',64),REPEAT('b',64),7,'VR2ABC','2026-01-01',1,1,'2026-01-02','OM89')");
  $pdo->exec("INSERT INTO `".$schemaA."`.qsl_qso_images(receipt_id,image_data,thumbnail,width,height) VALUES(1,'private-qso-photo','private-qso-thumb',1,1)");
@@ -111,38 +110,26 @@ try {
  platform_check(platform_http($public,null,'')[0]===404,'Tenant card leaked via legacy public route');
  platform_http('settings.php',['return_address'=>'Owner A'],$aToken,'PUT');
  platform_check(platform_http('settings.php',null,$bToken)[1]['data']['return_address']==='','Shared address leaked');
- platform_check(platform_http('oqrs.php',null,$aToken)[0]!==200,'Inherited root OQRS');
- platform_check(platform_http('site.php',null,$aToken)[1]['data']['wavelog_available']===false,'Unconfigured navigation exposed');
- platform_check(platform_http('integration.php',['action'=>'test','source'=>'saved'],'bad','POST')[0]===401,'Unauthenticated diagnostics');
- platform_check(platform_http('integration.php',['action'=>'test','source'=>'saved'],$aToken,'POST')[0]===422,'Unconfigured diagnostics accepted');
- $own=['action'=>'save','mode'=>'own','confirm_replace'=>true,'site_url'=>'https://member.example.test','token'=>'wl2_member_private_token','host'=>'db.example.test','port'=>3306,'database'=>'member_wavelog','username'=>'private_db_user','password'=>'private_db_password','station_ids'=>'9','callsign'=>'VR2ABC'];
- platform_check(platform_http('integration.php',$own,$aToken,'POST')[0]===200,'Own integration save');
- $encrypted=$pdo->query("SELECT envelope FROM `".$name."`.qsl_integrations WHERE owner='".$aId."'")->fetchColumn();
- platform_check(!str_contains($encrypted,'private_db_password')&&!str_contains($encrypted,'private_db_user')&&!str_contains($encrypted,'member_private_token'),'Plaintext credentials stored');
- platform_check(platform_http('site.php',null,$aToken)[1]['data']['wavelog_available']===true,'Configured navigation hidden');
+ // the registered call sign is the member's first station; requests are open until the member closes them
+ platform_check(array_column(platform_http('oqrs.php',null,$aToken)[1]['data']['stations'],'station_callsign')===['VR2ABC'],'Member request page has the member\'s own station only');
+ platform_check(platform_http('site.php',null,$aToken)[1]['data']['log_available']===true,'Member log available');
  // visitor pages by station call sign: the member whose call sign it is, the site's own call sign = the site itself
  platform_check(platform_http('site.php?station=vr2abc',null,'')[1]['data']['tenant_id']===$aId,'Station call sign did not find the member');
- platform_check(platform_http('site.php?station=ROOT',null,'')[1]['data']['tenant_id']===null,'Own call sign did not mean this site');
+ platform_check(platform_http('site.php?station=BA0ROOT',null,'')[1]['data']['tenant_id']===null,'Own call sign did not mean this site');
  platform_check(platform_http('site.php?station=NOBODY9',null,'')[1]['data']['tenant_id']===null,'Unknown call sign should fall back to this site');
  platform_check(platform_http('site.php?station='.urlencode("x' or 1"),null,'')[0]===404,'Invalid station accepted');
- // the request page's station list: public, call signs only, the configured member included
+ // the request page's station list: public, call signs only, the site's own station first, members with an open station
  [$ds,$dBody,$dRaw]=platform_http('oqrs.php?action=directory',null,'');
- platform_check($ds===200&&in_array('VR2ABC',array_column($dBody['data']['stations']??[],'callsign'),true),'Station list misses the configured member: '.$dRaw);
+ platform_check($ds===200&&array_column($dBody['data']['stations']??[],'callsign')===['BA0ROOT','VR2ABC'],'Station list: '.$dRaw);
  platform_check(!preg_match('/'.$aId.'|'.$bId.'|member_a|example\.test|private/',$dRaw),'Station list leaks account ids or settings');
- $redacted=platform_http('integration.php?owner='.$aId)[2];platform_check(!str_contains($redacted,'private_db_')&&!str_contains($redacted,'member.example.test')&&!str_contains($redacted,'envelope'),'Root read member credentials');
- platform_check(platform_http('integration.php?owner='.$aId,null,$bToken)[0]===403,'Cross-user credential metadata read');
- platform_check(platform_http('integration.php',['action'=>'test','source'=>'saved','owner'=>$aId],$bToken,'POST')[0]===403,'Cross-user diagnostic access');
- $invalidDraft=$own;$invalidDraft['action']='test';$invalidDraft['source']='draft';$invalidDraft['host']='127.0.0.1';
- platform_check(platform_http('integration.php',$invalidDraft,$aToken,'POST')[0]===422,'Draft diagnostics private-address bypass');
- platform_check($pdo->query("SELECT envelope FROM `".$name."`.qsl_integrations WHERE owner='".$aId."'")->fetchColumn()===$encrypted,'Diagnostic changed saved credentials');
- platform_check(platform_http('integration.php',['action'=>'share','owner'=>$aId,'station_ids'=>'1'],$bToken,'POST')[0]===403,'Member shared root Wavelog');
- platform_check(platform_http('integration.php',['action'=>'share','owner'=>$aId,'station_ids'=>'99'],'root-fixture','POST')[0]===422,'Root station scope bypass');
- platform_check(platform_http('integration.php',['action'=>'share','owner'=>$aId,'station_ids'=>'1'],'root-fixture','POST')[0]===200,'Root sharing own Wavelog');
- platform_check(platform_http('integration.php',null,$aToken)[1]['data']['mode']==='shared','Share mode absent');
- platform_check(platform_http('integration.php',['action'=>'save','owner'=>$aId,'mode'=>'none','confirm_replace'=>true],'root-fixture','POST')[0]===200,'Root override failed');
- platform_check(platform_http('wavelog.php',null,$aToken)[0]===404,'Disabled integration API still available');
- $own['host']='127.0.0.1';platform_check(platform_http('integration.php',$own,$aToken,'POST')[0]===422,'Private network accepted for member');
- $own['host']='db.example.test';$own['mode']='requested';platform_check(platform_http('integration.php',$own,$aToken,'POST')[0]===200,'Shared integration request');
+ // a member's log is the member's own: neither the other member nor the site itself sees it
+ $station=(int)platform_http('stations.php',null,$aToken)[1]['data']['stations'][0]['id'];
+ $made=platform_http('qso-log.php',['action'=>'create','qso'=>['station_id'=>$station,'call'=>'JA1ABC','time_on'=>'2026-01-02 03:04','band'=>'20m','mode'=>'FT8']],$aToken,'POST');platform_check($made[0]===200,'Member adds a QSO: '.$made[2]);
+ foreach([[$aToken,1],[$bToken,0],['root-fixture',0]] as [$who,$count]){$page=platform_http('logbook.php?keyword=JA1ABC',null,$who);platform_check($page[0]===200&&(int)($page[1]['data']['meta']['total']??-1)===$count,'Log separated per account: '.substr($page[2],0,300));}
+ platform_check(platform_http('stations.php',null,$bToken)[0]===200&&platform_http('stations.php',null,'bad')[0]===401,'Stations need the account\'s own sign-in');
+ platform_http('platform.php',['action'=>'permissions','id'=>$aId,'permissions'=>['log'=>false]],'root-fixture','POST');
+ platform_check(platform_http('logbook.php',null,$aToken)[0]===403&&platform_http('stations.php',null,$aToken)[0]===403&&platform_http('site.php',null,$aToken)[1]['data']['log_available']===false,'Log switched off for a member');
+ platform_http('platform.php',['action'=>'permissions','id'=>$aId,'permissions'=>['log'=>true]],'root-fixture','POST');
  platform_http('platform.php',['action'=>'grant_invite','id'=>$aId,'enabled'=>true],'root-fixture','POST');
  $invite=platform_http('platform.php',['action'=>'invite'],$aToken,'POST');platform_check($invite[0]===201,'Authorized invitation failed');$code=$invite[1]['data']['code'];
  $account['username']='invited';$account['invite']=$code;$account['password']='1234567!';
@@ -207,8 +194,8 @@ try {
  platform_check(count(array_filter($actions,fn($action)=>$action==='ban_expired'))===1,'Ban expiry audit missing or duplicated');
  foreach(['create','register','approve','invite','use_invite','invite_policy','registration','ban','delete_user','permissions','grant_invite','enable','disable','invite_expiry','ban_invite','unban_invite','delete_invite'] as $expected)platform_check(in_array($expected,$actions,true),'Missing audit action: '.$expected);
  $serialized=json_encode($allAudit);
- foreach(['FixturePassword!123','root-fixture','private_db_password','wl2_member_private_token',$code,$new,$aToken,$bToken] as $secret)platform_check(!str_contains($serialized,$secret),'Secret in audit');
- $filter=platform_http('platform-audit.php?action=permissions&user='.$aId)[1]['data'];platform_check(count($filter['items'])===2&&array_unique(array_column($filter['items'],'actor'))===['root'],'Only authorized gallery switches should be audited');
+ foreach(['FixturePassword!123','root-fixture',$code,$new,$aToken,$bToken] as $secret)platform_check(!str_contains($serialized,$secret),'Secret in audit');
+ $filter=platform_http('platform-audit.php?action=permissions&user='.$aId)[1]['data'];platform_check(count($filter['items'])===4&&array_unique(array_column($filter['items'],'actor'))===['root'],'Only authorized switches (gallery, log) should be audited');
  $deleted=platform_http('platform-audit.php?action=delete_user&user='.$bId)[1]['data']['items'];
  platform_check(count($deleted)===1&&$deleted[0]['target_name']==='member_b','Deleted account lost audit or rejected operation audited');
  $count=count($allAudit);
@@ -224,10 +211,10 @@ try {
  platform_check(count($page1['items'])===50&&$page1['next_before']!==null,'Audit page size/cursor');
  $fixture->execute(['root','permissions',$aId,'{"permissions":{"cards":true}}']);
  $page2=platform_http('platform-audit.php?action=permissions&user='.$aId.'&before='.$page1['next_before'])[1]['data'];
- platform_check(count($page2['items'])===7&&$page2['next_before']===null,'Concurrent insert disturbed cursor page');
+ platform_check(count($page2['items'])===9&&$page2['next_before']===null,'Concurrent insert disturbed cursor page');
  platform_check(!array_intersect(array_column($page1['items'],'id'),array_column($page2['items'],'id')),'Audit repeated items');
  echo "PASS: audit permissions, secret exclusion, action coverage, rollback on audit failure, deleted account attribution, keyset pagination with concurrent insert.\n";
- echo "PASS: tenant isolation, invitations/bans/permissions, encrypted credentials, root write-only overrides, scoped root sharing, feature gating. Local fixtures only.\n";
+ echo "PASS: tenant isolation, invitations/bans/permissions, a log and stations per account, feature gating. Local fixtures only.\n";
 } catch(Throwable $e) {echo file_get_contents($root.'/server.log');throw $e;} finally {
  if(is_resource($server)){proc_terminate($server);proc_close($server);}
  try {foreach($pdo->query('SELECT id FROM `'.$name.'`.qsl_platform_users') as $row)if(preg_match('/^[a-f0-9]{32}$/D',$row['id']))$pdo->exec('DROP DATABASE IF EXISTS `qsl_u_'.$row['id'].'`');}catch(Throwable $e){}

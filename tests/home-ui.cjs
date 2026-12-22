@@ -4,10 +4,10 @@
 const assert=require('node:assert/strict'),path=require('node:path'),os=require('node:os');
 const {chromium}=require('./playwright.cjs');
 const base='http://127.0.0.1:8090';
-const full={shipments:{review:3,pending:12,sent:1234,received:56,declined:2},received:{cards:40,qsos:7},eqsl_waiting:4,log:{qsos:15873,synced_at:new Date(Date.now()-5*60000).toISOString().replace(/\.\d+Z$/,'Z')},wavelog:true,requests:true,
+const full={shipments:{review:3,pending:12,sent:1234,received:56,declined:2},received:{cards:40,qsos:7},eqsl_waiting:4,log:{qsos:15873,latest:'2026-12-01 08:15:30'},requests:true,
  recent:[{id:'9',action:'card_create',label:'新建寄送记录',call_sign:'JA1ZZZ',count:null,created_at:new Date(Date.now()-3600000).toISOString().replace(/\.\d+Z$/,'Z')},{id:'8',action:'card_bulk_create',label:'批量新建寄送记录',call_sign:'',count:5,created_at:'2026-12-01T08:00:00Z'}]};
 full.user={name:'fixture',callsign:'BA1TEST'};
-const member={...full,eqsl_waiting:null,log:null,wavelog:false,requests:false,recent:[],user:{name:'member_b',callsign:''}};
+const member={...full,eqsl_waiting:null,log:null,requests:false,recent:[],user:{name:'member_b',callsign:''}};
 (async()=>{
  const browser=await chromium.launch({headless:true,channel:'chrome'});
  try{
@@ -23,7 +23,7 @@ const member={...full,eqsl_waiting:null,log:null,wavelog:false,requests:false,re
    });
    await page.route('**/api/**',async route=>{
     const url=route.request().url();
-    if(url.includes('site.php'))return route.fulfill({json:{data:{site_name:'Fixture Station',tenant_id:'a'.repeat(32),wavelog_available:home.wavelog,requests_available:home.requests,mail_enabled:true,account_login:true}}});
+    if(url.includes('site.php'))return route.fulfill({json:{data:{site_name:'Fixture Station',tenant_id:'a'.repeat(32),log_available:!!home.log,requests_available:home.requests,mail_enabled:true,account_login:true}}});
     if(url.includes('home.php')){homeCalls++;if(homeDelay)await new Promise(r=>setTimeout(r,homeDelay));return route.fulfill(homeStatus===200?{json:{data:home}}:{status:homeStatus,json:{error:'首页数据暂时无法读取。'}});}
     if(url.includes('shipments.php')){shipmentCalls++;return route.fulfill({json:{data:{cards:[{id:5,record_no:'QSL-5',call_sign:'JA1ZZZ',status:'sent',flow_status:'sent',address:'',created_at:'2026-12-01 00:00:00'}],requests_allowed:false,mail_enabled:true,sync_error:'',import:{has_more:false}}}});}
     return route.fulfill({json:{data:[]}});
@@ -46,7 +46,7 @@ const member={...full,eqsl_waiting:null,log:null,wavelog:false,requests:false,re
    assert.deepEqual(await page.locator('#homeShipments [data-stage] strong').allTextContents(),['3','12','1,234','56']);
    assert.equal(await page.textContent('[data-stat="received"] strong'),'47');
    assert.equal(await page.textContent('[data-stat="log"] strong'),'15,873');
-   assert.match(await page.textContent('[data-stat="log"]'),/同步于 5分钟前/);
+   assert.match(await page.textContent('[data-stat="log"]'),/最近通联 2026-12-01 08:15 UTC/);
    assert.equal(await page.textContent('[data-stat="eqsl"] strong'),'4');
    assert.equal(await page.getAttribute('#homeRequestPage','href'),'/request?tenant='+'a'.repeat(32));
    assert.deepEqual((await page.locator('#homeRecent li').allTextContents()).map(s=>s.replace(/\s+/g,' ').trim()),['新建寄送记录 · JA1ZZZ1小时前',(await page.locator('#homeRecent li').nth(1).textContent()).replace(/\s+/g,' ').trim()]);
@@ -80,7 +80,7 @@ const member={...full,eqsl_waiting:null,log:null,wavelog:false,requests:false,re
    await page.goto(base+'/?card=5');await page.waitForURL(base+'/shipments?record=5');
    await page.goto(base+'/index.html');await page.waitForURL(base+'/');
 
-   // a member without Wavelog: no log, eQSL or request-page entries; empty activity
+   // a member without the log: no log, eQSL or request-page entries; empty activity
    home=member;await page.evaluate(()=>sessionStorage.clear());await page.addInitScript(()=>sessionStorage.setItem('qsl_admin_token','fixture'));
    await page.goto(base+'/');await page.waitForSelector('#homeRecent p:text("暂无业务操作记录。")');
    assert.equal(await page.locator('[data-stat="log"], [data-stat="eqsl"], #homeRequestPage').count(),0);

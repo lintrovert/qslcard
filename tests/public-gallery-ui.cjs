@@ -10,7 +10,7 @@ const map={map_type:'osm',tile_url:'https://tile.openstreetmap.org/{z}/{x}/{y}.p
 (async()=>{const browser=await chromium.launch({headless:true,channel:'chrome'});try{
   // Closed gallery
   {const page=await browser.newPage({locale:'zh-CN'});await page.route('**/api/gallery.php*',r=>r.fulfill({status:404,json:{error:'公开图库尚未开放。'}}));await page.route('**/api/site.php*',r=>r.fulfill({json:{data:{site_name:'T'}}}));
-   await page.goto('http://127.0.0.1:8090/gallery');await page.waitForFunction(()=>document.getElementById('galleryStatus').textContent.includes('尚未开放'));
+   await page.goto('http://127.0.0.1:8090/gallery');await page.waitForFunction(()=>document.getElementById('galleryStatus')?.textContent.includes('尚未开放'));
    assert.ok(await page.locator('#qslMap').isHidden());await page.close();}
   for(const theme of ['light','dark'])for(const width of [1280,390,320]){
    const page=await browser.newPage({locale:'zh-CN',viewport:{width,height:1000}});const errors=[],requests=[];
@@ -44,7 +44,7 @@ const map={map_type:'osm',tile_url:'https://tile.openstreetmap.org/{z}/{x}/{y}.p
      if(url.pathname.endsWith('/gallery-settings.php')){const body=r.request().postDataJSON();posts.push(body);return r.fulfill({json:{data:body.action==='switch'?{enabled:body.enabled}:{image:body.image,hidden:body.action==='hide'}}});}
      if(url.pathname.endsWith('/card-images.php'))return r.fulfill({contentType:'image/png',body:png});
      return r.fulfill({json:{data:{}}});});
-   await page.goto('http://127.0.0.1:8090/received');await page.waitForFunction(()=>!document.getElementById('publicGalleryBar').hidden);
+   await page.goto('http://127.0.0.1:8090/received');await page.waitForFunction(()=>document.getElementById('publicGalleryBar')?.hidden===false);
    assert.ok(await page.locator('#publicGalleryLink').isHidden());await page.check('#publicGalleryEnabled'); // the switch is shown on the (Vue) page itself
    await page.waitForFunction(()=>document.getElementById('publicGalleryStatus')?.textContent.includes('已开放'));
    assert.deepEqual(posts[0],{action:'switch',enabled:true});assert.ok(await page.locator('#publicGalleryLink').isVisible());await page.keyboard.press('Escape');

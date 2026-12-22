@@ -46,7 +46,7 @@ try {
         }
 
         // A card that has not been mailed yet ('pending') cannot be received. A missing sent date alone
-        // is not enough: Wavelog-completed or date-less "replied" cards are already mailed.
+        // is not enough: date-less "replied" cards are already mailed.
         if ($card['status'] === 'pending') {
             json_response(['error' => '这张卡片尚未寄出，暂时不能确认收到。'], 409);
         }

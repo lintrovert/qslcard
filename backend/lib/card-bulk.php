@@ -5,8 +5,7 @@ declare(strict_types=1);
 // (a few queries per import, not per row). Duplicates are skipped, never overwritten.
 require_once __DIR__ . '/csv.php';
 require_once __DIR__ . '/qso-gallery.php';
-require_once __DIR__ . '/oqrs.php';
-require_once __DIR__ . '/wavelog-receipt.php';
+require_once __DIR__ . '/logbook.php';
 require_once __DIR__ . '/tracking.php';
 
 const CARD_BULK_CSV_ALIASES = [
@@ -15,7 +14,7 @@ const CARD_BULK_CSV_ALIASES = [
     'address' => ['寄送地址', '地址', 'via', 'route'],
     'return_address' => ['回邮地址', 'return'],
     'visitor_message' => ['留言', '备注', 'note', 'notes', 'message', 'comment'],
-    'qso_id' => ['QSO编号', 'wavelog_qso_id', 'qsoid'],
+    'qso_id' => ['QSO编号', 'qsoid'],
     'carrier' => ['承运商', '快递公司', '物流公司'],
     'tracking_no' => ['运单号', '快递单号', '条码', '平信条码', 'tracking', 'trackingnumber'],
 ];
@@ -26,29 +25,11 @@ function card_bulk_csv_items(string $bytes): array {
     return array_map(static fn($r) => ['line' => $r['line']] + $r['values'], $csv['rows']);
 }
 
-/** QSO id => [call_sign, payload] from the page cache, filling gaps from the local full log mirror. */
-function card_bulk_qsos(PDO $pdo, array $ids, ?array $bridge): array {
+/** QSO id => log row (logbook_row) for the given QSO numbers that are in the log. */
+function card_bulk_qsos(PDO $pdo, array $ids): array {
     $ids = array_values(array_unique(array_filter(array_map('intval', $ids), static fn($id) => $id > 0)));
-    if (!$ids) return [];
-    $source = wavelog_source(); $found = [];
-    foreach (array_chunk($ids, 500) as $chunk) {
-        $s = $pdo->prepare('SELECT qso_id,call_sign FROM wavelog_qsos WHERE source=? AND qso_id IN (' . implode(',', array_fill(0, count($chunk), '?')) . ')');
-        $s->execute(array_merge([$source], $chunk));
-        foreach ($s->fetchAll(PDO::FETCH_ASSOC) as $row) $found[(int) $row['qso_id']] = ['call_sign' => strtoupper($row['call_sign']), 'payload' => null];
-    }
-    $missing = array_values(array_diff($ids, array_keys($found)));
-    if ($missing && $bridge && !empty($bridge['enabled'])) {
-        require_once __DIR__ . '/qso-log.php';
-        try { $stations = qso_log_stations($bridge); $remoteSource = receipt_source($bridge); } catch (Throwable $e) { return $found; }
-        foreach (array_chunk($missing, 500) as $chunk) {
-            $s = $pdo->prepare("SELECT remote_id,call_sign,time_on,band,mode,submode,gridsquare,freq_hz,freq_rx_hz,station_id FROM qsl_log_qsos WHERE source=? AND sync_state<>'remote_deleted' AND remote_id IN (" . implode(',', array_fill(0, count($chunk), '?')) . ') AND station_id IN (' . implode(',', array_fill(0, count($stations), '?')) . ')');
-            $s->execute(array_merge([$remoteSource], $chunk, $stations));
-            foreach ($s->fetchAll(PDO::FETCH_ASSOC) as $m) {
-                $payload = ['id' => (int) $m['remote_id'], 'call' => $m['call_sign'], 'qso_date' => $m['time_on'], 'band' => $m['band'], 'mode' => $m['mode'], 'submode' => $m['submode'], 'gridsquare' => $m['gridsquare'], 'frequency_hz' => $m['freq_hz'] === null ? null : (int) $m['freq_hz'], 'frequency_rx_hz' => $m['freq_rx_hz'] === null ? null : (int) $m['freq_rx_hz'], 'station_id' => (int) $m['station_id']];
-                $found[(int) $m['remote_id']] = ['call_sign' => strtoupper($m['call_sign']), 'payload' => $payload];
-            }
-        }
-    }
+    $found = [];
+    foreach (array_chunk($ids, 500) as $chunk) $found += logbook_rows($pdo, null, $chunk, 500);
     return $found;
 }
 
@@ -57,10 +38,10 @@ function card_bulk_qsos(PDO $pdo, array $ids, ?array $bridge): array {
  * Duplicate rules: a QSO already linked to a record; otherwise the same call sign + sent date + address
  * as an existing record or an earlier row of the same import.
  */
-function card_bulk_create(PDO $pdo, array $items, bool $commit, ?array $bridge = null): array {
+function card_bulk_create(PDO $pdo, array $items, bool $commit): array {
     $report = ['parsed' => count($items), 'new' => 0, 'duplicates' => 0, 'invalid' => 0, 'problems' => [], 'committed' => false, 'created' => []];
     if (count($items) > 2000) throw new InvalidArgumentException('一次最多导入 2000 条。');
-    $source = wavelog_source();
+    $source = qso_log_key($pdo);
     $valid = [];
     foreach ($items as $index => $item) {
         $line = (int) ($item['line'] ?? $index + 1);
@@ -92,11 +73,10 @@ function card_bulk_create(PDO $pdo, array $items, bool $commit, ?array $bridge =
         }
     }
     $qsoIds = array_values(array_filter(array_column($valid, 'qso_id')));
-    if ($qsoIds && isset($GLOBALS['integration_ready']) && !$GLOBALS['integration_ready']) throw new InvalidArgumentException('尚未配置 Wavelog，无法关联 QSO。');
-    $qsos = card_bulk_qsos($pdo, $qsoIds, $bridge);
+    $qsos = card_bulk_qsos($pdo, $qsoIds);
     $linked = [];
     foreach (array_chunk($qsoIds, 500) as $chunk) {
-        $s = $pdo->prepare('SELECT qso_id FROM qsl_wavelog_links WHERE source=? AND qso_id IN (' . implode(',', array_fill(0, count($chunk), '?')) . ')');
+        $s = $pdo->prepare('SELECT qso_id FROM qsl_card_qsos WHERE source=? AND qso_id IN (' . implode(',', array_fill(0, count($chunk), '?')) . ')');
         $s->execute(array_merge([$source], $chunk)); foreach ($s->fetchAll(PDO::FETCH_COLUMN) as $id) $linked[(int) $id] = true;
     }
     $existing = [];
@@ -110,8 +90,8 @@ function card_bulk_create(PDO $pdo, array $items, bool $commit, ?array $bridge =
         $reason = null; $dup = false;
         if ($row['qso_id'] !== null) {
             $q = $qsos[$row['qso_id']] ?? null;
-            if (!$q) $reason = '找不到这条 QSO（请先在 Wavelog 日志页查询或拉取日志）';
-            elseif ($q['call_sign'] !== $row['call_sign']) $reason = 'QSO 呼号不匹配（日志中为 ' . $q['call_sign'] . '）';
+            if (!$q) $reason = '日志中找不到这条 QSO';
+            elseif (strtoupper($q['call_sign']) !== $row['call_sign']) $reason = 'QSO 呼号不匹配（日志中为 ' . $q['call_sign'] . '）';
             elseif (isset($linked[$row['qso_id']]) || isset($seenQso[$row['qso_id']])) { $dup = true; $reason = '该 QSO 已有寄送记录'; }
         } else {
             $key = $row['call_sign'] . '|' . $row['sent_date'] . '|' . $row['address'];
@@ -159,15 +139,11 @@ function card_bulk_create(PDO $pdo, array $items, bool $commit, ?array $bridge =
         }
         $links = array_values(array_filter($accepted, static fn($r) => $r['qso_id'] !== null));
         if ($links) {
-            // QSOs known only from the local log are added to the page cache first (the link table references it).
-            $cache = array_values(array_filter($links, static fn($r) => $qsos[$r['qso_id']]['payload'] !== null));
-            foreach (array_chunk($cache, 200) as $chunk) {
-                $params = []; foreach ($chunk as $r) array_push($params, $source, $r['qso_id'], $r['call_sign'], json_encode($qsos[$r['qso_id']]['payload'], JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR));
-                $pdo->prepare('INSERT IGNORE INTO wavelog_qsos (source,qso_id,call_sign,payload) VALUES ' . implode(',', array_fill(0, count($chunk), '(?,?,?,?)')))->execute($params);
-            }
+            // the QSO snapshots first (the link table references them)
+            card_qso_snapshot($pdo, array_map(static fn($r) => $qsos[$r['qso_id']], $links));
             foreach (array_chunk($links, 200) as $chunk) {
                 $params = []; foreach ($chunk as $r) array_push($params, $ids[$r['record_no']], $source, $r['qso_id']);
-                try { $pdo->prepare('INSERT INTO qsl_wavelog_links (card_id,source,qso_id) VALUES ' . implode(',', array_fill(0, count($chunk), '(?,?,?)')))->execute($params); }
+                try { $pdo->prepare('INSERT INTO qsl_card_qsos (card_id,source,qso_id) VALUES ' . implode(',', array_fill(0, count($chunk), '(?,?,?)')))->execute($params); }
                 catch (PDOException $error) { if ($error->getCode() === '23000') throw new InvalidArgumentException('部分 QSO 刚刚被其他操作关联了寄送记录，请重新预览。'); throw $error; }
             }
             // Receipts and images saved for these QSOs before the record existed move onto the new record.

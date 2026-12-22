@@ -8,8 +8,8 @@ const QSO_MAP_MAX_GRIDS = 5000;   // distinct 4-character squares in one answer 
 const QSO_MAP_CALLS = 12;         // call signs listed per square
 
 /** Squares with their QSO count, distinct call signs, confirmed QSOs, bands, last QSO and some call signs. */
-function qso_map_data(PDO $local, array $bridge, array $query, string $keyword = ''): array {
-    [$where, $params] = qso_log_filter($bridge, $query, $keyword);
+function qso_map_data(PDO $local, array $query, string $keyword = ''): array {
+    [$where, $params] = logbook_filter($local, $query, $keyword);
     $from = ' FROM qsl_log_qsos WHERE ' . implode(' AND ', $where);
     $grid = "UPPER(LEFT(gridsquare,4))";
     $valid = " AND gridsquare REGEXP '^[A-Ra-r]{2}[0-9]{2}'";
@@ -26,13 +26,13 @@ function qso_map_data(PDO $local, array $bridge, array $query, string $keyword =
     $squares = array_slice($squares, 0, QSO_MAP_MAX_GRIDS);
     $s = $local->prepare("SELECT COUNT(*) total,SUM(gridsquare IS NOT NULL AND gridsquare REGEXP '^[A-Ra-r]{2}[0-9]{2}') located" . $from); $s->execute($params);
     $totals = $s->fetch(PDO::FETCH_ASSOC) ?: [];
-    // what the filters can choose from: every band and mode in the authorised stations' log
-    [$allWhere, $allParams] = qso_log_filter($bridge, array_intersect_key($query, ['station_id' => true]));
+    // what the filters can choose from: every band and mode in the log (of the chosen station)
+    [$allWhere, $allParams] = logbook_filter($local, array_intersect_key($query, ['station_id' => true]));
     $choices = static function (string $column) use ($local, $allWhere, $allParams): array {
         $s = $local->prepare("SELECT DISTINCT $column FROM qsl_log_qsos WHERE " . implode(' AND ', $allWhere) . " AND $column IS NOT NULL AND $column<>'' ORDER BY $column LIMIT 200");
         $s->execute($allParams);
         return $s->fetchAll(PDO::FETCH_COLUMN);
     };
     return ['squares' => $squares, 'truncated' => $truncated, 'total' => (int) ($totals['total'] ?? 0), 'located' => (int) ($totals['located'] ?? 0),
-        'bands' => $choices('band'), 'modes' => $choices('mode'), 'stations' => qso_log_stations($bridge)];
+        'bands' => $choices('band'), 'modes' => $choices('mode'), 'stations' => array_map(static fn($s) => ['id' => $s['id'], 'callsign' => $s['callsign'], 'name' => $s['name']], stations_list($local))];
 }

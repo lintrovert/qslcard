@@ -57,19 +57,16 @@ function oqrs_frequency_band(string $value): string {
     foreach(oqrs_band_ranges() as [$band,$min,$max])if((float)$value>=$min&&(float)$value<=$max)return $band;
     throw new InvalidArgumentException('频率不在支持的 ADIF 业余波段内，请检查 MHz 单位。');
 }
-function oqrs_match(PDO $remote,array $config,array $data,string $timezone): array {
-    $allowed=array_map('intval',array_column(oqrs_stations($remote,$config),'station_id'));
+function oqrs_match(PDO $pdo,array $data,string $timezone): array {
+    $allowed=array_map('intval',array_column(oqrs_stations($pdo),'station_id'));
     if(!in_array($data['station_id'],$allowed,true))throw new InvalidArgumentException('该电台未开放来卡申请。');
     if(!in_array($timezone,['auto','UTC','UTC+8'],true))throw new InvalidArgumentException('请选择 UTC 或 UTC+8。');
-    $table=$config['qso_table']??'TABLE_HRD_CONTACTS_V01';
-    if(!is_string($table)||!preg_match('/^[A-Za-z0-9_]+$/D',$table))throw new RuntimeException('Invalid QSO table');
     $wall=new DateTimeImmutable($data['date'].' '.$data['time'].':00',new DateTimeZone('UTC'));
     $matches=[];
     foreach($timezone==='auto'?['UTC','UTC+8']:[$timezone] as $zone){
         $utc=$zone==='UTC+8'?$wall->modify('-8 hours'):$wall;
-        $stmt=$remote->prepare('SELECT COL_PRIMARY_KEY,COL_TIME_ON FROM `'.$table.'` WHERE station_id=? AND COL_CALL=? AND COL_BAND=? AND (COL_MODE=? OR COL_SUBMODE=?) AND COL_TIME_ON>=? AND COL_TIME_ON<=? ORDER BY COL_TIME_ON LIMIT 2');
-        $stmt->execute([$data['station_id'],$data['callsign'],$data['band'],$data['mode'],$data['mode'],$utc->modify('-50 minutes')->format('Y-m-d H:i:s'),$utc->modify('+50 minutes')->format('Y-m-d H:i:s')]);
-        foreach($stmt->fetchAll() as $row)$matches[]=['timezone'=>$zone,'utc'=>$utc->format('Y-m-d H:i:s'),'log_utc'=>$row['COL_TIME_ON'],'qso_id'=>(int)$row['COL_PRIMARY_KEY']];
+        $rows=oqrs_log_rows($pdo,['stations'=>[$data['station_id']],'call'=>$data['callsign'],'band'=>$data['band'],'mode'=>$data['mode'],'from'=>$utc->modify('-50 minutes')->format('Y-m-d H:i:s'),'until'=>$utc->modify('+50 minutes')->format('Y-m-d H:i:s')],false,2);
+        foreach($rows as $row)$matches[]=['timezone'=>$zone,'utc'=>$utc->format('Y-m-d H:i:s'),'log_utc'=>$row['time'],'qso_id'=>$row['id']];
     }
     if(count($matches)>1)throw new InvalidArgumentException('时间窗口内有多条匹配记录，请明确选择时区并核对通联时间后重试。');
     if(!$matches){

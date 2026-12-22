@@ -1,19 +1,16 @@
 <?php
 $settings['enabled']=true;notice_http('notification-settings.php',$settings,'PUT');
-$pdo->exec('CREATE TABLE `'.$remoteName.'`.TABLE_HRD_CONTACTS_V01(COL_PRIMARY_KEY BIGINT PRIMARY KEY,station_id INT,COL_CALL VARCHAR(32),COL_TIME_ON DATETIME,COL_BAND VARCHAR(16),COL_MODE VARCHAR(16),COL_SUBMODE VARCHAR(16),COL_GRIDSQUARE VARCHAR(12),COL_FREQ BIGINT,COL_FREQ_RX BIGINT,COL_QSL_SENT VARCHAR(2),COL_QSLSDATE DATETIME NULL,COL_QSL_RCVD VARCHAR(2),COL_QSLRDATE DATETIME NULL,COL_EQSL_QSL_RCVD VARCHAR(2),COL_EQSL_QSLRDATE DATETIME NULL)');
-$pdo->exec("INSERT INTO `".$remoteName."`.TABLE_HRD_CONTACTS_V01 VALUES(301,1,'JA3FIX','2026-01-02 12:00:00','20m','FT8','','PM95',14074000,NULL,'N',NULL,'N',NULL,'N',NULL)");
-$s=$pdo->prepare('INSERT INTO `'.$remoteName.'`.oqrs(`date`,`time`,band,mode,requestcallsign,station_id,note,email,qslroute,status,qsoid) VALUES(?,?,?,?,?,?,?,?,?,0,301)');$s->execute(['2026-01-02','12:00','20m','FT8','JA3FIX',1,"[QSL-NOTIFY-LANG:ja]\nPostal address:\nFixture address\n\n73",'fixture@example.test','D']);$requestId=(int)$pdo->lastInsertId();
+// a visitor's request over the request page, for a QSO in the log
+$visitor=function(int $qsoId,string $call,string $date,string $time,array $more=[])use($pdo){$pdo->exec('DELETE FROM qsl_oqrs_rate_limits');$r=notice_http('oqrs.php',array_replace(['callsign'=>$call,'qslroute'=>'D','email'=>'','address'=>'Fixture address','message'=>'73','language'=>'ja','qsos'=>[['qso_id'=>$qsoId,'date'=>$date,'time'=>$time]]],$more),'POST',false);verify_notice($r[0]===200,'Visitor request: '.$r[2]);return $pdo->query('SELECT * FROM qsl_reply_plans WHERE qso_id='.$qsoId)->fetch();};
+$sentMark=fn(int $qsoId)=>$pdo->query("SELECT JSON_UNQUOTE(JSON_EXTRACT(raw,'$.adif.QSL_SENT')) FROM qsl_log_qsos WHERE qso_id=".$qsoId)->fetchColumn();
+fixture_qso($pdo,301,1,'JA3FIX','2026-01-02 12:00','20m','FT8',['GRIDSQUARE'=>'PM95','FREQ'=>'14.074']);
+$visitor(301,'JA3FIX','2026-01-02','12:00',['email'=>'fixture@example.test']);
 verify_notice(notice_http('shipments.php',null,'GET',false)[0]===401,'Unified list requires authentication');
-// new requests come in through the Wavelog sync (the list itself only reads this site's data)
-$listOnly=notice_http('shipments.php');verify_notice($listOnly[0]===200&&!array_filter($listOnly[1]['data']['cards'],fn($r)=>$r['call_sign']==='JA3FIX'),'The list alone does not read Wavelog');
-// a sync now (the run state is cleared first so back-to-back syncs in this test are never 'not due yet')
-$syncNow=function()use($root){foreach(glob($root.'/backend/cache/wavelog-sync-*.json')?:[] as $f)@unlink($f);return notice_http('sync.php',['force'=>true],'POST');};
-$sync=$syncNow();verify_notice($sync[0]===200&&$sync[1]['data']['enabled']===true&&$sync[1]['data']['changed']===true,'Sync brings the new request: '.$sync[2]);
 $response=notice_http('shipments.php');verify_notice($response[0]===200,'Unified list readable: '.$response[2]);
 $getPlan=function()use($pdo){return $pdo->query("SELECT * FROM qsl_reply_plans WHERE call_sign='JA3FIX'")->fetch();};
 $plan=$getPlan();verify_notice($plan&&$plan['approval']==='pending','New request auto-imported without approval');
 $rows=array_values(array_filter($response[1]['data']['cards'],fn($r)=>$r['call_sign']==='JA3FIX'));verify_notice(count($rows)===1&&$rows[0]['flow_status']==='review','Request appears directly in shipment list');
-// the home page counts every stage exactly as the card shipping tabs do (it reads only narrow columns, never Wavelog)
+// the home page counts every stage exactly as the card shipping tabs do (it reads only narrow columns)
 $homeMatches=function(string $label){$rows=notice_http('shipments.php')[1]['data']['cards'];$expected=['review'=>0,'pending'=>0,'sent'=>0,'received'=>0,'declined'=>0];foreach($rows as $r){$f=$r['flow_status']??$r['status'];$expected[$f]=($expected[$f]??0)+1;}$home=notice_http('home.php');verify_notice($home[0]===200&&$home[1]['data']['shipments']==$expected,'Home counts match card shipping ('.$label.'): '.json_encode($home[1]['data']['shipments']??$home[2]).' vs '.json_encode($expected));return $home[1]['data'];};
 verify_notice(notice_http('home.php',null,'GET',false)[0]===401,'Home requires authentication');
 $homeMatches('new request');
@@ -28,7 +25,7 @@ verify_notice($card['notification_language']==='ja'&&$card['notification_email']
 verify_notice(notice_http('notifications.php',['action'=>'send','card_id'=>$id],'POST')[0]===422,'Unapproved reserved card cannot manually mail');
 $again=notice_http('shipments.php',['action'=>'prepare','plans'=>$items],'POST');verify_notice((int)$again[1]['data'][0]['id']===$id,'Repeated preview reuses card');
 $homeMatches('preview card');
-verify_notice((int)$pdo->query('SELECT COUNT(*) FROM wavelog_qsos WHERE qso_id=301')->fetchColumn()===1,'Missing QSO cache row safely seeded for FK');
+verify_notice((int)$pdo->query('SELECT COUNT(*) FROM qsl_qso_snapshots WHERE qso_id=301')->fetchColumn()===1,'The card keeps a snapshot of its QSO');
 $jaSettings=$settings;$jaSettings['body_ja']="{callsign} {card_id} Mailed {sent_date}.";verify_notice(notice_http('notification-settings.php',$jaSettings,'PUT')[0]===200,'Template with {sent_date} saved');
 $printed=notice_http('shipments.php',['action'=>'print','qr'=>true,'plans'=>$items],'POST');verify_notice($printed[0]===200,'Formal print auto approves: '.$printed[2]);
 for($i=0;$i<30&&count(notice_messages())===$messages;$i++)usleep(100000);
@@ -36,8 +33,8 @@ verify_notice(count(notice_messages())===$messages+1,'First print delivers one m
 $expected=(new DateTimeImmutable('now',new DateTimeZone('Asia/Hong_Kong')))->modify('+3 days')->format('Y-m-d');   // site timezone, as rendered by the serververify_notice(str_contains($mail[2],'Mailed '.$expected.'.'),'{sent_date} falls back to the expected date for an unmailed card');
 verify_notice(notice_http('notification-settings.php',$settings,'PUT')[0]===200,'Template restored');
 $plan=$getPlan();verify_notice($plan['approval']==='approved'&&(int)$plan['scheduled']===1&&!$plan['replied'],'Print is approval, not dispatch');
-$native=$pdo->query('SELECT COL_QSL_SENT FROM `'.$remoteName.'`.TABLE_HRD_CONTACTS_V01 WHERE COL_PRIMARY_KEY=301')->fetchColumn();verify_notice($native==='R','Native status remains request after printing');
-$items=[['id'=>(int)$plan['id'],'revision'=>(int)$plan['revision']]];
+for($i=0;$i<30&&$sentMark(301)!=='R';$i++)usleep(100000);verify_notice($sentMark(301)==='R','The log says "card requested" after printing');
+$plan=$getPlan();$items=[['id'=>(int)$plan['id'],'revision'=>(int)$plan['revision']]];
 $homeMatches('printed');
 verify_notice(notice_http('shipments.php',['action'=>'print','qr'=>true,'plans'=>$items],'POST')[0]===200,'Repeated print allowed');verify_notice(count(notice_messages())===$messages+1,'Repeated print does not duplicate email');
 $rows=notice_http('shipments.php')[1]['data']['cards'];verify_notice(count(array_filter($rows,fn($r)=>$r['call_sign']==='JA3FIX'))===1,'No duplicate card/request row');
@@ -46,7 +43,7 @@ $ship=notice_http('reply-plans.php',['action'=>'ship','id'=>(int)$plan['id'],'re
 $saved=$pdo->query('SELECT status,sent_date FROM qsl_cards WHERE id='.$id)->fetch();verify_notice($saved['status']==='sent'&&$saved['sent_date']==='2026-01-03','Actual dispatch updates linked shipping record');
 $scan=notice_http('public.php?token='.$card['public_token'],['visitor_message'=>''],'POST',false);
 verify_notice($scan[0]===200&&$scan[1]['data']['status']==='received','Dispatched card can be confirmed by QR scan');
-verify_notice((int)$pdo->query('SELECT status FROM `'.$remoteName.'`.oqrs WHERE id='.$requestId)->fetchColumn()===2,'Only actual dispatch completes native request');
+for($i=0;$i<30&&$sentMark(301)!=='Y';$i++)usleep(100000);verify_notice($sentMark(301)==='Y'&&$pdo->query("SELECT JSON_UNQUOTE(JSON_EXTRACT(raw,'$.adif.QSLSDATE')) FROM qsl_log_qsos WHERE qso_id=301")->fetchColumn()==='20260103','Only actual dispatch marks the QSO sent, with the mailing date');
 $plan=$getPlan();$items=[['id'=>(int)$plan['id'],'revision'=>(int)$plan['revision']]];
 verify_notice(notice_http('shipments.php',['action'=>'print','qr'=>true,'plans'=>$items],'POST')[0]===200,'Existing dispatched label can be reprinted');
 verify_notice((int)$getPlan()['replied']===1&&count(notice_messages())===$messages+1,'Dispatched reprint cannot reopen request or resend mail');
@@ -57,7 +54,7 @@ $batch=notice_http('shipments.php',['action'=>'prepare','plans'=>[['id'=>$one,'r
 $items=[['id'=>$one,'revision'=>1]];
 verify_notice(notice_http('shipments.php',['action'=>'print','qr'=>'yes','plans'=>$items],'POST')[0]===422,'Invalid QR flag rejected');
 $beforeMessages=count(notice_messages());$addressOnly=notice_http('shipments.php',['action'=>'print','qr'=>false,'plans'=>$items],'POST');verify_notice($addressOnly[0]===200&&count(notice_messages())===$beforeMessages,'Address-only formal print approves without dispatch mail');
-$current=$pdo->query('SELECT * FROM qsl_reply_plans WHERE id='.$one)->fetch();verify_notice($current['approval']==='approved'&&$current['sync_status']==='failed','Unmatched native sync diagnosed without inventing QSO');
+$current=$pdo->query('SELECT * FROM qsl_reply_plans WHERE id='.$one)->fetch();verify_notice($current['approval']==='approved'&&$current['sync_status']==='none','A request without a QSO is approved; there is nothing to mark in the log');
 $cardId=(int)$addressOnly[1]['data'][0]['id'];
 $edit=notice_http('shipments.php',['action'=>'edit','id'=>$one,'revision'=>(int)$current['revision'],'recipient_name'=>'Recipient','address'=>'New address','email'=>'changed@example.test','planned_date'=>'2026-12-01'],'POST');verify_notice($edit[0]===200,'Inline edit saves optional contact details');
 $notice=$pdo->query('SELECT * FROM qsl_card_notifications WHERE card_id='.$cardId)->fetch();verify_notice($notice['email']==='changed@example.test'&&$notice['language']==='fr'&&$notice['status']==='draft','Draft edits preserve visitor language');
@@ -66,34 +63,23 @@ verify_notice(notice_http('shipments.php',['action'=>'print','qr'=>true,'plans'=
 for($i=0;$i<30&&count(notice_messages())===$beforeMessages;$i++)usleep(100000);
 verify_notice(count(notice_messages())===$beforeMessages+1,'First QR sends updated draft once');
 $source=$pdo->query('SELECT source FROM qsl_reply_plans WHERE id='.$two)->fetchColumn();$pdo->prepare("UPDATE qsl_reply_plans SET approval='pending',source=? WHERE id=?")->execute([str_repeat('a',64),$two]);
-verify_notice(notice_http('shipments.php',['action'=>'prepare','plans'=>[['id'=>$two,'revision'=>1]]],'POST')[0]===422,'Foreign integration source cannot be prepared');
+verify_notice(notice_http('shipments.php',['action'=>'prepare','plans'=>[['id'=>$two,'revision'=>1]]],'POST')[0]===422,'Another log\'s request cannot be prepared');
 $clone->execute(['HISTPRINT','approved',$plan['id']]);$history=(int)$pdo->lastInsertId();
 $pdo->prepare("UPDATE qsl_reply_plans SET replied=1,scheduled=0,dispatched_date='2026-01-03' WHERE id=?")->execute([$history]);
 $items=[['id'=>$history,'revision'=>1]];$beforeMessages=count(notice_messages());
-$preview=notice_http('shipments.php',['action'=>'prepare','plans'=>$items],'POST');verify_notice($preview[0]===200,'Completed native request without prior card can reserve reprint');$historyCard=$preview[1]['data'][0];
+$preview=notice_http('shipments.php',['action'=>'prepare','plans'=>$items],'POST');verify_notice($preview[0]===200,'Completed request without prior card can reserve reprint');$historyCard=$preview[1]['data'][0];
 verify_notice($historyCard['status']==='sent'&&$historyCard['sent_date']==='2026-01-03'&&$historyCard['plan']['replied'],'Reprint preserves historical sent state/date');
 verify_notice((int)$pdo->query('SELECT COUNT(*) FROM qsl_card_notifications WHERE card_id='.(int)$historyCard['id'])->fetchColumn()===0,'Historical reprint never creates dispatch notice');
 foreach([false,false,true,true] as $qr){$printed=notice_http('shipments.php',['action'=>'print','qr'=>$qr,'plans'=>$items],'POST');verify_notice($printed[0]===200&&(int)$printed[1]['data'][0]['id']===(int)$historyCard['id'],'Address/QR reprints reuse identifier');}
 $unchanged=$pdo->query('SELECT replied,scheduled,revision,dispatched_date FROM qsl_reply_plans WHERE id='.$history)->fetch();
 verify_notice((int)$unchanged['replied']===1&&(int)$unchanged['scheduled']===0&&(int)$unchanged['revision']===1&&count(notice_messages())===$beforeMessages,'Historical reprints do not reopen, schedule or mail');
-// Replied without a known dispatch date (e.g. completed in Wavelog): the card is mailed, so QR receipt must work.
+// Replied without a known dispatch date (e.g. from older records): the card is mailed, so QR receipt must work.
 $clone->execute(['HISTNODATE','approved',$plan['id']]);$noDate=(int)$pdo->lastInsertId();
 $pdo->prepare("UPDATE qsl_reply_plans SET replied=1,scheduled=0,dispatched_date=NULL WHERE id=?")->execute([$noDate]);
 $noDateCard=notice_http('shipments.php',['action'=>'prepare','plans'=>[['id'=>$noDate,'revision'=>1]]],'POST')[1]['data'][0];
 verify_notice($noDateCard['status']==='sent'&&$noDateCard['sent_date']===null,'Date-less replied plan reserves a sent card');
 $scan=notice_http('public.php?token='.$noDateCard['public_token'],['visitor_message'=>''],'POST',false);
 verify_notice($scan[0]===200&&$scan[1]['data']['status']==='received','Sent card without dispatch date can still be confirmed by QR scan');
-// Request completed natively in Wavelog after the card was reserved: import marks the linked card as sent.
-$pdo->exec("INSERT INTO `".$remoteName."`.TABLE_HRD_CONTACTS_V01 VALUES(302,1,'JA4END','2026-01-04 08:00:00','40m','CW','','PM74',7020000,NULL,'N',NULL,'N',NULL,'N',NULL)");
-$s=$pdo->prepare('INSERT INTO `'.$remoteName.'`.oqrs(`date`,`time`,band,mode,requestcallsign,station_id,note,email,qslroute,status,qsoid) VALUES(?,?,?,?,?,?,?,?,?,0,302)');$s->execute(['2026-01-04','08:00','40m','CW','JA4END',1,"Postal address:\nEnd address\n\n73",'','D']);$endRequest=(int)$pdo->lastInsertId();
-$syncNow();$endPlan=$pdo->query("SELECT * FROM qsl_reply_plans WHERE call_sign='JA4END'")->fetch();
-verify_notice((bool)$endPlan,'Second request imported');
-$endCard=notice_http('shipments.php',['action'=>'prepare','plans'=>[['id'=>(int)$endPlan['id'],'revision'=>(int)$endPlan['revision']]]],'POST')[1]['data'][0];
-verify_notice($endCard['status']==='pending','Reserved card starts pending');
-$pdo->exec('UPDATE `'.$remoteName.'`.oqrs SET status=2 WHERE id='.$endRequest);
-for($i=0;$i<3&&$pdo->query('SELECT status FROM qsl_cards WHERE id='.(int)$endCard['id'])->fetchColumn()==='pending';$i++)$syncNow();
-verify_notice((int)$pdo->query('SELECT replied FROM qsl_reply_plans WHERE id='.(int)$endPlan['id'])->fetchColumn()===1,'Native completion marks plan replied');
-verify_notice($pdo->query('SELECT status FROM qsl_cards WHERE id='.(int)$endCard['id'])->fetchColumn()==='sent','Native completion marks linked pending card sent');
 // Business change audit
 $temp=notice_http('cards.php',['call_sign'=>'K9DEL','sent_date'=>'2026-01-05','address'=>'Delete me street'],'POST');verify_notice($temp[0]===201,'Audit fixture card created');
 verify_notice(notice_http('cards.php?id='.(int)$temp[1]['data']['id'],null,'DELETE')[0]===200,'Unmanaged card deletable');

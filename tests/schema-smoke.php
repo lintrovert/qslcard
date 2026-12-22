@@ -59,12 +59,6 @@ try {
     catch (QslSchemaException $error) { schema_check($pdo->inTransaction(), 'Transaction implicitly committed'); }
     $pdo->rollBack();
     ensure_qsl_schema($pdo, dirname(__DIR__));
-    $pdo->exec('CREATE TABLE TABLE_HRD_CONTACTS_V01(id INT)');
-    $pdo->exec('DROP TABLE qsl_map_settings');
-    try { ensure_qsl_schema($pdo, dirname(__DIR__)); throw new LogicException('Wavelog source accepted'); }
-    catch (QslSchemaException $error) { schema_check(strpos($error->getMessage(), 'Wavelog') !== false, 'Wrong source error'); }
-    schema_check(!$pdo->query("SHOW TABLES LIKE 'qsl_map_settings'")->fetchColumn(), 'Source guard performed DDL');
-    $pdo->exec('DROP TABLE TABLE_HRD_CONTACTS_V01');
     ensure_qsl_schema($pdo, dirname(__DIR__));
     $pdo->exec('ALTER TABLE qsl_owner_settings DROP COLUMN return_address');
     try { ensure_qsl_schema($pdo, dirname(__DIR__)); throw new LogicException('Unknown structure repaired destructively'); }
@@ -83,7 +77,7 @@ try {
     try { ensure_qsl_schema($limited, dirname(__DIR__)); throw new LogicException('Missing ALTER allowed'); }
     catch (QslSchemaException $error) { schema_check(strpos($error->getMessage(), 'CREATE / ALTER') !== false, 'ALTER error missing'); }
     $limited->deny = ''; ensure_qsl_schema($limited, dirname(__DIR__));
-    echo "PASS: automatic tables, old field, partial-failure retry, concurrent migrations, idempotence, data preservation, transaction guard, Wavelog guard, incompatible schema, simulated DDL denial/recovery. Temporary local database only.\n";
+    echo "PASS: automatic tables, old field, partial-failure retry, concurrent migrations, idempotence, data preservation, transaction guard, incompatible schema, simulated DDL denial/recovery. Temporary local database only.\n";
 } finally {
     foreach ($workers as $worker) { if (is_resource($worker)) { proc_terminate($worker); proc_close($worker); } }
     $pdo->exec('DROP DATABASE IF EXISTS `' . $name . '`');

@@ -39,24 +39,9 @@ CREATE TABLE IF NOT EXISTS qsl_reply_plans (
     KEY idx_reply_pending (received,scheduled,replied,planned_date,id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
-CREATE TABLE IF NOT EXISTS qsl_reply_requests (
-    remote_source CHAR(64) NOT NULL,
-    request_id BIGINT UNSIGNED NOT NULL,
-    plan_id BIGINT UNSIGNED NOT NULL,
-    native_status INT NOT NULL DEFAULT 0,
-    PRIMARY KEY (remote_source,request_id),
-    KEY idx_reply_request_plan (plan_id),
-    CONSTRAINT fk_reply_request_plan FOREIGN KEY (plan_id) REFERENCES qsl_reply_plans(id) ON DELETE CASCADE
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
-
 CREATE TABLE IF NOT EXISTS qsl_reply_mail_templates (
     language VARCHAR(5) NOT NULL PRIMARY KEY,
     subject VARCHAR(200) NOT NULL,
     body TEXT NOT NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
-CREATE TABLE IF NOT EXISTS qsl_reply_import_cursors (
-    scope CHAR(64) NOT NULL PRIMARY KEY,
-    last_id BIGINT UNSIGNED NOT NULL DEFAULT 0,
-    refresh_id BIGINT UNSIGNED NOT NULL DEFAULT 0
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

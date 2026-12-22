@@ -11,8 +11,8 @@ const {chromium}=require('./playwright.cjs');
    await page.route('**/api/**',async route=>{
     const name=new URL(route.request().url()).pathname.split('/').pop();
     if(name==='site.php')return route.fulfill({json:{data:{site_name:'QSL Test',account_login:true,mail_enabled:true}}});
-    if(name==='wavelog.php')return route.fulfill({json:{data:{rows:[{id:1,call:'TEST1'},{id:2,call:'TEST2',card_id:123456789}].map(r=>({...r,qso_date:'2026-11-13 10:20:00',band:'20m',mode:'FT8',receipt_indicators:{paper_image:false,eqsl_image:false,paper_received:false,eqsl_received:false}})),meta:{total:2,total_pages:1}}}});
-    if(name==='qso-log.php')return route.fulfill({json:{data:{configured:false}}});
+    if(name==='logbook.php')return route.fulfill({json:{data:{rows:[{id:1,call:'TEST1'},{id:2,call:'TEST2',card_id:123456789}].map(r=>({...r,qso_date:'2026-11-13 10:20:00',band:'20m',mode:'FT8',receipt_indicators:{paper_image:false,eqsl_image:false,paper_received:false,eqsl_received:false}})),meta:{total:2,total_pages:1}}}});
+    if(name==='qso-log.php')return route.fulfill({json:{data:{stations:[],bands:[],total:2,stations_used:[],latest:null}}});
     if(name==='notification-settings.php'){
      const settings={enabled:true};for(const lang of ['zh','en','ja','fr','ru']){settings['subject_'+lang]='QSL';settings['body_'+lang]='QSL {callsign}';}
      return route.fulfill({json:{data:{settings,defaults:settings,mail_ready:mailReady,from_address:'test@example.test'}}});
@@ -26,9 +26,12 @@ const {chromium}=require('./playwright.cjs');
     // the log page is Vue: switch with its language menu
     await page.click('#languageToggle');await page.click(`[role="menuitemradio"][data-language="${language}"]`);await page.waitForFunction(c=>document.documentElement.lang.startsWith(c),language);
     for(const row of await page.locator('.wl-row-actions').all()){
-     const boxes=await row.locator(':scope > *').evaluateAll(nodes=>nodes.map(n=>{const b=n.getBoundingClientRect(),s=getComputedStyle(n);return {x:b.x,width:b.width,height:b.height,align:s.textAlign,underline:s.textDecorationLine,fit:n.scrollWidth<=n.clientWidth+1};}));
-     assert.equal(boxes.length,2);assert.ok(Math.abs(boxes[0].width-boxes[1].width)<1);assert.ok(Math.abs(boxes[0].height-boxes[1].height)<1);assert.ok(Math.abs(boxes[0].x-boxes[1].x)<1);
-     for(const box of boxes){assert.equal(box.align,'center');assert.equal(box.underline,'none');assert.ok(box.fit);}
+     const measure=nodes=>nodes.map(n=>{const b=n.getBoundingClientRect(),s=getComputedStyle(n);return {x:b.x,width:b.width,height:b.height,align:s.textAlign,underline:s.textDecorationLine,fit:n.scrollWidth<=n.clientWidth+1};});
+     // receipt page, shipping record, then edit and delete side by side: three equal lines
+     const boxes=await row.locator(':scope > *').evaluateAll(measure);assert.equal(boxes.length,3);
+     for(const box of boxes.slice(1)){assert.ok(Math.abs(boxes[0].width-box.width)<1);assert.ok(Math.abs(boxes[0].height-box.height)<1);assert.ok(Math.abs(boxes[0].x-box.x)<1);}
+     const actions=await row.locator('a, button').evaluateAll(measure);assert.equal(actions.length,4);
+     for(const box of actions){assert.equal(box.align,'center');assert.equal(box.underline,'none');assert.ok(box.fit);}
     }
    }
    await page.locator('.wl-row-actions').first().scrollIntoViewIfNeeded();

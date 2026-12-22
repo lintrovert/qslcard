@@ -2,7 +2,7 @@
 // A request's details (卡片寄送 → 详情): its QSO from the log, the recipient, the visitor's message, and the call sign's
 // other QSOs, which can be ticked to go in the same envelope, either on one card listing them all or a card each.
 // The review buttons sit at the bottom: approve / decline, and for a declined request restore to review, approve or
-// delete (deleting also removes the request in Wavelog). Other QSOs in an envelope follow the request.
+// delete. Other QSOs in an envelope follow the request.
 import { computed, ref } from 'vue'
 import { Check, Inbox, Mail, MessageSquareText, Pencil, RadioTower, RotateCcw, Save, Trash2, X } from 'lucide-vue-next'
 import { languages, t } from '@/lib/i18n'
@@ -86,15 +86,15 @@ function qsoState(q: RelatedQso): string[] {
     parts.push(t(kind) + (review && q.plan.origin !== 'extra' ? t('（{0}）', [t(review)]) : ''))
   }
   if (q.qsl_sent === 'Y') parts.push(q.qsl_sent_date ? t('已寄卡 {0}', [q.qsl_sent_date]) : t('已寄卡'))
-  else if (q.qsl_sent === 'R' || q.qsl_sent === 'Q') parts.push(t('Wavelog 已排队'))
+  else if (q.qsl_sent === 'R' || q.qsl_sent === 'Q') parts.push(t('已排队待寄'))
   if (q.qsl_rcvd === 'Y' || q.qsl_rcvd === 'V') parts.push(t('已收到对方卡'))
   if (q.card) parts.push(t('卡片 {0}', [q.card.record_no]))
-  if (q.member && q.plan?.sync_status === 'failed') parts.push(t('同步失败：{0}', [q.plan.sync_error]))
+  if (q.member && q.plan?.sync_status === 'failed') parts.push(t('日志标记失败：{0}', [t(q.plan.sync_error)]))
   return parts
 }
 const freq = (q: DetailQso) => (q.freq ? (q.freq_rx ? `${q.freq} / ${q.freq_rx}` : q.freq) : '')
 const mode = (q: DetailQso) => [q.mode, q.submode && q.submode !== q.mode ? q.submode : ''].filter(Boolean).join(' · ')
-const sentState = (q: DetailQso) => (q.qsl_sent === 'Y' ? (q.qsl_sent_date ? t('已寄卡 {0}', [q.qsl_sent_date]) : t('已寄卡')) : q.qsl_sent === 'R' || q.qsl_sent === 'Q' ? t('Wavelog 已排队') : t('未寄卡'))
+const sentState = (q: DetailQso) => (q.qsl_sent === 'Y' ? (q.qsl_sent_date ? t('已寄卡 {0}', [q.qsl_sent_date]) : t('已寄卡')) : q.qsl_sent === 'R' || q.qsl_sent === 'Q' ? t('已排队待寄') : t('未寄卡'))
 const rcvdState = (q: DetailQso) => (q.qsl_rcvd === 'Y' || q.qsl_rcvd === 'V' ? (q.qsl_rcvd_date ? t('已收到 {0}', [q.qsl_rcvd_date]) : t('已收到')) : t('未收到'))
 
 // ---- actions ----
@@ -106,7 +106,7 @@ async function act(action: DetailAction) {
   const current = details.value
   if (!current || busy.value) return
   if (action === 'delete') {
-    if (!confirm(t('删除 {0} 的这条申请？Wavelog 中的申请也会一并删除，无法恢复。', [current.plan.call_sign]))) return
+    if (!confirm(t('删除 {0} 的这条申请？删除后无法恢复。', [current.plan.call_sign]))) return
   } else if (confirms[action] && !confirm(t(confirms[action]))) return
   // ticks travel with 同意 and 保存; any other button leaves them unsaved
   const withBundle = action === 'bundle' || (action === 'approve' && changed.value)
@@ -142,11 +142,10 @@ const label = 'text-xs text-muted-foreground'
         <p id="requestDetailMeta" class="flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted-foreground">
           <span>{{ originName(plan.origin) }} · {{ t('申请 #{0}', [plan.id]) }}</span>
           <span v-if="plan.created_at">{{ t('生成 {0}', [plan.created_at]) }}</span>
-          <span v-for="request in details.requests" :key="request.id">{{ t('Wavelog 申请 #{0}', [request.id]) }}</span>
           <span v-if="details.card">{{ t('卡片 {0}', [details.card.record_no]) }}</span>
           <span v-if="plan.dispatched_date">{{ t('寄出 {0}', [plan.dispatched_date]) }}</span>
         </p>
-        <p v-if="plan.sync_status === 'failed'" class="rounded-lg bg-destructive/8 px-3 py-2 text-destructive">{{ t('同步失败：{0}', [plan.sync_error || '']) }}</p>
+        <p v-if="plan.sync_status === 'failed'" class="rounded-lg bg-destructive/8 px-3 py-2 text-destructive">{{ t('日志标记失败：{0}', [t(plan.sync_error || '')]) }}</p>
 
         <!-- the requested QSO -->
         <section class="grid gap-2" aria-labelledby="requestDetailQsoTitle">
@@ -192,9 +191,8 @@ const label = 'text-xs text-muted-foreground'
         <!-- the call sign's other QSOs: what goes in this envelope -->
         <section class="grid gap-2" aria-labelledby="requestDetailRelatedTitle">
           <h3 id="requestDetailRelatedTitle" class="font-semibold">{{ t('同呼号关联 QSO（{0}）', [related.length]) }}</h3>
-          <p v-if="details.wavelog_error" id="requestDetailLogError" role="status" class="rounded-lg bg-warning/12 px-3 py-2 text-warning">{{ t('无法读取 Wavelog 日志：{0}', [t(details.wavelog_error)]) }}</p>
           <template v-if="related.length">
-            <p class="text-muted-foreground">{{ t('勾选的 QSO 与本申请装入同一个信封；确认寄出后一并在 Wavelog 标记已寄卡。') }}</p>
+            <p class="text-muted-foreground">{{ t('勾选的 QSO 与本申请装入同一个信封；确认寄出后一并在日志中标记已寄卡。') }}</p>
             <div v-if="!eyeball && (selectable || picked.size)" role="radiogroup" :aria-label="t('卡片张数')" class="flex flex-wrap gap-2">
               <label v-for="option in (['one', 'each'] as const)" :key="option" :class="['inline-flex cursor-pointer items-center gap-2 rounded-lg border px-3 py-2', cards === option ? 'border-primary bg-primary/6' : 'bg-card', !editable && 'cursor-default opacity-70']">
                 <input v-model="cards" type="radio" name="requestDetailCards" :value="option" :disabled="!editable" class="accent-primary">
@@ -224,7 +222,7 @@ const label = 'text-xs text-muted-foreground'
               {{ t('本信封共 {0} 个 QSO', [picked.size + (details.qso ? 1 : 0)]) }} · {{ t(eyeball || cards === 'each' ? '每个 QSO 一张卡' : '一张卡列出全部 QSO') }}
             </p>
           </template>
-          <p v-else-if="!details.wavelog_error" class="text-muted-foreground">{{ t('该呼号没有其他 QSO。') }}</p>
+          <p v-else class="text-muted-foreground">{{ t('该呼号没有其他 QSO。') }}</p>
         </section>
       </template>
       <p id="requestDetailStatus" role="status" aria-live="polite" :class="['empty:hidden', error ? 'text-destructive' : 'text-success']">{{ error || notice }}</p>

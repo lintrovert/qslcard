@@ -5,7 +5,7 @@ declare(strict_types=1);
 // switches only where allowed (sign-in and security codes are always sent), and the saved texts are what is sent;
 // receipt alerts share their switch with Settings → Mail; the receipt / reply notice switch. Isolated database only.
 function check(bool $ok, string $message): void { if (!$ok) throw new RuntimeException($message); }
-$GLOBALS['test_config'] = ['app' => ['site_name' => 'Test QSL'], 'wavelog' => ['callsign' => 'BA1TEST'], 'mail' => ['enabled' => true]];
+$GLOBALS['test_config'] = ['app' => ['site_name' => 'Test QSL'], 'mail' => ['enabled' => true]];
 function app_config(): array { return $GLOBALS['test_config']; }
 require __DIR__ . '/../backend/lib/mail-templates.php';
 
@@ -43,7 +43,9 @@ $admin = new PDO('mysql:host=127.0.0.1;port=3306;charset=utf8mb4', $user, $pass,
 try {
     $admin->exec("CREATE DATABASE `$name` CHARACTER SET utf8mb4");
     $pdo = new PDO("mysql:host=127.0.0.1;port=3306;dbname=$name;charset=utf8mb4", $user, $pass, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC]);
-    foreach (['mail-template-options.sql', 'receipt-alerts.sql'] as $file) $pdo->exec(file_get_contents(__DIR__ . '/../database/' . $file));
+    foreach (['mail-template-options.sql', 'receipt-alerts.sql', 'stations.sql', 'qso-log.sql'] as $file) $pdo->exec(file_get_contents(__DIR__ . '/../database/' . $file));
+    require_once __DIR__ . '/log-fixture.php'; fixture_station($pdo, 1, 'BA1TEST');
+    function db(): PDO { return $GLOBALS['pdo']; }
     // before the new columns exist (older installs until the schema check runs): built-in texts, nothing breaks
     check(mail_template_settings($pdo, 'request_new')['subject_zh'] === '[{station}] 新的换卡申请：{callsign}', 'Defaults without the new columns');
     check(mail_option_enabled($pdo, 'receipt') === true, 'Receipt notice on by default');

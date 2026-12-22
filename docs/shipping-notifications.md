@@ -15,7 +15,7 @@
 
 ## 邮箱与语言
 
-申请邮箱保存在 Wavelog 原生 `oqrs.email`。读取申请严格匹配卡片呼号和配置的开放台站白名单，选择具体申请后由服务端重新取得邮箱，不信任前端覆盖值。相同来源的申请只能关联一条本站通知。
+申请邮箱随申请保存在回卡安排中。读取申请严格匹配卡片呼号和本账号的台站，选择具体申请后由服务端重新取得邮箱，不信任前端覆盖值。相同来源的申请只能关联一条本站通知。
 
 通知语言不单独设置。关联申请时使用申请页面语言（中、英、日、法、俄）；手动填写邮箱或旧申请无语言记录时，B 系列呼号（含台湾）、VR2、XX9 默认中文，其余英文，支持小写和斜杠组件。页面优先匹配浏览器语言，无匹配时中文，主动选择优先。前缀参考 [ITU 呼号分配](https://www.itu.int/gladapp/Allocation/CallSigns)、[香港 OFCA 电台列表](https://www.ofca.gov.hk/en/industry_focus/regulations_licensing/amateur/list/index.html)。
 
@@ -31,7 +31,7 @@ OQRS 备注首行附加内部语言标记，重复申请不会覆盖原有邮箱
 | --- | --- |
 | `{callsign}` | 对方呼号 |
 | `{card_id}` | 卡片唯一编号 |
-| `{station}` | Wavelog 配置的本站呼号，空时用站名 |
+| `{station}` | 本站台站呼号，空时用站名 |
 | `{site_name}` | 本站名称 |
 | `{created_date}` | 本次通知首次触发的日期 |
 | `{dispatch_by}` | 首次触发日期加三天 |
@@ -43,7 +43,7 @@ SMTP 在安装器或 `backend/config.php` 的 `mail` 节维护。`notifications.
 
 ## 实现与恢复
 
-`database/notifications.sql` 随安装和运行时升级自动执行，不改 Wavelog 原表结构。
+`database/notifications.sql` 随安装和运行时升级自动执行。
 
 - `qsl_notification_settings`：开关及两套模板。
 - `qsl_mail_template_options`：按通知类型保存双语开关；自动建表，按账号业务库隔离，纳入加密备份。
@@ -73,6 +73,6 @@ SMTP 在安装器或 `backend/config.php` 的 `mail` 节维护。`notifications.
 
 测试包括 `notification-status-cases.php`（由 notifications-smoke.php 加载）、`shipment-mail.cjs`、`shipment-mail-ui.cjs`：覆盖只读状态、全部状态权限、超时发送、未知结果确认、跨账号隔离、无效批量参数、网络失败恢复、停止轮询和手机/桌面深浅色。沿用原首次打印、重印及信封 PDF 回归，均不发送真实邮件。
 
-- `tests/notifications-smoke.php`：隔离临时 MySQL 库、模拟 Wavelog 和邮件传输；覆盖自动语言、邮箱来源、重复申请、首次打印/手动发送、新建编辑不发信、重复操作、模板、权限、隐私、关闭开关、失败及不确定重试。
+- `tests/notifications-smoke.php`：隔离临时 MySQL 库、模拟邮件传输；覆盖自动语言、邮箱来源、重复申请、首次打印/手动发送、新建编辑不发信、重复操作、模板、权限、隐私、关闭开关、失败及不确定重试。
 - `tests/notifications-ui.cjs`：模拟接口，桌面及 390/320 px；预览、调整尺寸不发信，首次打印触发，重复/校准打印不发信，手动发送及未保存邮箱保护、申请选择、模板保存，无语言选择器。
 - 安装、自动迁移、OQRS、SMTP、日期及标签打印回归分别由现有测试覆盖。

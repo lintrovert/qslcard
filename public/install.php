@@ -75,15 +75,11 @@ function field(string $key, string $default = ''): string {
 </fieldset></fieldset>
 <label>连接超时（秒）<input name="mail_timeout" type="number" min="3" max="60" value="<?= field('mail_timeout', '15') ?>"></label>
 </fieldset>
-<h2>Wavelog 对接</h2>
-<label style="display:flex;align-items:center"><input style="width:auto" name="wavelog_enabled" type="checkbox" <?= isset($_POST['wavelog_enabled']) ? 'checked' : '' ?>>启用 Wavelog</label>
-<label>网站地址<input name="wavelog_site" type="url" value="<?= field('wavelog_site') ?>" placeholder="https://你的 Wavelog 域名"></label>
-<label>电台呼号<input name="wavelog_callsign" value="<?= field('wavelog_callsign') ?>"></label>
-<label>API v2 密钥<input name="wavelog_token" type="password" autocomplete="new-password"></label>
+<h2>台站</h2>
+<label>电台呼号<input name="station_callsign" value="<?= field('station_callsign') ?>" placeholder="例：BA1TEST" required autocomplete="off" style="text-transform:uppercase"></label>
+<label>网格（可选）<input name="station_grid" value="<?= field('station_grid') ?>" placeholder="例：OM89" autocomplete="off" style="text-transform:uppercase"></label>
+<p style="margin:0;color:#667085;font-size:.9em">安装后可在「用户设置 → 台站」补充 DXCC、分区或新增更多台站。</p>
 <details><summary>高级地址配置</summary><div class="form">
-<label>API 地址覆盖<input name="wavelog_base_url" type="url" value="<?= field('wavelog_base_url') ?>"></label>
-<label>OQRS 地址覆盖<input name="wavelog_oqrs_url" type="url" value="<?= field('wavelog_oqrs_url') ?>"></label>
-<label>公开日志地址覆盖<input name="wavelog_visitor_url" type="url" value="<?= field('wavelog_visitor_url') ?>"></label>
 <label>本站后端 API 地址<input name="api_base" value="<?= field('api_base', '/api') ?>" required></label>
 <label>本站访客确认页地址<input name="public_page" value="<?= field('public_page', '/confirm') ?>" required></label>
 <label>允许的前端跨域来源（每行一个，同域可留空）<textarea name="cors_origins"><?= field('cors_origins') ?></textarea></label>

@@ -2,54 +2,47 @@
 declare(strict_types=1);
 require_once __DIR__ . '/notification-language.php';
 require_once __DIR__ . '/request-options.php';
+require_once __DIR__ . '/logbook.php';
 
-function oqrs_config(): array
+/** Stations open for requests: [{station_id, station_callsign}] (lib/stations.php). */
+function oqrs_stations(PDO $pdo): array
 {
-    if(isset($GLOBALS['active_oqrs']))return $GLOBALS['active_oqrs'];
-    if (!empty($GLOBALS['platform_tenant'])) return $GLOBALS['platform_tenant_integration']['oqrs'] ?? ['enabled'=>false,'station_ids'=>[]];
-    $path = __DIR__ . '/../oqrs.config.php';
-    return require is_file($path) ? $path : __DIR__ . '/../oqrs.config.example.php';
+    return stations_for_requests($pdo);
 }
 
-function oqrs_db(array $config): PDO
+/**
+ * QSOs for the visitor request page (look-up, date check, time match), from the log.
+ * $filter: call, id, stations (ids, required), band, mode (mode or submode), from / until (UTC 'Y-m-d H:i:s').
+ * Rows: [{id, station_id, band, mode, submode, time}].
+ */
+function oqrs_log_rows(PDO $pdo, array $filter, bool $newest = false, int $limit = 300): array
 {
-    static $connections=[];
-    $db = $config['database']??(require $config['database_config']);
-    $key=hash('sha256',json_encode([$db,$config['trusted']??null],JSON_THROW_ON_ERROR));
-    if(isset($connections[$key]))return $connections[$key];
-    if(isset($config['trusted'])&&!$config['trusted']){require_once __DIR__.'/integration-settings.php';$ips=integration_public_ips($db['host']);$db['host']=$ips[0];}
-    $options = [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
-        PDO::ATTR_EMULATE_PREPARES => false, PDO::ATTR_TIMEOUT => 10, PDO::ATTR_PERSISTENT => PHP_SAPI === 'fpm-fcgi'];   // reused per PHP-FPM worker
-    if (!empty($db['ssl_ca'])) {
-        $options[PDO::MYSQL_ATTR_SSL_CA] = $db['ssl_ca'];
-        $options[PDO::MYSQL_ATTR_SSL_VERIFY_SERVER_CERT] = true;
-    }
-    return $connections[$key]=new PDO(sprintf('mysql:host=%s;port=%d;dbname=%s;charset=utf8mb4', $db['host'], $db['port'], $db['database']),
-        $db['username'], $db['password'], $options);
+    $stations = array_values(array_filter(array_map('intval', $filter['stations'] ?? []), static fn($id) => $id > 0));
+    if (!$stations) return [];
+    $where = ['source=?']; $params = [qso_log_key($pdo)];
+    if (isset($filter['id'])) { $where[] = 'qso_id=?'; $params[] = (int) $filter['id']; }
+    if (isset($filter['call'])) { $where[] = 'call_sign=?'; $params[] = (string) $filter['call']; }
+    $where[] = 'station_id IN (' . implode(',', array_fill(0, count($stations), '?')) . ')'; array_push($params, ...$stations);
+    if (isset($filter['band'])) { $where[] = 'band=?'; $params[] = (string) $filter['band']; }
+    if (isset($filter['mode'])) { $where[] = '(mode=? OR submode=?)'; array_push($params, (string) $filter['mode'], (string) $filter['mode']); }
+    if (isset($filter['from'])) { $where[] = 'time_on>=?'; $params[] = (string) $filter['from']; }
+    if (isset($filter['until'])) { $where[] = 'time_on<=?'; $params[] = (string) $filter['until']; }
+    $s = $pdo->prepare('SELECT qso_id id,station_id,band,mode,submode,time_on time FROM qsl_log_qsos WHERE ' . implode(' AND ', $where)
+        . ' ORDER BY time_on' . ($newest ? ' DESC' : '') . ' LIMIT ' . max(1, $limit));
+    $s->execute($params);
+    return array_map(static fn(array $r): array => ['id' => (int) $r['id'], 'station_id' => (int) $r['station_id'], 'band' => (string) $r['band'],
+        'mode' => (string) ($r['mode'] ?? ''), 'submode' => (string) ($r['submode'] ?? ''), 'time' => substr((string) $r['time'], 0, 19)], $s->fetchAll(PDO::FETCH_ASSOC));
 }
 
-function oqrs_stations(PDO $pdo, array $config): array
-{
-    $ids = array_values(array_filter(array_map('intval', $config['station_ids'] ?? []), static function ($id) { return $id > 0; }));
-    if (!$ids) { return []; }
-    $stmt = $pdo->prepare('SELECT station_id, station_callsign FROM station_profile WHERE oqrs = 1 AND station_id IN (' . implode(',', array_fill(0, count($ids), '?')) . ') ORDER BY station_id');
-    $stmt->execute($ids);
-    return $stmt->fetchAll();
-}
+/** The mode a QSO is known by: its submode (FT8 …) when there is one. */
+function oqrs_row_mode(array $row): string { return strtoupper($row['submode'] !== '' ? $row['submode'] : $row['mode']); }
 
-// ---- Look-up flow (like Wavelog's OQRS): the visitor enters their call sign, sees their QSOs (station, band, mode —
+// ---- Look-up flow: the visitor enters their call sign, sees their QSOs (station, band, mode —
 // never the date or time), picks one or more and fills in the date and time (to the minute) of each. That is the proof:
 // it must lie within 50 minutes of a QSO of that call on the same station, band and mode (read as UTC, or as UTC+8 for
 // visitors who think in Beijing time); with several such QSOs any of them counts. The page asks for the exact UTC time
 // and never mentions the tolerance (owner's wish).
 const OQRS_MATCH_WINDOW = 3000;
-
-function oqrs_qso_table(array $config): string
-{
-    $table = $config['qso_table'] ?? 'TABLE_HRD_CONTACTS_V01';
-    if (!is_string($table) || !preg_match('/^[A-Za-z0-9_]+$/D', $table)) throw new RuntimeException('Invalid QSO table');
-    return $table;
-}
 
 function oqrs_callsign(mixed $value): string
 {
@@ -59,32 +52,25 @@ function oqrs_callsign(mixed $value): string
 }
 
 /** QSOs of a call sign in the stations open for requests: [{id, station_id, station_callsign, band, mode}], newest first. */
-function oqrs_lookup(PDO $remote, array $config, string $callsign): array
+function oqrs_lookup(PDO $pdo, string $callsign): array
 {
-    $stations = oqrs_stations($remote, $config);
+    $stations = oqrs_stations($pdo);
     if (!$stations) return [];
     $names = array_column($stations, 'station_callsign', 'station_id');
-    $ids = array_map('intval', array_keys($names));
-    $s = $remote->prepare('SELECT COL_PRIMARY_KEY id,station_id,COL_BAND band,COALESCE(NULLIF(COL_SUBMODE,\'\'),COL_MODE) mode FROM `' . oqrs_qso_table($config)
-        . '` WHERE COL_CALL=? AND station_id IN (' . implode(',', array_fill(0, count($ids), '?')) . ') ORDER BY COL_TIME_ON DESC LIMIT 300');
-    $s->execute(array_merge([$callsign], $ids));
-    return array_map(static fn($r) => ['id' => (int) $r['id'], 'station_id' => (int) $r['station_id'], 'station_callsign' => (string) ($names[$r['station_id']] ?? ''),
-        'band' => (string) $r['band'], 'mode' => strtoupper((string) $r['mode'])], $s->fetchAll(PDO::FETCH_ASSOC));
+    $rows = oqrs_log_rows($pdo, ['call' => $callsign, 'stations' => array_keys($names)], true, 300);
+    return array_map(static fn($r) => ['id' => $r['id'], 'station_id' => $r['station_id'], 'station_callsign' => (string) ($names[$r['station_id']] ?? ''),
+        'band' => $r['band'], 'mode' => oqrs_row_mode($r)], $rows);
 }
 
 /**
  * Checks the visitor's times. $items: [['qso_id' => int, 'date' => 'YYYY-MM-DD', 'time' => 'HH:MM'], …]. Returns one
  * entry per item: ['ok' => bool, 'qso' => the logged QSO that matched (id, station_id, band, mode, time) or null].
  */
-function oqrs_verify_dates(PDO $remote, array $config, string $callsign, array $items): array
+function oqrs_verify_dates(PDO $pdo, string $callsign, array $items): array
 {
     if (!$items || count($items) > 50) throw new InvalidArgumentException('请选择 1～50 条 QSO。');
-    $allowed = array_map('intval', array_column(oqrs_stations($remote, $config), 'station_id'));
+    $allowed = array_map('intval', array_column(oqrs_stations($pdo), 'station_id'));
     if (!$allowed) throw new InvalidArgumentException('该电台未开放来卡申请。');
-    $table = oqrs_qso_table($config);
-    $in = implode(',', array_fill(0, count($allowed), '?'));
-    $one = $remote->prepare('SELECT COL_PRIMARY_KEY id,station_id,COL_BAND band,COL_MODE m,COL_SUBMODE sm FROM `' . $table . "` WHERE COL_PRIMARY_KEY=? AND COL_CALL=? AND station_id IN ($in)");
-    $same = $remote->prepare('SELECT COL_PRIMARY_KEY id,station_id,COL_BAND band,COL_MODE m,COL_SUBMODE sm,COL_TIME_ON t FROM `' . $table . '` WHERE COL_CALL=? AND station_id=? AND COL_BAND=? AND (COL_MODE=? OR COL_SUBMODE=?) ORDER BY COL_TIME_ON');
     $out = [];
     foreach (array_values($items) as $item) {
         $id = filter_var($item['qso_id'] ?? null, FILTER_VALIDATE_INT); $date = $item['date'] ?? ''; $time = $item['time'] ?? '';
@@ -92,21 +78,20 @@ function oqrs_verify_dates(PDO $remote, array $config, string $callsign, array $
         $d = is_string($date) && is_string($time) ? DateTimeImmutable::createFromFormat('!Y-m-d H:i', $date . ' ' . $time, new DateTimeZone('UTC')) : false;
         if (!$d || $d->format('Y-m-d H:i') !== $date . ' ' . $time) throw new InvalidArgumentException('请为每条 QSO 填写有效的通联日期和时间（精确到分钟）。');
         $entered = $d->getTimestamp();
-        $one->execute(array_merge([$id, $callsign], $allowed)); $picked = $one->fetch(PDO::FETCH_ASSOC);
+        $picked = oqrs_log_rows($pdo, ['id' => $id, 'call' => $callsign, 'stations' => $allowed], false, 1)[0] ?? null;
         if (!$picked) throw new InvalidArgumentException('所选 QSO 无效，请重新查询。');
-        $mode = ($picked['sm'] ?? '') !== '' ? $picked['sm'] : $picked['m'];
-        $same->execute([$callsign, $picked['station_id'], $picked['band'], $mode, $mode]);
+        $mode = $picked['submode'] !== '' ? $picked['submode'] : $picked['mode'];
         $hit = null; $best = PHP_INT_MAX;
-        foreach ($same->fetchAll(PDO::FETCH_ASSOC) as $q) {
-            $at = (new DateTimeImmutable($q['t'], new DateTimeZone('UTC')))->getTimestamp();
+        foreach (oqrs_log_rows($pdo, ['call' => $callsign, 'stations' => [$picked['station_id']], 'band' => $picked['band'], 'mode' => $mode], false, 5000) as $q) {
+            $at = (new DateTimeImmutable($q['time'], new DateTimeZone('UTC')))->getTimestamp();
             $diff = min(abs($at - $entered), abs($at - ($entered - 8 * 3600)));   // as UTC, or as Beijing time
             if ($diff > OQRS_MATCH_WINDOW) continue;
             // the QSO the visitor picked wins when it fits; otherwise the closest one
             $rank = (int) $q['id'] === (int) $id ? -1 : $diff;
             if ($rank < $best) { $best = $rank; $hit = $q; }
         }
-        $out[] = ['ok' => $hit !== null, 'qso' => $hit === null ? null : ['id' => (int) $hit['id'], 'station_id' => (int) $hit['station_id'], 'band' => strtolower((string) $hit['band']),
-            'mode' => strtoupper((string) (($hit['sm'] ?? '') !== '' ? $hit['sm'] : $hit['m'])), 'time' => (string) $hit['t']]];
+        $out[] = ['ok' => $hit !== null, 'qso' => $hit === null ? null : ['id' => $hit['id'], 'station_id' => $hit['station_id'], 'band' => strtolower($hit['band']),
+            'mode' => oqrs_row_mode($hit), 'time' => $hit['time']]];
     }
     return $out;
 }
@@ -178,9 +163,8 @@ function oqrs_input(array $data): array
     return $out;
 }
 
-// ---- EYEBALL cards (a physical card exchanged without any QSO): always direct mail. Not a Wavelog request (Wavelog's requests need a
-// QSO), so it is kept here as a request to review on the shipments page (origin 'eyeball', no QSO, never synced to
-// Wavelog). The visitor must already have mailed their own card: ordinary letter (no tracking number), registered
+// ---- EYEBALL cards (a physical card exchanged without any QSO): always direct mail, kept as a request to review on the
+// shipments page (origin 'eyeball', no QSO). The visitor must already have mailed their own card: ordinary letter (no tracking number), registered
 // letter (tracking number) or courier (tracking number and company). Kept as the first line of the request notes.
 const OQRS_EYEBALL_METHODS = ['letter' => '平信', 'registered' => '挂号信', 'express' => '快递'];
 
@@ -244,22 +228,22 @@ function oqrs_eyeball_input(array $data, bool $requiresCard = true): array
 }
 
 /** Stores an EYEBALL request; an open one from the same call sign for the same station is kept (no duplicate). */
-function oqrs_eyeball_submit(PDO $local, PDO $remote, array $config, array $input, ?bool &$created = null): int
+function oqrs_eyeball_submit(PDO $local, array $input, ?bool &$created = null): int
 {
     $created = false;
-    require_once __DIR__ . '/wavelog.php'; require_once __DIR__ . '/wavelog-receipt.php';
-    $allowed = array_map('intval', array_column(oqrs_stations($remote, $config), 'station_id'));
+    $allowed = array_map('intval', array_column(oqrs_stations($local), 'station_id'));
     if (!in_array($input['station_id'], $allowed, true)) throw new InvalidArgumentException('该电台未开放来卡申请。');
-    $source = wavelog_source(); $remoteSource = receipt_source($config);
+    $source = qso_log_key($local);
     $local->beginTransaction();
     try {
         $s = $local->prepare("SELECT id FROM qsl_reply_plans WHERE source=? AND origin='eyeball' AND call_sign=? AND station_id=? AND (replied IS NULL OR replied=0) AND approval<>'declined' LIMIT 1 FOR UPDATE");
         $s->execute([$source, $input['callsign'], $input['station_id']]);
         $id = (int) $s->fetchColumn();
         if (!$id) {
-            $notes = mb_substr($input['mailed'] . ($input['message'] !== '' ? "\n" . $input['message'] : ''), 0, 2000);
+            $notes = mb_substr($input['mailed'] . ($input['message'] !== '' ? "
+" . $input['message'] : ''), 0, 2000);
             $local->prepare("INSERT INTO qsl_reply_plans(source,remote_source,qso_id,call_sign,qso_time,station_id,origin,approval,band,mode,qsl_route,received,replied,scheduled,address,email,notes,address_source,notice_language,notice_body,sync_status) VALUES(?,?,NULL,?,UTC_TIMESTAMP(),?,'eyeball','pending','','','D',0,0,0,?,?,?,'request',?,'','none')")
-                ->execute([$source, $remoteSource, $input['callsign'], $input['station_id'], $input['address'], $input['email'], $notes, $input['language']]);
+                ->execute([$source, $source, $input['callsign'], $input['station_id'], $input['address'], $input['email'], $notes, $input['language']]);
             $id = (int) $local->lastInsertId(); $created = true;
         }
         $local->commit();
@@ -267,39 +251,57 @@ function oqrs_eyeball_submit(PDO $local, PDO $remote, array $config, array $inpu
     } catch (Throwable $error) { if ($local->inTransaction()) $local->rollBack(); throw $error; }
 }
 
-/** $created: true when this call stored a new request (false for a repeat of an existing one). */
-function oqrs_submit(PDO $pdo, array $config, array $data, ?bool &$created = null): int
+/**
+ * Stores a paper-card request (route D direct / B bureau) as a reply plan to review. The QSO is the one the visitor
+ * picked ($data['qso_id']), else the only logged QSO of that call, station, band and mode within 50 minutes, else none
+ * (the owner matches it later). A QSO that already has a request is not stored twice; a reply already planned because
+ * the visitor's card arrived becomes "received and requested". $created: true when a new request was stored.
+ */
+function oqrs_submit(PDO $pdo, array $data, ?bool &$created = null): int
 {
     $created = false;
-    if($data['qslroute']==='E')throw new InvalidArgumentException('eQSL卡申请只保存在本站，不写入 OQRS。');
-    $allowed = array_map('intval', array_column(oqrs_stations($pdo, $config), 'station_id'));
-    if (!in_array($data['station_id'], $allowed, true)) { throw new InvalidArgumentException('该电台未开放来卡申请。'); }
-    // Match Wavelog's duplicate key; serialize this bridge's concurrent submissions.
-    $key = [$data['date'], $data['band'], $data['mode'], $data['callsign'], $data['station_id']];
-    $lock = 'qsl-oqrs-' . substr(hash('sha256', json_encode($key)), 0, 48);
-    $stmt = $pdo->prepare('SELECT GET_LOCK(?, 5)');
-    $stmt->execute([$lock]);
-    if ((int) $stmt->fetchColumn() !== 1) { throw new RuntimeException('OQRS request lock unavailable'); }
+    if ($data['qslroute'] === 'E') throw new InvalidArgumentException('eQSL卡申请请上传发卡截图。');
+    $allowed = array_map('intval', array_column(oqrs_stations($pdo), 'station_id'));
+    if (!in_array($data['station_id'], $allowed, true)) throw new InvalidArgumentException('该电台未开放来卡申请。');
+    $source = qso_log_key($pdo); $time = $data['date'] . ' ' . $data['time'] . ':00';
+    $note = $data['message'];
+    if (isset($data['frequency'])) $note .= "
+Frequency: " . $data['frequency'] . ' MHz; band: ' . $data['band'] . '; input zone: ' . ($data['input_timezone'] ?? 'UTC') . '; stored time: UTC';
+    elseif (isset($data['input_timezone']) && $data['input_timezone'] !== 'UTC') $note .= "
+Band: " . $data['band'] . '; input zone: ' . $data['input_timezone'] . '; stored time: UTC';
+    $note = mb_substr(trim($note), 0, 2000);
+    $pdo->beginTransaction();
     try {
-        $pdo->beginTransaction();
-        $stmt = $pdo->prepare("SELECT id FROM oqrs WHERE `date`=? AND band=? AND mode=? AND requestcallsign=? AND station_id=? AND qslroute IN ('D','B') LIMIT 1");
-        $stmt->execute($key);
-        $existing=$stmt->fetchColumn();
-        if (!$existing) {
-            $note = '[QSL-NOTIFY-LANG:' . ($data['notification_language'] ?? notification_language($data['callsign'])) . "]\n"
-                . ($data['address'] !== '' ? "Postal address:\n" . $data['address'] . "\n\n" : '') . $data['message'];
-            if(isset($data['frequency']))$note.="\nFrequency: ".$data['frequency']." MHz; band: ".$data['band']."; input zone: ".($data['input_timezone']??'UTC')."; stored time: UTC";
-            elseif(isset($data['input_timezone']))$note.="\nBand: ".$data['band']."; input zone: ".$data['input_timezone']."; stored time: UTC";
-            $stmt = $pdo->prepare('INSERT INTO oqrs (`date`, `time`, band, mode, requestcallsign, station_id, note, email, qslroute, status, qsoid)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, NULL)');
-            $stmt->execute([$data['date'], $data['time'], $data['band'], $data['mode'], $data['callsign'], $data['station_id'],
-                htmlspecialchars($note, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'), $data['email'], $data['qslroute']]);
-            $existing=$pdo->lastInsertId(); $created = true;
+        $qso = null;
+        if (!empty($data['qso_id'])) $qso = logbook_qso($pdo, (int) $data['qso_id'], true);
+        else {
+            $from = gmdate('Y-m-d H:i:s', strtotime($time . ' UTC') - OQRS_MATCH_WINDOW); $until = gmdate('Y-m-d H:i:s', strtotime($time . ' UTC') + OQRS_MATCH_WINDOW);
+            $rows = oqrs_log_rows($pdo, ['call' => $data['callsign'], 'stations' => [$data['station_id']], 'band' => $data['band'], 'mode' => $data['mode'], 'from' => $from, 'until' => $until], false, 2);
+            if (count($rows) === 1) $qso = logbook_qso($pdo, $rows[0]['id'], true);
+        }
+        if ($qso && (strcasecmp($qso['call_sign'], $data['callsign']) !== 0 || $qso['station_id'] !== (int) $data['station_id'])) $qso = null;
+        if ($qso) {
+            $s = $pdo->prepare('SELECT * FROM qsl_reply_plans WHERE source=? AND qso_id=? FOR UPDATE'); $s->execute([$source, $qso['qso_id']]); $old = $s->fetch();
+        } else {
+            $s = $pdo->prepare("SELECT * FROM qsl_reply_plans WHERE source=? AND qso_id IS NULL AND origin='request' AND call_sign=? AND station_id=? AND band=? AND mode=? AND qso_time=? LIMIT 1 FOR UPDATE");
+            $s->execute([$source, $data['callsign'], $data['station_id'], $data['band'], $data['mode'], $time]); $old = $s->fetch();
+        }
+        if ($old) {
+            $id = (int) $old['id'];
+            if ($old['origin'] === 'receipt' || $old['origin'] === 'extra') {
+                // the visitor asks for a card the site already plans to send (their card arrived) or adds to an envelope
+                $pdo->prepare("UPDATE qsl_reply_plans SET origin=IF(origin='receipt','both','request'),approval=IF(replied=1,'approved','pending'),scheduled=IF(replied=1,0,scheduled),qsl_route=?,
+                    address=IF(address='',?,address),email=IF(email='',?,email),notes=IF(notes='',?,notes),notice_language=?,revision=revision+1 WHERE id=?")
+                    ->execute([$data['qslroute'], $data['address'], $data['email'], $note, $data['notification_language'], $id]);
+                $created = true;
+            }
+        } else {
+            $pdo->prepare("INSERT INTO qsl_reply_plans(source,remote_source,qso_id,call_sign,qso_time,station_id,origin,approval,band,mode,qsl_route,received,replied,scheduled,address,email,notes,address_source,notice_language,notice_body,sync_status) VALUES(?,?,?,?,?,?,'request','pending',?,?,?,?,0,0,?,?,?,'request',?,'','none')")
+                ->execute([$source, $source, $qso['qso_id'] ?? null, $data['callsign'], $qso['time_on'] ?? $time, (int) $data['station_id'], $qso['band'] ?? $data['band'], $qso ? logbook_mode($qso) : $data['mode'],
+                    $data['qslroute'], (int) ($qso && in_array($qso['qsl_rcvd'], ['Y', 'V'], true)), $data['address'], $data['email'], $note, $data['notification_language']]);
+            $id = (int) $pdo->lastInsertId(); $created = true;
         }
         $pdo->commit();
-        return (int)$existing;
-    } catch (Throwable $error) {
-        if ($pdo->inTransaction()) { $pdo->rollBack(); }
-        throw $error;
-    } finally { $pdo->prepare('SELECT RELEASE_LOCK(?)')->execute([$lock]); }
+    } catch (Throwable $error) { if ($pdo->inTransaction()) $pdo->rollBack(); throw $error; }
+    return $id;
 }

@@ -27,15 +27,14 @@ import { ChevronRight, ExternalLink, History, Image, Inbox, Plus, Radio, Refresh
 import { api, token } from '@/lib/api'
 import { language, t } from '@/lib/i18n'
 import { site, siteName } from '@/lib/site'
-import { onSynced } from '@/lib/sync'
 import Button from '@/components/ui/Button.vue'
 
 interface Recent { id: string; action: string; label: string; call_sign: string; count: number | null; created_at: string }
 interface Home {
   shipments: Record<'review' | 'pending' | 'sent' | 'received' | 'declined', number> | null
   received: { cards: number; qsos: number }; eqsl_waiting: number | null
-  log: { qsos: number; synced_at: string | null } | null
-  wavelog: boolean; requests: boolean; recent: Recent[]
+  log: { qsos: number; latest: string | null } | null
+  requests: boolean; recent: Recent[]
   user?: { name: string; callsign: string }
 }
 
@@ -61,9 +60,7 @@ async function load() {
 const now = ref(new Date())
 let timer = 0
 onMounted(() => { void load(); timer = window.setInterval(() => { now.value = new Date() }, 20000) })
-// a Wavelog sync brought new requests or QSOs: the counts follow without a click
-const stopSynced = onSynced(() => { void load() })
-onBeforeUnmount(() => { window.clearInterval(timer); stopSynced() })
+onBeforeUnmount(() => window.clearInterval(timer))
 const locale = () => (language.value === 'zh' ? 'zh-CN' : language.value)
 // greeted by call sign (the user name when the account has none)
 const who = computed(() => data.value?.user?.callsign || data.value?.user?.name || '')
@@ -178,7 +175,7 @@ const tile = `group grid gap-1 rounded-xl border bg-card transition-[border-colo
             <span class="grid min-w-0">
               <span class="text-sm text-muted-foreground">{{ t('LogBook QSO') }}</span>
               <strong class="text-2xl font-semibold tracking-tight tabular-nums">{{ number(data.log.qsos) }}</strong>
-              <span class="text-xs text-muted-foreground">{{ data.log.synced_at ? t('同步于 {0}', [ago(data.log.synced_at)]) : t('尚未同步') }}</span>
+              <span class="text-xs text-muted-foreground">{{ data.log.latest ? t('最近通联 {0} UTC', [data.log.latest.slice(0, 16)]) : t('还没有 QSO') }}</span>
             </span>
           </RouterLink>
           <RouterLink v-if="data?.eqsl_waiting !== null && data?.eqsl_waiting !== undefined" to="/eqsl" data-stat="eqsl" :class="[tile, 'grid-cols-[auto_1fr] items-center gap-x-4 p-4']">

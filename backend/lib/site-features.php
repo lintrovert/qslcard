@@ -14,10 +14,10 @@ function site_feature_list(): array {
         'eqsl' => ['default' => true],                                             // eQSL 卡申请 (the eQSL route on the request page)
         'public_log' => ['default' => false, 'column' => 'public_log_allowed'],    // 公开日志
         'gallery' => ['default' => false, 'gallery' => true],                      // 公开收卡图库
-        'widgets' => ['default' => true],                                          // 外站控件 (request, log and radio boxes)
+        'widgets' => ['default' => true],                                          // 外站控件 (request and log boxes)
         'notifications' => ['default' => true],                                    // 寄卡邮件通知
         'receipt_alerts' => ['default' => true],                                   // 签收提醒
-        'wavelog_sync' => ['default' => true],                                     // Wavelog 实时同步 (automatic; "刷新" still syncs)
+        'card_scan' => ['default' => true],                                        // 拍照录卡 (each account still needs its own API key)
         'registration' => ['default' => false, 'column' => 'registration_open'],   // 开放注册
         'invites' => ['default' => true, 'column' => 'invites_enabled'],           // 邀请码
     ];

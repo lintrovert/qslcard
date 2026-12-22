@@ -1,9 +1,7 @@
 CREATE TABLE IF NOT EXISTS qsl_log_qsos (
     id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
     source CHAR(64) NOT NULL,
-    remote_id BIGINT UNSIGNED NULL,
-    origin ENUM('wavelog','local') NOT NULL DEFAULT 'wavelog',
-    sync_state ENUM('synced','pending_push','push_failed','remote_deleted') NOT NULL DEFAULT 'synced',
+    qso_id BIGINT UNSIGNED NOT NULL,
     station_id INT UNSIGNED NOT NULL,
     call_sign VARCHAR(32) NOT NULL,
     time_on DATETIME NOT NULL,
@@ -23,24 +21,9 @@ CREATE TABLE IF NOT EXISTS qsl_log_qsos (
     eqsl_rcvd_date DATETIME NULL,
     raw MEDIUMTEXT NOT NULL,
     row_hash CHAR(64) NOT NULL,
-    sync_error VARCHAR(500) NOT NULL DEFAULT '',
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-    UNIQUE KEY uq_log_remote (source, remote_id),
+    UNIQUE KEY uq_log_qso (source, qso_id),
     KEY idx_log_station_time (source, station_id, time_on),
-    KEY idx_log_call (source, call_sign),
-    KEY idx_log_state (source, sync_state)
+    KEY idx_log_call (source, call_sign)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
-CREATE TABLE IF NOT EXISTS qsl_log_sync_runs (
-    scope CHAR(64) NOT NULL PRIMARY KEY,
-    source CHAR(64) NOT NULL,
-    started_at DATETIME NULL,
-    finished_at DATETIME NULL,
-    status VARCHAR(16) NOT NULL DEFAULT 'never',
-    total INT NOT NULL DEFAULT 0,
-    inserted INT NOT NULL DEFAULT 0,
-    updated INT NOT NULL DEFAULT 0,
-    remote_deleted INT NOT NULL DEFAULT 0,
-    error VARCHAR(500) NOT NULL DEFAULT ''
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

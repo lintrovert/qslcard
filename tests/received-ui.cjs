@@ -37,7 +37,7 @@ const mapSettings = {map_type: 'tianditu_c', tile_url: tianditu, origin_grid: or
       const cards = ['OM89', 'PM95aa', 'FN31PR12', ''].map((grid, i) => ({
         id: 101 + i, record_no: `QSL-${101 + i}`, call_sign: prefix + String.fromCharCode(65 + i), sent_date: '2026-01-01', received_date: null,
         address: 'UI fixture', return_address: '', status: 'sent', incoming_card_received: 1, public_token: String(i + 1).repeat(32), visitor_message: '',
-        incoming_grid: grid, incoming_received_at: `2026-0${i + 1}-01 12:30:00`, wavelog_qso_id: null}));
+        incoming_grid: grid, incoming_received_at: `2026-0${i + 1}-01 12:30:00`, qso_id: null}));
       const images = Object.fromEntries(cards.map((card, i) => [card.id, [{id: 201 + i, width: 900, height: 570}]]));
       let nextImage = 301;
       const page = await context.newPage(); await page.setViewportSize({width, height: 900});
@@ -47,7 +47,7 @@ const mapSettings = {map_type: 'tianditu_c', tile_url: tianditu, origin_grid: or
       await page.route('**/api/**', route => {
         const request = route.request(), url = new URL(request.url()), name = url.pathname.split('/').pop(), method = request.method();
         const json = (data, status = 200) => route.fulfill({status, json: {data}});
-        if (name === 'site.php') return json({site_name: 'T', account_login: true, wavelog_available: true, requests_available: true});
+        if (name === 'site.php') return json({site_name: 'T', account_login: true, log_available: true, requests_available: true});
         if (name === 'received.php') return json({cards: [...cards].reverse().map(card => ({id: card.id, call_sign: card.call_sign, incoming_grid: card.incoming_grid,
           incoming_received_at: card.incoming_received_at, images: images[card.id]})), origin_grid: originGrid, map: mapSettings, public_gallery: null});
         if (name === 'card-images.php') {

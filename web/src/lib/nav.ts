@@ -5,11 +5,11 @@
 import { FileText, Globe2, House, Image, Inbox, Map, MapPin, MapPinned, Radio, Send, ServerCog, UserCog, type LucideIcon } from 'lucide-vue-next'
 
 // `admin`: only for the system administrator (系统设置)
-export interface NavEntry { href: string; label: string; icon: LucideIcon; feature?: 'wavelog' | 'requests'; spa?: boolean; also?: string[]; admin?: boolean; children?: NavEntry[] }
+export interface NavEntry { href: string; label: string; icon: LucideIcon; feature?: 'log' | 'requests'; spa?: boolean; also?: string[]; admin?: boolean; children?: NavEntry[] }
 export type NavSectionKey = 'home' | 'cards' | 'log' | 'requests' | 'system'
 export interface NavSection { key: NavSectionKey; title: string; entries: NavEntry[] }
 
-const sections: NavSection[] = [
+export const navSections: NavSection[] = [
   // the home page stands alone above the titled sections
   { key: 'home', title: '', entries: [{ href: '/', label: '首页', icon: House, spa: true, also: ['/index.html'] }] },
   { key: 'cards', title: 'QSL 卡片', entries: [
@@ -17,10 +17,10 @@ const sections: NavSection[] = [
     { href: '/received', label: '收到的 QSL', icon: Image, spa: true },
   ] },
   { key: 'log', title: '通联日志', entries: [
-    { href: '/logbook', label: 'LogBook', icon: Radio, feature: 'wavelog', spa: true, also: ['/qso-receipt', '/wavelog'] },
+    { href: '/logbook', label: 'LogBook', icon: Radio, feature: 'log', spa: true, also: ['/qso-receipt'] },
     { href: '#maps', label: '地图', icon: Map, children: [
-      { href: '/qso-map', label: 'QSO 地图', icon: MapPinned, feature: 'wavelog', spa: true },
-      { href: '/dxcc', label: 'DXCC 地图', icon: Globe2, feature: 'wavelog', spa: true },
+      { href: '/qso-map', label: 'QSO 地图', icon: MapPinned, feature: 'log', spa: true },
+      { href: '/dxcc', label: 'DXCC 地图', icon: Globe2, feature: 'log', spa: true },
       { href: '/card-map', label: '卡片地图', icon: MapPin, spa: true },
     ] },
   ] },
@@ -30,8 +30,7 @@ const sections: NavSection[] = [
   ] },
   // 用户设置: this account's own settings (mail templates included); 系统设置: accounts, permissions and site-wide matters
   { key: 'system', title: '设置', entries: [
-    { href: '/account', label: '用户设置', icon: UserCog, spa: true, also: ['/integration', '/notifications'] },
+    { href: '/account', label: '用户设置', icon: UserCog, spa: true, also: ['/notifications'] },
     { href: '/system', label: '系统设置', icon: ServerCog, spa: true, admin: true, also: ['/platform'] },
   ] },
 ]
-export const navSections = sections

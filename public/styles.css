@@ -560,7 +560,7 @@ textarea:focus {
 .connection-check-state.skip { color: #626969; }
 .connection-test-results code { font-size: 12px; color: var(--muted); }
 .receipt-tooltip { white-space: pre-line; }
-html:not([data-integrations-ready]) a[href="wavelog.html"], html:not([data-integrations-ready]) a[href="request.html"], html:not([data-integrations-ready]) [data-requires], html[data-wavelog-available="false"] #qsoAssociation { display: none !important; }
+html:not([data-integrations-ready]) a[href="request.html"], html:not([data-integrations-ready]) [data-requires] { display: none !important; }
 .receipt-mark:focus-visible { outline: 2px solid var(--brand-strong); outline-offset: 3px; }
 .receipt-tooltip { position: fixed; z-index: 1000; width: 300px; max-width: calc(100vw - 16px); padding: 12px; border: 1px solid var(--line); border-radius: 6px; background: #fff; color: #25332d; box-shadow: 0 4px 16px #0002; font-size: 14px; line-height: 1.6; overflow-wrap: anywhere; box-sizing: border-box; }
 #platformAdmin > form, #platformInvites { margin-block: 24px; }

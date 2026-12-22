@@ -17,16 +17,16 @@ const {chromium} = require('./playwright.cjs');
       });
       const source='a'.repeat(64),images=[];let uploadCount=0,fail=true,saves=0;
       const local={type:'qso',id:null,received:false,incoming_received_at:null,incoming_grid:'PM95',images};
-      const row={COL_PRIMARY_KEY:7,COL_CALL:'JA1TEST',COL_TIME_ON:'2026-10-01 03:04:05',COL_BAND:'20m',COL_MODE:'SSB',COL_QSL_RCVD:'N',COL_QSLRDATE:null,COL_EQSL_QSL_RCVD:'Y',COL_EQSL_QSLRDATE:'2026-01-01 00:00:00',source,gallery_allowed:true,local_receipt:local};
+      const row={qso_id:7,call_sign:'JA1TEST',time_on:'2026-10-01 03:04:05',freq_hz:14250000,band:'20m',mode:'SSB',submode:'',qsl_rcvd:'N',qsl_rcvd_date:null,eqsl_rcvd:'Y',eqsl_rcvd_date:'2026-01-01',gallery_allowed:true,local_receipt:local};
       await page.route('https://tiles.example.test/**',route=>route.fulfill({contentType:'image/png',body:Buffer.from(png,'base64')}));
       await page.route('**/api/**',async route=>{
         const u=new URL(route.request().url()), endpoint=u.pathname.split('/').pop(),method=route.request().method();
-        if(endpoint==='site.php')return route.fulfill({json:{data:{site_name:'QSL Test',account_login:false,wavelog_available:true}}});
+        if(endpoint==='site.php')return route.fulfill({json:{data:{site_name:'QSL Test',account_login:false,log_available:true}}});
         if(endpoint==='qso-receipt.php'){
           if(method==='POST'){
-            saves++;const input=route.request().postDataJSON();assert.equal(input.source,source);
+            saves++;const input=route.request().postDataJSON();assert.equal(input.source,undefined);assert.equal(input.confirm_callsign,'JA1TEST');
             assert.equal(input.received_date,'2026-10-31');
-            if(input.kind==='paper'){row.COL_QSL_RCVD=input.received?'Y':'N';row.COL_QSLRDATE=input.received_date;Object.assign(local,{id:12,received:input.received,incoming_received_at:input.received_date,incoming_grid:input.incoming_grid});}
+            if(input.kind==='paper'){row.qsl_rcvd=input.received?'Y':'N';row.qsl_rcvd_date=input.received_date;Object.assign(local,{id:12,received:input.received,incoming_received_at:input.received_date,incoming_grid:input.incoming_grid});}
           }
           return route.fulfill({json:{data:row}});
         }
@@ -40,8 +40,7 @@ const {chromium} = require('./playwright.cjs');
           if(method==='DELETE'){const index=images.findIndex(i=>i.id===u.searchParams.get('id'));images.splice(index,1);return route.fulfill({json:{data:{deleted:true}}});}
           assert.match(u.searchParams.get('id'),/^qso:/);return route.fulfill({contentType:'image/jpeg',body:Buffer.from(png,'base64')});
         }
-        if(endpoint==='received.php')return route.fulfill({json:{data:{cards:local.received?[{id:'qso:12',kind:'qso',qso_id:7,source,call_sign:row.COL_CALL,incoming_grid:local.incoming_grid,incoming_received_at:local.incoming_received_at,images}]:[],origin_grid:'OM89XP',map:{map_type:'xyz',tile_url:'https://tiles.example.test/{z}/{x}/{y}.png',origin_grid:'OM89XP',show_labels:0,attribution:'Test tiles'}}}});
-        if(endpoint==='sync.php')return route.fulfill({json:{data:{enabled:true,changed:false,version:1,error:''}}});   // the background Wavelog sync of signed-in pages
+        if(endpoint==='received.php')return route.fulfill({json:{data:{cards:local.received?[{id:'qso:12',kind:'qso',qso_id:7,source,call_sign:row.call_sign,incoming_grid:local.incoming_grid,incoming_received_at:local.incoming_received_at,images}]:[],origin_grid:'OM89XP',map:{map_type:'xyz',tile_url:'https://tiles.example.test/{z}/{x}/{y}.png',origin_grid:'OM89XP',show_labels:0,attribution:'Test tiles'}}}});
         throw new Error('Unexpected API '+u);
       });
       await page.goto('http://127.0.0.1:8090/qso-receipt?qso_id=7');

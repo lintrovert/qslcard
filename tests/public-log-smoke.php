@@ -10,14 +10,14 @@ declare(strict_types=1);
 // unsaved, follows the Public Log page's; tests/widgets-smoke.php covers it saved).
 $checks = 0;
 function check(bool $ok, string $message): void { global $checks; $checks++; if (!$ok) throw new RuntimeException($message); }
-$suffix = bin2hex(random_bytes(5)); $localName = 'qsl_publog_local_' . $suffix; $remoteName = 'qsl_publog_remote_' . $suffix;
+$suffix = bin2hex(random_bytes(5)); $localName = 'qsl_publog_local_' . $suffix;
 $root = sys_get_temp_dir() . '/qsl_publog_' . $suffix; $server = null;
 $user = getenv('QSL_TEST_DB_USER') ?: 'root'; $pass = getenv('QSL_TEST_DB_PASSWORD') ?: '';
 $opts = [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC];
 $admin = new PDO('mysql:host=127.0.0.1;port=3306;charset=utf8mb4', $user, $pass, $opts);
 function app_config(): array { return ['app' => ['admin_token' => 'fixture'], 'db' => []]; }
 require __DIR__ . '/../backend/lib/schema.php';
-require __DIR__ . '/../backend/lib/qso-log.php';
+require __DIR__ . '/log-fixture.php';
 function http(string $path, ?array $body = null, bool $signedIn = false, ?string $method = null): array {
     global $port;
     $c = curl_init('http://127.0.0.1:' . $port . '/public/api/' . $path);
@@ -31,24 +31,18 @@ function http(string $path, ?array $body = null, bool $signedIn = false, ?string
     return [$status, json_decode($raw, true), $raw, $responseHeaders];
 }
 try {
-    // ---- Wavelog fixture: 30 QSOs of station 1 (BA1TEST) with private details that must never be shown, 1 of station 3 (not ours)
-    $admin->exec("CREATE DATABASE `$localName` CHARACTER SET utf8mb4"); $admin->exec("CREATE DATABASE `$remoteName` CHARACTER SET utf8mb4");
+    // ---- 30 QSOs of station 1 (BA1TEST) with private details that must never be shown, 1 QSO of another log
+    $admin->exec("CREATE DATABASE `$localName` CHARACTER SET utf8mb4");
     $local = new PDO("mysql:host=127.0.0.1;port=3306;dbname=$localName;charset=utf8mb4", $user, $pass, $opts); ensure_qsl_schema($local, dirname(__DIR__));
-    $remote = new PDO("mysql:host=127.0.0.1;port=3306;dbname=$remoteName;charset=utf8mb4", $user, $pass, $opts);
-    $remote->exec('CREATE TABLE TABLE_HRD_CONTACTS_V01 (COL_PRIMARY_KEY BIGINT AUTO_INCREMENT PRIMARY KEY, station_id INT, COL_CALL VARCHAR(32), COL_TIME_ON DATETIME, COL_BAND VARCHAR(10), COL_MODE VARCHAR(20), COL_SUBMODE VARCHAR(20),
-        COL_FREQ BIGINT NULL, COL_RST_SENT VARCHAR(10), COL_RST_RCVD VARCHAR(10), COL_GRIDSQUARE VARCHAR(12), COL_QSL_SENT VARCHAR(2), COL_QSL_RCVD VARCHAR(2), COL_EQSL_QSL_SENT VARCHAR(2), COL_EQSL_QSL_RCVD VARCHAR(2),
-        COL_LOTW_QSL_SENT VARCHAR(2), COL_LOTW_QSL_RCVD VARCHAR(2), COL_NAME VARCHAR(64), COL_QTH VARCHAR(64), COL_COMMENT TEXT, COL_EMAIL VARCHAR(64), COL_DXCC INT NULL, COL_STATION_CALLSIGN VARCHAR(32))');
-    $insert = $remote->prepare("INSERT INTO TABLE_HRD_CONTACTS_V01 (station_id,COL_CALL,COL_TIME_ON,COL_BAND,COL_MODE,COL_SUBMODE,COL_RST_SENT,COL_RST_RCVD,COL_GRIDSQUARE,COL_QSL_SENT,COL_QSL_RCVD,COL_EQSL_QSL_SENT,COL_EQSL_QSL_RCVD,
-        COL_LOTW_QSL_SENT,COL_LOTW_QSL_RCVD,COL_NAME,COL_QTH,COL_COMMENT,COL_EMAIL,COL_DXCC,COL_STATION_CALLSIGN) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,'BA1TEST')");
+    fixture_station($local, 1, 'BA1TEST');
     for ($i = 1; $i <= 30; $i++) {
         $call = $i <= 3 ? 'JA1AAA' : sprintf('K%dXY%s', $i % 10, chr(64 + $i % 26 + 1));
-        $insert->execute([1, $call, sprintf('2026-%02d-%02d %02d:%02d:00', 1 + intdiv($i, 10), 1 + $i % 28, $i % 24, $i), $i === 2 ? '40m' : '20m', $i === 3 ? 'MFSK' : 'SSB', $i === 3 ? 'FT8' : '',
-            '59', '57', $i <= 3 ? 'PM95ab' : 'FN31pr', 'Y', $i === 1 ? 'Y' : 'N', 'Y', 'N', 'Y', $i === 2 ? 'Y' : 'N', 'Secretname' . $i, 'Hiddentown', 'Private note', 'mail@example.test', 339]);
+        fixture_qso($local, $i, 1, $call, sprintf('2026-%02d-%02d %02d:%02d:00', 1 + intdiv($i, 10), 1 + $i % 28, $i % 24, $i), $i === 2 ? '40m' : '20m', $i === 3 ? 'FT8' : 'SSB',
+            ['RST_SENT' => '59', 'RST_RCVD' => '57', 'GRIDSQUARE' => $i <= 3 ? 'PM95ab' : 'FN31pr', 'QSL_SENT' => 'Y', 'QSL_RCVD' => $i === 1 ? 'Y' : 'N', 'EQSL_QSL_SENT' => 'Y', 'LOTW_QSL_SENT' => 'Y', 'LOTW_QSL_RCVD' => $i === 2 ? 'Y' : 'N',
+                'NAME' => 'Secretname' . $i, 'QTH' => 'Hiddentown', 'COMMENT' => 'Private note', 'EMAIL' => 'mail@example.test', 'DXCC' => '339']);
     }
-    $insert->execute([3, 'ZZ9OTHER', '2026-03-01 00:00:00', '20m', 'CW', '', '599', '599', 'IO91', 'N', 'N', 'N', 'N', 'N', 'N', 'Other', '', '', '', 223]);
-    $bridge = ['enabled' => true, 'station_ids' => [1, 2], 'database' => ['host' => '127.0.0.1', 'port' => 3306, 'database' => $remoteName, 'username' => $user, 'password' => $pass]];
-    qso_log_pull($local, $remote, $bridge);
-    check((int) $local->query('SELECT COUNT(*) FROM qsl_log_qsos')->fetchColumn() === 30, 'Fixture pulled');
+    fixture_qso($local, 99, 1, 'ZZ9OTHER', '2026-03-01 00:00', '20m', 'CW');
+    $local->exec("UPDATE qsl_log_qsos SET source='" . str_repeat('9', 64) . "' WHERE qso_id=99");
 
     // ---- sandboxed site over the isolated databases
     foreach (['/public/api', '/backend/lib', '/backend/tenant-config', '/database'] as $dir) mkdir($root . $dir, 0700, true);
@@ -58,11 +52,10 @@ try {
     foreach (glob(__DIR__ . '/../backend/lib/*.php') as $file) copy($file, $root . '/backend/lib/' . basename($file));
     foreach (['public-log.php', 'public-log-settings.php', 'widget-log.php', 'platform.php', 'business-audit.php'] as $file) copy(__DIR__ . '/../public/api/' . $file, $root . '/public/api/' . $file);
     file_put_contents($root . '/backend/config.php', '<?php return ' . var_export(['db' => ['host' => '127.0.0.1', 'port' => 3306, 'database' => $localName, 'username' => $user, 'password' => $pass],
-        'app' => ['admin_token' => 'isolated-test-token', 'timezone' => 'UTC'], 'wavelog' => ['callsign' => 'BA1TEST', 'site_url' => 'https://wavelog.example', 'token' => 'fixture-token']], true) . ';');
-    file_put_contents($root . '/backend/oqrs.config.php', '<?php return ' . var_export($bridge, true) . ';');
+        'app' => ['admin_token' => 'isolated-test-token', 'timezone' => 'UTC']], true) . ';');
     $socket = stream_socket_server('tcp://127.0.0.1:0'); $port = (int) substr(strrchr(stream_socket_get_name($socket, false), ':'), 1); fclose($socket);
     $server = proc_open([PHP_BINARY, '-S', '127.0.0.1:' . $port, '-t', $root], [['pipe', 'r'], ['file', $root . '/server.log', 'a'], ['file', $root . '/server.log', 'a']], $pipes, $root);
-    for ($i = 0; $i < 50 && http('public-log.php')[0] === 0; $i++) usleep(100000);
+    for ($i = 0; $i < 150 && http('public-log.php')[0] === 0; $i++) usleep(100000);
 
     // ---- closed: neither switch on
     check(http('public-log.php')[0] === 404, 'Closed by default');
@@ -150,5 +143,5 @@ try {
 } finally {
     if ($server) { proc_terminate($server); proc_close($server); }
     if (is_dir($root)) { $it = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($root, FilesystemIterator::SKIP_DOTS), RecursiveIteratorIterator::CHILD_FIRST); foreach ($it as $f) { $f->isDir() ? @rmdir($f->getPathname()) : @unlink($f->getPathname()); } @rmdir($root); }
-    foreach ([$localName, $remoteName] as $db) { try { $admin->exec("DROP DATABASE IF EXISTS `$db`"); } catch (Throwable $e) {} }
+    try { $admin->exec("DROP DATABASE IF EXISTS `$localName`"); } catch (Throwable $e) {}
 }

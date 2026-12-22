@@ -1,15 +1,15 @@
 <?php
 declare(strict_types=1);
-// 站点功能 over HTTP (real endpoints, sandboxed site, isolated databases, a stand-in Wavelog): the system
+// 站点功能 over HTTP (real endpoints, sandboxed site, isolated databases): the system
 // administrator alone reads and changes the switches (signed out 401, member 403); defaults; checks; each switch
 // takes effect where the feature lives — the request page and its station list, the eQSL route (the owner's own choice
 // kept), the request box and every widget, public logs (the same switch as the older platform action), the public
-// gallery (the same switch as the gallery page), shipping notices, receipt alerts and delayed shipping mail, automatic
-// Wavelog sync (a refresh still syncs), open sign-up and invite codes; only values away from their default are kept;
+// gallery (the same switch as the gallery page), shipping notices, receipt alerts and delayed shipping mail,
+// open sign-up and invite codes; only values away from their default are kept;
 // one feature or all back to default; changes (and only changes) in the platform log; members see the same switches.
 $checks = 0;
 function check(bool $ok, string $message): void { global $checks; $checks++; if (!$ok) throw new RuntimeException($message); }
-$suffix = bin2hex(random_bytes(5)); $localName = 'qsl_features_local_' . $suffix; $remoteName = 'qsl_features_remote_' . $suffix;
+$suffix = bin2hex(random_bytes(5)); $localName = 'qsl_features_local_' . $suffix;
 $root = sys_get_temp_dir() . '/qsl_features_' . $suffix; $server = null;
 $user = getenv('QSL_TEST_DB_USER') ?: 'root'; $pass = getenv('QSL_TEST_DB_PASSWORD') ?: '';
 $opts = [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC];
@@ -34,12 +34,7 @@ function bump_public_cache(): void { global $root; file_put_contents($root . '/b
 function set_feature(string $key, bool $enabled): array { return http('site-features.php', ['action' => 'set', 'key' => $key, 'enabled' => $enabled], ROOT_TOKEN, 'POST'); }
 
 try {
-    // ---- stand-in Wavelog: station 1 takes requests
-    $admin->exec("CREATE DATABASE `$localName` CHARACTER SET utf8mb4"); $admin->exec("CREATE DATABASE `$remoteName` CHARACTER SET utf8mb4");
-    $remote = new PDO("mysql:host=127.0.0.1;port=3306;dbname=$remoteName;charset=utf8mb4", $user, $pass, $opts);
-    $remote->exec('CREATE TABLE station_profile (station_id INT PRIMARY KEY, user_id INT, station_callsign VARCHAR(32), oqrs INT)');
-    $remote->exec("INSERT INTO station_profile VALUES (1,7,'BA1TEST',1)");
-    $bridge = ['enabled' => true, 'station_ids' => [1], 'database' => ['host' => '127.0.0.1', 'port' => 3306, 'database' => $remoteName, 'username' => $user, 'password' => $pass]];
+    $admin->exec("CREATE DATABASE `$localName` CHARACTER SET utf8mb4");
 
     // ---- sandboxed site: every endpoint, plus a probe for the mail switches as the senders see them
     foreach (['/public/api', '/backend/lib', '/backend/tenant-config', '/backend/cache', '/database'] as $dir) mkdir($root . $dir, 0700, true);
@@ -53,17 +48,17 @@ try {
         $card = ["call_sign" => "BA1AA", "record_no" => "R1", "sent_date" => null, "received_date" => null, "visitor_message" => ""];
         json_response(["data" => ["notice" => notification_active(db()), "shipping_mail" => visitor_mail_enabled(db(), "shipping"), "alert" => receipt_alert_dispatch(db(), $card, static function (): void {})]]);');
     file_put_contents($root . '/backend/config.php', '<?php return ' . var_export(['db' => ['host' => '127.0.0.1', 'port' => 3306, 'database' => $localName, 'username' => $user, 'password' => $pass],
-        'app' => ['admin_token' => ROOT_TOKEN, 'admin_username' => 'rootadmin', 'timezone' => 'UTC'], 'wavelog' => ['callsign' => 'BA1TEST', 'site_url' => 'https://wavelog.example', 'token' => 'fixture-token'],
+        'app' => ['admin_token' => ROOT_TOKEN, 'admin_username' => 'rootadmin', 'timezone' => 'UTC'],
         'mail' => ['enabled' => true, 'transport' => 'smtp', 'host' => 'smtp.site.example', 'port' => 465, 'encryption' => 'ssl', 'auth' => true, 'username' => 'site@site.example', 'password' => 'site-secret', 'from_address' => 'site@site.example']], true) . ';');
-    file_put_contents($root . '/backend/oqrs.config.php', '<?php return ' . var_export($bridge, true) . ';');
     $socket = stream_socket_server('tcp://127.0.0.1:0'); $port = (int) substr(strrchr(stream_socket_get_name($socket, false), ':'), 1); fclose($socket);
     $server = proc_open([PHP_BINARY, '-S', '127.0.0.1:' . $port, '-t', $root], [['pipe', 'r'], ['file', $root . '/server.log', 'a'], ['file', $root . '/server.log', 'a']], $pipes, $root);
-    for ($i = 0; $i < 50 && http('site-features.php', null, ROOT_TOKEN)[0] !== 200; $i++) usleep(100000);
+    for ($i = 0; $i < 150 && http('site-features.php', null, ROOT_TOKEN)[0] !== 200; $i++) usleep(100000);
     $local = new PDO("mysql:host=127.0.0.1;port=3306;dbname=$localName;charset=utf8mb4", $user, $pass, $opts);
+    require __DIR__ . '/log-fixture.php'; fixture_station($local, 1, 'BA1TEST');   // takes requests
 
     // ---- defaults, who may read and change
     [$status, $body, $raw] = http('site-features.php', null, ROOT_TOKEN);
-    $defaults = ['requests' => true, 'eqsl' => true, 'public_log' => false, 'gallery' => false, 'widgets' => true, 'notifications' => true, 'receipt_alerts' => true, 'wavelog_sync' => true, 'registration' => false, 'invites' => true];
+    $defaults = ['requests' => true, 'eqsl' => true, 'public_log' => false, 'gallery' => false, 'widgets' => true, 'notifications' => true, 'receipt_alerts' => true, 'card_scan' => true, 'registration' => false, 'invites' => true];
     check($status === 200 && switches($body) === $defaults && array_column($body['data']['features'], 'default', 'key') === $defaults, 'Defaults in order: ' . $raw);
     check(http('site-features.php')[0] === 401 && http('site-features.php', ['action' => 'set', 'key' => 'requests', 'enabled' => false], '', 'POST')[0] === 401, 'Signed out: refused');
     $account = ['username' => 'member_a', 'password' => 'FixturePassword!123', 'email' => 'a@example.test', 'callsign' => 'VR2ABC'];
@@ -109,8 +104,8 @@ try {
 
     // ---- 外站控件: every widget closed
     set_feature('widgets', false);
-    $box = http('widget.php'); $radio = http('widget-radio.php'); $log = http('widget-log.php');
-    check($box[0] === 404 && $radio[0] === 404 && $log[0] === 404 && !preg_match('/<script/i', $box[2] . $radio[2] . $log[2]), 'All widgets closed');
+    $box = http('widget.php'); $log = http('widget-log.php');
+    check($box[0] === 404 && $log[0] === 404 && !preg_match('/<script/i', $box[2] . $log[2]), 'All widgets closed');
     set_feature('widgets', true);
     check(http('widget.php')[0] === 200, 'Widgets back');
 
@@ -139,13 +134,6 @@ try {
     $own = http('notification-settings.php', null, ROOT_TOKEN);
     check(($own[1]['data']['settings']['enabled'] ?? null) === true, 'The owner’s own notice switch is kept: ' . substr($own[2], 0, 300));
 
-    // ---- Wavelog 实时同步: automatic sync stops, a refresh still syncs
-    set_feature('wavelog_sync', false);
-    $paused = http('sync.php', ['force' => false], ROOT_TOKEN, 'POST');
-    check($paused[0] === 200 && $paused[1]['data']['enabled'] === false && $paused[1]['data']['paused'] === true, 'Automatic sync paused: ' . $paused[2]);
-    $forced = http('sync.php', ['force' => true], ROOT_TOKEN, 'POST');
-    check(($forced[1]['data']['paused'] ?? false) !== true, 'A refresh still syncs: ' . $forced[2]);
-
     // ---- 开放注册 / 邀请码
     check(http('register.php')[1]['data']['registration_open'] === false, 'Sign-up closed by default');
     set_feature('registration', true);
@@ -160,19 +148,19 @@ try {
 
     // ---- everything back to default, in the platform log
     [$status, $body] = http('site-features.php', null, ROOT_TOKEN);
-    check(array_keys(array_diff_assoc(switches($body), $defaults)) === ['notifications', 'receipt_alerts', 'wavelog_sync', 'registration'], 'Changed before reset: ' . json_encode(switches($body)));
+    check(array_keys(array_diff_assoc(switches($body), $defaults)) === ['notifications', 'receipt_alerts', 'registration'], 'Changed before reset: ' . json_encode(switches($body)));
     $reset = http('site-features.php', ['action' => 'reset', 'key' => 'all'], ROOT_TOKEN, 'POST');
-    check($reset[0] === 200 && switches($reset[1]) === $defaults && $reset[1]['data']['changed'] === ['notifications', 'receipt_alerts', 'wavelog_sync', 'registration'], 'All back to default: ' . $reset[2]);
+    check($reset[0] === 200 && switches($reset[1]) === $defaults && $reset[1]['data']['changed'] === ['notifications', 'receipt_alerts', 'registration'], 'All back to default: ' . $reset[2]);
     check(http('site-features.php', ['action' => 'reset', 'key' => 'all'], ROOT_TOKEN, 'POST')[1]['data']['changed'] === [], 'Resetting again changes nothing');
     check($local->query('SELECT site_features FROM qsl_platform_settings WHERE id=1')->fetchColumn() === null && (int) $local->query('SELECT registration_open FROM qsl_platform_settings WHERE id=1')->fetchColumn() === 0, 'Stored values back to defaults');
     $log = $local->query("SELECT actor,target,details FROM qsl_platform_audit WHERE action='site_features' ORDER BY id")->fetchAll();
-    check(count($log) === 15 && $log[0]['actor'] === 'root' && $log[0]['target'] === 'platform' && json_decode($log[0]['details'], true) === ['features' => ['requests' => false]]
-        && json_decode(end($log)['details'], true) === ['features' => ['notifications' => true, 'receipt_alerts' => true, 'wavelog_sync' => true, 'registration' => false]], 'Platform log: ' . json_encode(array_column($log, 'details')));
+    check(count($log) === 14 && $log[0]['actor'] === 'root' && $log[0]['target'] === 'platform' && json_decode($log[0]['details'], true) === ['features' => ['requests' => false]]
+        && json_decode(end($log)['details'], true) === ['features' => ['notifications' => true, 'receipt_alerts' => true, 'registration' => false]], 'Platform log: ' . json_encode(array_column($log, 'details')));
     check(!str_contains(json_encode($log), 'site-secret'), 'No secrets in the log');
     echo "PASS: site features ($checks checks)\n";
 } finally {
     if (is_resource($server)) { proc_terminate($server); proc_close($server); }
     try { foreach ($admin->query('SELECT id FROM `' . $localName . '`.qsl_platform_users') as $row) if (preg_match('/^[a-f0-9]{32}$/D', $row['id'])) $admin->exec('DROP DATABASE IF EXISTS `qsl_u_' . $row['id'] . '`'); } catch (Throwable $e) {}
-    $admin->exec("DROP DATABASE IF EXISTS `$localName`"); $admin->exec("DROP DATABASE IF EXISTS `$remoteName`");
+    $admin->exec("DROP DATABASE IF EXISTS `$localName`");
     if (is_dir($root)) { $it = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($root, FilesystemIterator::SKIP_DOTS), RecursiveIteratorIterator::CHILD_FIRST); foreach ($it as $f) $f->isDir() ? @rmdir($f->getPathname()) : @unlink($f->getPathname()); @rmdir($root); }
 }

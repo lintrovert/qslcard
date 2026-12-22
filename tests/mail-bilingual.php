@@ -1,7 +1,7 @@
 <?php
 declare(strict_types=1);
 require __DIR__.'/../backend/lib/reply-plans.php';
-function app_config(): array {return ['app'=>['site_name'=>'Test'],'wavelog'=>['callsign'=>'TEST1']];}
+function app_config(): array {return ['app'=>['site_name'=>'Test']];}
 $checks=0;
 function check_mail(bool $ok,string $message): void {global $checks;$checks++;if(!$ok)throw new RuntimeException($message);}
 foreach(['zh','en','ja','fr','ru'] as $language){

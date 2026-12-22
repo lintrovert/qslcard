@@ -1,6 +1,6 @@
 <script setup lang="ts">
-// "Shipping": the owner's default return address and optional
-// automatic tracking lookup (API keys are write-only). Loaded the first time the tab is shown.
+// "Shipping": the owner's default return address, 拍照录卡 for received cards and optional automatic tracking lookup
+// (API keys are write-only). Loaded the first time the tab is shown.
 import { reactive, watch } from 'vue'
 import { MapPinHouse, RefreshCw, Truck } from 'lucide-vue-next'
 import { api } from '@/lib/api'
@@ -10,6 +10,7 @@ import Field from '@/components/ui/Field.vue'
 import Input from '@/components/ui/Input.vue'
 import NativeSelect from '@/components/ui/NativeSelect.vue'
 import Textarea from '@/components/ui/Textarea.vue'
+import CardScanCard from './CardScanCard.vue'
 import SettingsCard from './SettingsCard.vue'
 import StatusLine from './StatusLine.vue'
 
@@ -73,6 +74,7 @@ const keyHint = (set: boolean) => t(set ? '已设置，留空不修改' : '未�
       </form>
     </SettingsCard>
 
+    <CardScanCard :active="active" />
 
     <SettingsCard id="trackingSettings" collapsible open :title="t('物流自动查询（可选）')" :icon="Truck">
       <p class="text-xs leading-relaxed text-muted-foreground">{{ t('默认不查询：填写承运商和单号，按需手动更新状态。如需在线查询，请自行注册 17TRACK（推荐）、快递100 或 51Tracking 并填写所选服务的 API 密钥；本站只把运单号发送给所选服务。各服务的密钥分别保存，切换服务不会清除。中国邮政平信无法在线查询。') }}</p>

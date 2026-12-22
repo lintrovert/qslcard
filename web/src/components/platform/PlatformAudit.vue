@@ -23,7 +23,7 @@ const page = ref(0), hasNext = ref(false)
 const people: Record<string, string> = { root: '系统管理员', system: '系统' }
 const fields: Record<string, string> = { status: '状态', until: '封禁截止（UTC）', enabled: '启用', days: '有效天数', permissions: '功能权限', method: '注册方式', expires_at: '到期时间（UTC）', mb: '配额（MB，0 不限，空为默认）', email_verified: '邮箱已验证', features: '站点功能', retention_days: '保留天数（0 为永久保留）', count: '条数' }
 const values: Record<string, string> = { active: '已启用', pending: '待开通', banned: '已封禁', deleted: '已删除', admin: '管理员创建', public: '公开注册', invite: '邀请码注册' }
-const features: Record<string, string> = { cards: '寄送记录', gallery: '收卡图库与图片', wavelog: 'Wavelog 日志', requests: '访客来卡申请', notifications: '寄卡邮件通知', map: '地图设置', address: '回邮地址设置' }
+const features: Record<string, string> = { cards: '寄送记录', gallery: '收卡图库与图片', log: '通联日志', requests: '访客来卡申请', notifications: '寄卡邮件通知', map: '地图设置', address: '回邮地址设置' }
 const text = (value: unknown) => (value === null ? t('长期') : typeof value === 'boolean' ? t(value ? '是' : '否') : t(values[String(value)] || String(value)))
 function person(row: Row, prefix: 'actor' | 'target') {
   const id = row[prefix]

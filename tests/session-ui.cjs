@@ -5,7 +5,7 @@ const {chromium}=require('./playwright.cjs');
 // in), sign-out clears it. Don't save -> no cookie, signed out after an hour without activity, with a notice.
 // The cookie is never what the server checks: requests still carry the X-Admin-Token header. Mock APIs only.
 const TOKEN='a'.repeat(64);
-const site={site_name:'T',account_login:true,wavelog_available:true,requests_available:true};
+const site={site_name:'T',account_login:true,log_available:true,requests_available:true};
 async function signIn(context,choice){
  const page=await context.newPage();const calls=[];
  await page.route('**/api/**',r=>{const u=new URL(r.request().url()),e=u.pathname.split('/').pop();

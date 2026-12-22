@@ -9,7 +9,7 @@ export interface Card {
   sent_date: string | null; received_date: string | null; address: string; return_address: string | null
   incoming_card_received: number | string | boolean; incoming_received_at: string | null; incoming_grid: string | null
   visitor_message: string | null; public_token: string; tenant_id?: string | null
-  wavelog_qso_id: number | string | null; reply_plan_id?: number | string | null
+  qso_id: number | string | null; reply_plan_id?: number | string | null
   tracking_carrier?: string | null; tracking_no?: string | null; tracking_status?: string | null
   notification_status?: string | null; notification_email?: string | null; notification_error?: string | null; notification_sent_at?: string | null
 }
@@ -83,8 +83,8 @@ export function photo(id: number | string, size: 'thumb' | 'full'): Promise<stri
 window.addEventListener('pagehide', () => { for (const task of photos.values()) task.then(URL.revokeObjectURL).catch(() => {}); photos.clear() })
 
 // Uploads are re-encoded as JPEG (max 2400 px, ≤ 1.8 MB) before they leave the browser.
-export async function prepareImage(file: File): Promise<Blob> {
-  if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type) || file.size > 8 * 1024 * 1024) throw new Error(t('请选择不超过 8MB 的 JPEG、PNG 或 WebP 图片。'))
+export async function prepareImage(file: File, maxMb = 8): Promise<Blob> {
+  if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type) || file.size > maxMb * 1024 * 1024) throw new Error(t('请选择不超过 {0}MB 的 JPEG、PNG 或 WebP 图片。', [maxMb]))
   const bitmap = await createImageBitmap(file)
   try {
     const ratio = Math.min(1, 2400 / Math.max(bitmap.width, bitmap.height))

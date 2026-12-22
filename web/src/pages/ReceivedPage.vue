@@ -3,13 +3,16 @@
 // main-site administrator also controls the public gallery here. Behaviour follows the old public/received.js.
 import { computed, onMounted, ref, watch } from 'vue'
 import { RouterLink } from 'vue-router'
-import { ExternalLink, Map as MapIcon, MapPin, Pencil, RefreshCw, Search } from 'lucide-vue-next'
+import { Camera, ExternalLink, Map as MapIcon, MapPin, Pencil, RefreshCw, Search } from 'lucide-vue-next'
 import { api } from '@/lib/api'
 import { t } from '@/lib/i18n'
 import { photo } from '@/lib/records'
+import { site } from '@/lib/site'
+import { siteFeatureOff } from '@/lib/site-features'
 import { showPhotos } from '@/lib/viewer'
 import Button from '@/components/ui/Button.vue'
 import PhotoViewer from '@/components/PhotoViewer.vue'
+import CardScan from '@/components/records/CardScan.vue'
 import { control } from '@/components/ui/control'
 
 interface Image { id: number | string; width?: number; height?: number; hidden?: boolean }
@@ -23,6 +26,8 @@ const shown = ref(24)
 const gallery = ref<{ enabled: boolean } | null>(null)
 const galleryNote = ref<(() => string) | null>(null), gallerySaving = ref(false)
 const hideBusy = ref(new Set<string>())
+const scanning = ref(false)   // 拍照录卡: finds the QSO in the log, so only accounts with a log see it
+const scanOffered = computed(() => site.log_available === true && !siteFeatureOff('card_scan'))
 const thumbs = ref<Record<string, string>>({})
 
 const center = (grid?: string | null) => !!grid && /^[A-R]{2}[0-9]{2}/i.test(grid)   // a grid the card map can place
@@ -98,7 +103,8 @@ async function toggleImage(image: Image) {
         <h2 class="text-base font-semibold">{{ t('收卡记录') }}</h2>
         <span id="receivedCount" class="rounded-full bg-primary/10 px-2.5 py-0.5 text-xs font-medium text-primary tabular-nums">{{ loading ? '' : t('{0} 条记录', [filtered.length]) }}</span>
         <RouterLink id="receivedMapLink" to="/card-map" class="inline-flex items-center gap-1.5 text-sm font-medium text-primary hover:underline"><MapIcon class="size-4" />{{ t('卡片地图') }}</RouterLink>
-        <label class="relative ml-auto w-full sm:w-64">
+        <Button v-if="scanOffered" id="cardScanOpen" size="sm" class="ml-auto" @click="scanning = true"><Camera />{{ t('拍照录卡') }}</Button>
+        <label :class="['relative w-full sm:w-64', !scanOffered && 'ml-auto']">
           <span class="sr-only">{{ t('呼号') }}</span>
           <Search class="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-muted-foreground" />
           <input id="receivedSearch" v-model="search" type="search" maxlength="32" :placeholder="t('呼号')" :class="[control, 'h-10 pr-3.5 pl-10']">
@@ -144,6 +150,7 @@ async function toggleImage(image: Image) {
         <Button id="receivedRetry" variant="outline" :hidden="!loadError" @click="load"><RefreshCw />{{ t('重新读取') }}</Button>
       </div>
     </section>
+    <CardScan v-if="scanOffered" v-model:open="scanning" @saved="load" />
     <PhotoViewer />
   </div>
 </template>
