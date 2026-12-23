@@ -4,6 +4,7 @@ declare(strict_types=1);
 // tracking page, and statuses set by hand. Optional automatic lookup (off until the owner adds an API key):
 // 17TRACK (preferred), Kuaidi100 or 51Tracking, run by a PHP-native schedule after page responses (no cron/systemd).
 require_once __DIR__ . '/business-audit.php';
+require_once __DIR__ . '/agreement.php';
 
 const TRACKING_DEFAULT_CARRIER = 'cn_letter';
 const TRACKING_STATUSES = ['in_transit', 'delivered', 'returned', 'exception'];
@@ -139,7 +140,7 @@ function tracking_public(PDO $pdo, int $cardId, bool $mayQuery = false, ?callabl
     if (!$live && empty($t['manual_checked_at'])) return null;
     // On: a live lookup when the visitor opens the page, at most once an hour per card, never for finished parcels.
     if ($live && $mayQuery && $settings['provider'] !== 'none' && $t['tracking_no'] !== '' && $t['carrier'] !== 'cn_letter' && !in_array($t['status'], ['delivered', 'returned'], true)
-        && ($t['last_checked_at'] === null || strtotime($t['last_checked_at'] . ' UTC') < time() - TRACKING_PUBLIC_QUERY_SECONDS)) {
+        && ($t['last_checked_at'] === null || strtotime($t['last_checked_at'] . ' UTC') < time() - TRACKING_PUBLIC_QUERY_SECONDS) && agreement_background_allowed($pdo)) {
         try { tracking_refresh($pdo, $cardId, $http); $t = tracking_get($pdo, $cardId, false); } catch (Throwable $e) { /* keep the stored result */ }
     }
     $names = [];
@@ -351,7 +352,7 @@ function tracking_refresh(PDO $pdo, int $cardId, ?callable $http = null, bool $m
     if ($settings['provider'] === 'none') throw new InvalidArgumentException('尚未启用自动查询，请在物流查询设置中填写 API 密钥并选择服务。');
     $s = $pdo->prepare('SELECT * FROM qsl_card_tracking WHERE card_id=?'); $s->execute([$cardId]); $row = $s->fetch(PDO::FETCH_ASSOC);
     if ($row && $row['carrier'] === 'cn_letter') throw new InvalidArgumentException('中国邮政平信无法在线查询，请手动更新状态。');
-    if (!$row || $row['tracking_no'] === '') throw new InvalidArgumentException('这条记录还没有运单号。');
+    if (!$row || $row['tracking_no'] === '') throw new InvalidArgumentException('该记录尚无运单号。');
     $http = $http ?? 'tracking_http';
     try {
         $result = match ($settings['provider']) {
@@ -405,7 +406,7 @@ function tracking_schedule_background(): void {
             @set_time_limit(300); ignore_user_abort(true);
             try {
                 $pdo = db(); $settings = tracking_settings($pdo);
-                if ($settings['provider'] === 'none' || !$settings['auto_query']) return;   // manual mode: no scheduled lookups
+                if ($settings['provider'] === 'none' || !$settings['auto_query'] || !agreement_background_allowed($pdo)) return;   // manual mode: no scheduled lookups
                 foreach (tracking_due($pdo, $settings['interval_hours']) as $id) tracking_refresh($pdo, $id);
             } catch (Throwable $error) { error_log('Background tracking lookup failed: ' . get_class($error)); }
         });

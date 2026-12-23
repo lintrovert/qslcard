@@ -15,6 +15,7 @@ function business_audit_actions(): array {
         'template_shipping'=>'保存寄卡通知模板', 'template_receipt'=>'保存妥收邮件模板',
         'settings_return_address'=>'修改回邮地址', 'settings_map'=>'修改地图设置', 'settings_public_log'=>'修改公开日志设置', 'settings_widgets'=>'修改控件设置', 'settings_card_scan'=>'修改拍照录卡设置', 'card_scan'=>'拍照识别卡片', 'settings_appearance'=>'修改页脚设置',
         'settings_requests'=>'修改来卡申请设置', 'settings_mail'=>'修改发信服务器设置', 'settings_receipt_alert'=>'修改签收提醒设置', 'receipt_alert'=>'签收提醒邮件', 'visitor_limit'=>'访客操作达到本站上限', 'settings_gallery'=>'修改公开图库开关', 'gallery_hide'=>'从公开图库隐藏图片', 'gallery_show'=>'在公开图库恢复显示图片', 'backup_key_created'=>'生成备份密钥', 'backup_created'=>'创建加密备份', 'backup_verified'=>'校验加密备份', 'backup_deleted'=>'删除加密备份', 'qso_import'=>'导入 ADIF', 'qso_export'=>'导出 ADIF', 'qso_push'=>'推送 QSO（旧版本）', 'qso_create'=>'新增 QSO', 'qso_edit'=>'修改 QSO', 'qso_delete'=>'删除 QSO', 'station_create'=>'新增台站', 'station_update'=>'修改台站', 'station_delete'=>'删除台站', 'qso_edit_queued'=>'离线修改 QSO（排队）', 'qso_edit_applied'=>'离线 QSO 修改已写回（旧版本）', 'qso_edit_discarded'=>'离线 QSO 修改未能写回（旧版本）', 'receipt_offline_queued'=>'离线修改收卡状态（排队）', 'receipt_offline_applied'=>'离线收卡修改已写回（旧版本）', 'receipt_offline_discarded'=>'离线收卡修改未能写回（旧版本）', 'eqsl_approve'=>'审核 eQSL 凭证','eqsl_to_shipment'=>'eQSL 转寄送',
+        'agreement_accept'=>'同意最终用户协议', 'third_party_agree'=>'授权使用第三方服务', 'third_party_withdraw'=>'不授权第三方服务',
         'settings_audit'=>'修改操作记录保留期', 'audit_archive'=>'操作记录移入归档',
     ];
 }

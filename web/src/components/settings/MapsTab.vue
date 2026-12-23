@@ -28,7 +28,7 @@ const site = reactive({ member: false, use: true, type: '', keyed: false })
 const typeNames: Record<string, string> = { tianditu_c: '天地图（经纬度 / c）', tianditu_w: '天地图（墨卡托 / w）', xyz: '自定义 XYZ（墨卡托）' }
 // where to apply for your own map key (official pages)
 const keyLinks = [
-  { label: '天地图', href: 'https://console.tianditu.gov.cn/', note: '注册天地图开发者账号后创建“浏览器端”应用，即可获得 tk（免费）。' },
+  { label: '天地图', href: 'https://console.tianditu.gov.cn/', note: '注册天地图开发者账号并创建“浏览器端”应用，即可免费获得 tk。' },
   { label: 'MapTiler', href: 'https://cloud.maptiler.com/account/keys/', note: '注册后在 API Keys 页面复制 key，填入 XYZ 地址的 key= 参数。' },
 ]
 const state = reactive({ ready: false, busy: false, status: '', error: false, default: blank(),
@@ -74,12 +74,12 @@ watch(() => props.active, active => { if (active && !loaded) { loaded = true; vo
           </label>
         </div>
         <p v-if="site.use" id="mapSiteNote" class="text-sm leading-relaxed text-muted-foreground">
-          {{ t('使用系统管理员设置的地图：{0}。地图地址和密钥不会显示，也不能修改。', [t(typeNames[site.type] || site.type)]) }}
+          {{ t('当前使用系统管理员设置的地图：{0}。地图地址和密钥不显示，也无法修改。', [t(typeNames[site.type] || site.type)]) }}
         </p>
       </fieldset>
       <div id="mapKeyAdvice" class="grid gap-2 rounded-lg border border-dashed px-3 py-2.5 text-sm">
         <p class="flex items-center gap-2 font-medium"><KeyRound class="size-4 text-primary" />{{ t('建议申请自己的地图密钥') }}</p>
-        <p class="text-xs leading-relaxed text-muted-foreground">{{ t('站点地图的用量算在系统管理员的密钥上，可能受每日额度限制。申请自己的密钥后选择“使用自己的地图”填写即可。') }}</p>
+        <p class="text-xs leading-relaxed text-muted-foreground">{{ t('站点地图的用量计入系统管理员的密钥，可能受每日额度限制。如需使用自己的密钥，请申请后选择“使用自己的地图”并填写。') }}</p>
         <ul class="grid gap-1.5">
           <li v-for="link in keyLinks" :key="link.href" class="text-xs leading-relaxed text-muted-foreground">
             <a :href="link.href" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1 font-medium text-primary hover:underline">{{ t(link.label) }}<ExternalLink class="size-3" /></a>
@@ -88,7 +88,7 @@ watch(() => props.active, active => { if (active && !loaded) { loaded = true; vo
         </ul>
       </div>
     </SettingsCard>
-    <SettingsCard v-show="!site.member || !site.use" id="mapSettings" collapsible open :title="t('默认地图')" :description="t(site.member ? 'QSO 地图、DXCC 地图和卡片地图默认使用的底图。' : 'QSO 地图、DXCC 地图和卡片地图默认使用的底图。成员默认使用这里的地图，看不到地址和密钥。')" :icon="MapIcon">
+    <SettingsCard v-show="!site.member || !site.use" id="mapSettings" collapsible open :title="t('默认地图')" :description="t(site.member ? 'QSO 地图、DXCC 地图和卡片地图默认使用的底图。' : 'QSO 地图、DXCC 地图和卡片地图默认使用的底图。成员默认使用此地图，但无法查看地址和密钥。')" :icon="MapIcon">
       <fieldset id="mapSettingsFields" :disabled="!state.ready || state.busy || (site.member && site.use)">
         <MapSourceFields v-model="state.default" id-prefix="map" />
       </fieldset>

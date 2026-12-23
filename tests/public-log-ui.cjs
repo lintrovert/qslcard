@@ -74,7 +74,7 @@ async function visitorPage(browser,{theme='light',width=1280,settings={show_time
       assert.deepEqual(await page.locator('#logFoundGrid tbody tr').evaluateAll(rows=>rows.map(r=>[...r.children].map(c=>c.textContent.trim()))),[['FT8','·','✓已确认：LoTW'],['SSB','W已通联，未确认','·']],'Cells with screen-reader text');
       assert.equal(await page.getAttribute('#logRequest','href'),'/request?callsign=JA1AAA&station=BA1TEST');
       await page.fill('#logCall','K9ZZZ');await page.click('#logSearch button[type=submit]');
-      await page.waitForFunction(()=>document.getElementById('logFound')?.textContent.includes('日志中没有 K9ZZZ 的通联记录。'));assert.equal(await page.locator('#logRequest').count(),0);
+      await page.waitForFunction(()=>document.getElementById('logFound')?.textContent.includes('日志中无 K9ZZZ 的通联记录。'));assert.equal(await page.locator('#logRequest').count(),0);
       await page.fill('#logCall','bad1/x/y');await page.press('#logCall','Enter');await page.waitForSelector('#logSearchError');
       assert.equal(await page.textContent('#logSearchError'),'请输入有效的呼号。');
       await page.fill('#logCall','slow1');await page.press('#logCall','Enter');await page.waitForFunction(()=>document.getElementById('logSearchError')?.textContent==='请求过于频繁，请稍后再试。');

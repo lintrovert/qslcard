@@ -38,7 +38,7 @@ async function start() {
   catch (error) { emit('status', (error as Error).message, true) }
 }
 async function disconnect() {
-  const warning = site.value ? '解除授权后，全站邮件将停止发送，直到重新设置发信邮箱。确定解除？' : '解除授权后，你的邮件改由全站邮箱发出。确定解除？'
+  const warning = site.value ? '解除授权后，全站邮件将停止发送，直到重新设置发信邮箱。确定解除？' : '解除授权后，邮件将改由全站邮箱发送。确定解除？'
   if (!confirm(t(warning))) return
   try { await disconnectMailOAuth(props.target); emit('status', t('已解除授权。'), false); emit('disconnected') }
   catch (error) { emit('status', (error as Error).message, true) }
@@ -86,7 +86,7 @@ async function disconnect() {
           <Button :id="id('OAuthStart')" type="button" @click="start"><LogIn />{{ account ? t('重新授权') : t('使用 {0} 账号授权', [oauthName]) }}</Button>
           <Button v-if="account" :id="id('OAuthDisconnect')" type="button" variant="outline" @click="disconnect"><Unlink />{{ t('解除授权') }}</Button>
         </div>
-        <p class="text-xs text-muted-foreground">{{ t('授权会跳转到 {0} 登录页，完成后回到这里；尚未保存的修改不会保留。', [oauthName]) }}</p>
+        <p class="text-xs text-muted-foreground">{{ t('授权时将跳转到 {0} 登录页，完成后返回本页；未保存的修改不会保留。', [oauthName]) }}</p>
       </template>
     </div>
 

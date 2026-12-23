@@ -75,7 +75,7 @@ async function open(browser,{width,theme,log}){
     // one year: saved, moved, months listed, live log reloaded
     const liveBefore=state.liveReads;
     await page.locator('#businessAuditRetentionPreset').selectOption('365');await page.locator('#businessAuditRetentionSave').click();
-    await text(page,'businessAuditRetentionStatus','已保存，已将 3 条过期记录移入归档。');
+    await text(page,'businessAuditRetentionStatus','已保存，3 条过期记录已移入归档。');
     assert.deepEqual(calls.filter(c=>c[0]==='PUT').map(c=>c[1]),[{log:'business',retention_days:365}]);
     for(let i=0;i<100&&state.liveReads<=liveBefore;i++)await page.waitForTimeout(50);assert.ok(state.liveReads>liveBefore,label+': live log reloaded after the move');
     assert.equal(await page.locator('#businessAuditArchiveMonths li').count(),2);
@@ -112,7 +112,7 @@ async function open(browser,{width,theme,log}){
     // a reversed range; a server error
     await page.locator('#businessAuditArchiveFrom').fill('2024-05-01');await page.locator('#businessAuditArchiveTo').fill('2024-04-01');
     const before=calls.length;await page.locator('#businessAuditArchiveRead').click();
-    await text(page,'businessAuditArchiveStatus','开始日期不能晚于结束日期。');assert.equal(calls.length,before,label+': reversed range not sent');
+    await text(page,'businessAuditArchiveStatus','开始日期不可晚于结束日期。');assert.equal(calls.length,before,label+': reversed range not sent');
     state.failRead=true;await page.locator('#businessAuditArchiveTo').fill('2024-06-01');await page.locator('#businessAuditArchiveRead').click();
     await text(page,'businessAuditArchiveStatus','操作记录归档读写失败');assert.equal(await page.locator('#businessAuditArchiveStatus').getAttribute('data-error'),'true');
     assert.equal(await page.locator('#businessAuditArchiveList > div').count(),0);
@@ -133,10 +133,10 @@ async function open(browser,{width,theme,log}){
     const row=await page.locator('#platformAuditArchiveList').innerText();
     assert.match(row,/管理员创建账号/);assert.match(row,/2024-02-03 04:05:06 UTC/);assert.match(row,/对象：member_a · BG5TEST/);assert.match(row,/注册方式：管理员创建/);
     await page.locator('#platformAuditRetentionPreset').selectOption('730');await page.locator('#platformAuditRetentionSave').click();
-    await text(page,'platformAuditRetentionStatus','已保存，已将 3 条过期记录移入归档。');
+    await text(page,'platformAuditRetentionStatus','已保存，3 条过期记录已移入归档。');
     assert.deepEqual(calls.filter(c=>c[0]==='PUT').map(c=>c[1]),[{log:'platform',retention_days:730}]);
     await page.locator('#platformAuditRetentionPreset').selectOption('0');await page.locator('#platformAuditRetentionSave').click();
-    await text(page,'platformAuditRetentionStatus','已保存：所有记录都保留在操作记录中。');
+    await text(page,'platformAuditRetentionStatus','已保存，所有记录均保留在操作记录中。');
     await checks(page,label+' platform');
     await page.locator('#platformAuditRetention').scrollIntoViewIfNeeded();await page.screenshot({path:shot('platform'),fullPage:true});
     assert.deepEqual(errors,[],label+': no page errors');await page.close();}

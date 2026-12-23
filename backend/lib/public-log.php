@@ -34,7 +34,7 @@ function validate_public_log_settings(array $input): array
         if (!is_bool($input[$key] ?? null)) throw new InvalidArgumentException('公开日志设置格式不正确。');
         $settings[$key] = (int) $input[$key];
     }
-    if (!in_array($input['recent_count'] ?? null, PUBLIC_LOG_PAGE_SIZES, true)) throw new InvalidArgumentException('每页 QSO 数只能是 10、25 或 50。');
+    if (!in_array($input['recent_count'] ?? null, PUBLIC_LOG_PAGE_SIZES, true)) throw new InvalidArgumentException('每页 QSO 数须为 10、25 或 50。');
     $settings['recent_count'] = $input['recent_count'];
     return $settings;
 }

@@ -24,7 +24,7 @@ const kinds: Record<string, string> = { qr: '含二维码', address: '仅地址'
 // QSO fields, labelled as in the LogBook editor
 const qsoFieldNames: Record<string, string> = {
   station_id: '台站', call: '呼号', time_on: '通联时间（UTC）', band: '波段', freq_hz: '频率（MHz）', freq_rx_hz: '接收频率（MHz）', mode: '模式', submode: '子模式', rst_sent: '发出信号报告',
-  rst_rcvd: '收到信号报告', gridsquare: '对方网格', tx_pwr: '发射功率（W）', name: '对方姓名', qth: '对方 QTH', comment: '备注', notes: '笔记',
+  rst_rcvd: '收到信号报告', gridsquare: '对方网格', tx_pwr: '发射功率（W）', name: '对方姓名', qth: '对方 QTH', comment: '备注', notes: '笔记', extra: '更多字段',
 }
 interface AuditItem { id: string; actor?: string; entity: string; entity_id?: string; action: string; details?: { record_no?: string; call_sign?: string; fields?: string[]; count?: number; kind?: string; received?: boolean; sent_date?: string; status?: string }; created_at: string }
 const audit = reactive({ open: false, busy: false, entity: '', cursor: null as string | null, items: [] as AuditItem[], actions: {} as Record<string, string>, message: '' })
@@ -65,7 +65,7 @@ const when = (value: string) => { const date = new Date(value); return Number.is
 
 <template>
   <div class="grid gap-5">
-    <SettingsCard id="businessAuditDetails" collapsible :title="t('业务操作记录')" :description="t('记录寄送、申请、收卡、图片、邮件模板和设置的变更：谁、何时、对哪条记录、改了哪些字段。不记录地址、邮箱和留言内容。')" :icon="ClipboardList" @toggle="open => { audit.open = open; if (open) loadAudit(true) }">
+    <SettingsCard id="businessAuditDetails" collapsible :title="t('业务操作记录')" :description="t('记录寄送、申请、收卡、图片、邮件模板和设置的变更，包括操作人、时间、对象和变更字段；不记录地址、邮箱和留言内容。')" :icon="ClipboardList" @toggle="open => { audit.open = open; if (open) loadAudit(true) }">
       <div class="flex flex-wrap items-end gap-2">
         <Field :label="t('类别')" for="businessAuditEntity" class="min-w-44">
           <NativeSelect id="businessAuditEntity" v-model="audit.entity" :disabled="audit.busy" @change="loadAudit(true)">

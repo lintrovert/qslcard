@@ -109,13 +109,13 @@ const {chromium}=require('./playwright.cjs');
    await page.locator('#siteNavigation a[href="/account"]').click();await page.waitForURL('http://127.0.0.1:8090/account');
    await page.waitForSelector('#tab-account',{state:'attached'});
    assert.equal(await page.locator('#siteNavigation a[aria-current="page"]').getAttribute('href'),'/account');
-   await page.locator('#tab-shipping-button').click();await page.waitForURL('http://127.0.0.1:8090/account#tab-shipping');
-   assert.ok(await page.locator('#tab-shipping').isVisible());assert.ok(await page.locator('#tab-account').isHidden());
+   await page.locator('#tab-services-button').click();await page.waitForURL('http://127.0.0.1:8090/account#tab-services');
+   assert.ok(await page.locator('#tab-services').isVisible());assert.ok(await page.locator('#tab-account').isHidden());
    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
    // and so are the mail templates: a 用户设置 tab, no menu entry; the old address opens that tab
    assert.equal(await page.locator('#siteNavigation a[href="/notifications"]').count(),0);
    await page.goto('http://127.0.0.1:8090/notifications');await page.waitForURL(/\/account\?kind=shipping#tab-templates$/);
-   assert.equal(await page.locator('#tab-templates-button').getAttribute('aria-selected'),'true');
+   assert.equal(await page.locator('#tab-mail-button').getAttribute('aria-selected'),'true');
    assert.equal(await page.locator('#siteNavigation a[aria-current="page"]').getAttribute('href'),'/account');
    // 系统设置 is for the system administrator: no menu entry for a member; the old platform address opens their invite codes
    assert.equal(await page.locator('#siteNavigation a[href="/platform"], #siteNavigation a[href="/system"]').count(),0);

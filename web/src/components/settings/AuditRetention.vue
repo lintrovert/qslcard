@@ -52,9 +52,9 @@ async function save() {
   try {
     const data = await api<State>('/audit-archive.php', { method: 'PUT', body: JSON.stringify({ log: props.log, retention_days: days }) })
     apply(data)
-    status.text = days === 0 ? t('已保存：所有记录都保留在操作记录中。')
-      : data.moved >= 20000 ? t('已保存，已将 {0} 条过期记录移入归档，其余的会每天自动继续。', [data.moved])
-      : data.moved > 0 ? t('已保存，已将 {0} 条过期记录移入归档。', [data.moved]) : t('已保存，目前没有过期的记录。')
+    status.text = days === 0 ? t('已保存，所有记录均保留在操作记录中。')
+      : data.moved >= 20000 ? t('已保存，{0} 条过期记录已移入归档，其余记录将每日自动整理。', [data.moved])
+      : data.moved > 0 ? t('已保存，{0} 条过期记录已移入归档。', [data.moved]) : t('已保存，暂无过期记录。')
     emit('changed')
   } catch (error) { status.text = (error as Error).message; status.error = true }
   finally { state.busy = false }
@@ -69,7 +69,7 @@ function query(extra: Record<string, string> = {}, filtered = true) {
 }
 function checkRange() {
   if (!view.from || !view.to) { view.text = t('请选择开始和结束日期。'); view.error = true; return false }
-  if (view.from > view.to) { view.text = t('开始日期不能晚于结束日期。'); view.error = true; return false }
+  if (view.from > view.to) { view.text = t('开始日期不可晚于结束日期。'); view.error = true; return false }
   return true
 }
 async function read(reset: boolean) {
@@ -79,7 +79,7 @@ async function read(reset: boolean) {
   try {
     const data = await api<{ items: ArchivedItem[]; next_before: string | null; actions: Record<string, string> }>('/audit-archive.php?' + query(!reset && view.cursor ? { before: view.cursor } : {}), { cache: 'no-store' })
     view.actions = data.actions || view.actions; view.items = [...view.items, ...(data.items || [])]; view.cursor = data.next_before; view.shown = true
-    view.text = view.items.length ? '' : t('这段时间没有归档记录。')
+    view.text = view.items.length ? '' : t('该时段无归档记录。')
   } catch (error) { view.text = (error as Error).message; view.error = true }
   finally { view.busy = false }
 }
@@ -116,7 +116,7 @@ defineExpose({ load })
       <Archive class="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
       <div class="grid gap-1">
         <h3 class="text-sm font-semibold">{{ t('保留期与归档') }}</h3>
-        <p class="text-xs leading-relaxed text-muted-foreground">{{ t('超过保留期的记录每天自动移入归档：按月压缩保存在本站数据库，随加密备份一起备份，不会直接删除。归档可以按日期查看和导出 CSV。') }}</p>
+        <p class="text-xs leading-relaxed text-muted-foreground">{{ t('超过保留期的记录每日自动移入归档，按月压缩保存在本站数据库，并包含在加密备份中，不直接删除。归档可按日期查看，并可导出 CSV。') }}</p>
       </div>
     </div>
 
@@ -134,7 +134,7 @@ defineExpose({ load })
     </form>
     <StatusLine :id="id('RetentionStatus')" :text="status.text" :error="status.error" />
     <p v-if="state.loaded" :id="id('RetentionLast')" class="text-xs text-muted-foreground">
-      {{ state.lastRun ? t('上次整理：{0}，移入 {1} 条。', [when(state.lastRun), state.lastMoved]) : state.days ? t('尚未整理过；保存后或每天自动整理。') : t('当前为永久保留，不会移动任何记录。') }}
+      {{ state.lastRun ? t('上次整理：{0}，移入 {1} 条。', [when(state.lastRun), state.lastMoved]) : state.days ? t('尚未整理；保存后或每日自动整理。') : t('当前为永久保留，不移动任何记录。') }}
     </p>
 
     <div v-if="state.loaded" class="grid gap-2">
@@ -159,7 +159,7 @@ defineExpose({ load })
         <Button :id="id('ArchiveRead')" type="submit" variant="outline" :disabled="view.busy"><Eye />{{ t('查看归档') }}</Button>
         <Button :id="id('ArchiveDownload')" variant="outline" :disabled="view.busy" @click="download"><Download />{{ t('下载 CSV') }}</Button>
       </div>
-      <p class="text-xs text-muted-foreground">{{ t('查看时使用上方的筛选条件；下载 CSV 包含这段时间的全部归档记录。') }}</p>
+      <p class="text-xs text-muted-foreground">{{ t('查看时沿用上方筛选条件；CSV 包含该时段的全部归档记录。') }}</p>
     </form>
     <StatusLine :id="id('ArchiveStatus')" :text="view.text" :error="view.error" />
     <div :id="id('ArchiveList')" class="grid divide-y rounded-lg border bg-card empty:hidden">

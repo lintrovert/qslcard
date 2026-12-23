@@ -10,7 +10,7 @@ const liveRows = () => [
   {id: 1, station_id: 1, call: 'JA1AAA', qso_date: '2026-02-01 10:00:30', band: '20m', mode: 'SSB', card_id: 5, receipt_indicators: indicators},
 ];
 const fields = {station_id: 1, call: 'JA1AAA', time_on: '2026-02-01 10:00:30', band: '20m', freq_hz: 14200000, freq_rx_hz: null, mode: 'SSB', submode: '', rst_sent: '59', rst_rcvd: '57',
-  gridsquare: 'PM95', tx_pwr: '100', dxcc: null, name: 'Taro', qth: 'Tokyo', comment: '', notes: ''};
+  gridsquare: 'PM95', tx_pwr: '100', dxcc: null, name: 'Taro', qth: 'Tokyo', comment: '', notes: '', extra: {PROP_MODE: '', SAT_NAME: '', IOTA: 'AS-007'}};
 const stats = {totals: {qsos: 1234, calls: 900, first: '2020-01-01 00:00:00', last: '2026-03-02 09:00:00', paper_sent: 100, paper_rcvd: 80, eqsl_rcvd: 300, lotw_rcvd: 400, confirmed: 617, dxcc_worked: 120, dxcc_confirmed: 95},
   bands: [{key: '20m', count: 700}, {key: '40m', count: 534}], modes: [{key: 'FT8', count: 1000}, {key: 'SSB', count: 234}], years: [{key: '2026', count: 1234}],
   months: [{key: '2026-01', count: 600}, {key: '2026-02', count: 634}], hours: [{key: '10', count: 1000}, {key: '23', count: 234}], continents: [{key: 'AS', count: 1000}, {key: 'EU', count: 234}],
@@ -38,7 +38,7 @@ const exportRow = (i, extra = {}) => ({id: i, station_id: 1, station_call: 'BA1T
         if (name !== 'qso-log.php') return r.fulfill({json: {data: {}}});
         if (r.request().method() === 'POST') {
           const body = r.request().postDataJSON(); posts.push(body);
-          if (body.action === 'create' && createRefusal) return r.fulfill({status: 400, json: {error: '日志中已有这条 QSO（同台站、呼号、波段、模式，时间相差 50 分钟以内），不会重复添加。'}});
+          if (body.action === 'create' && createRefusal) return r.fulfill({status: 400, json: {error: '日志中已有该 QSO（台站、呼号、波段和模式相同，时间相差 50 分钟以内），未重复添加。'}});
           const result = body.action === 'create' ? {state: 'saved', id: 9} : {state: body.action === 'delete' ? 'deleted' : 'saved', id: body.id};
           return r.fulfill({json: {data: {...status(), result}}});
         }
@@ -70,11 +70,14 @@ const exportRow = (i, extra = {}) => ({id: i, station_id: 1, station_call: 'BA1T
       assert.equal(await page.locator('#qsoFreq').inputValue(), '14.2');
       await page.waitForFunction(() => /按呼号判断（JAPAN）/.test(document.querySelector('#qsoDxcc option')?.textContent || ''));
       assert.deepEqual(await page.locator('#qsoStation option').allTextContents(), ['BA1TEST/P · Portable', 'BA1TEST'], 'Inactive stations are not offered');
+      assert.equal(await page.locator('#qsoMore').evaluate(d => d.open), true, 'Open when one of these is filled');
+      assert.equal(await page.locator('#qso_IOTA').inputValue(), 'AS-007'); await page.locator('#qso_SAT_NAME').fill('SO-50');
       await page.locator('#qsoName').fill('Taro Yamada');
       await page.locator('#qsoSave').click();
       await page.waitForFunction(() => /已保存 JA1AAA 的修改。/.test(document.getElementById('logEditNote')?.textContent || ''));
       let post = posts.at(-1);
       assert.equal(post.action, 'update'); assert.equal(post.id, 1); assert.equal(post.qso.dxcc, '', 'Entity stays "from the call sign"');
+      assert.deepEqual([post.qso.extra.SAT_NAME, post.qso.extra.IOTA, post.qso.extra.PROP_MODE], ['SO-50', 'AS-007', '']);
       assert.equal(post.qso.name, 'Taro Yamada'); assert.equal(post.qso.time_on, '2026-02-01 10:00:30', 'Seconds kept when the minute is unchanged'); assert.equal(post.qso.freq_mhz, '14.2');
       assert.equal(await page.getByRole('dialog').count(), 0, 'Editor closed after saving');
 
@@ -86,7 +89,7 @@ const exportRow = (i, extra = {}) => ({id: i, station_id: 1, station_call: 'BA1T
       await page.locator('#qsoCall').fill('bv2eee'); await page.locator('#qsoMode').fill('FT8'); await page.locator('#qsoFreq').fill('21.074');
       createRefusal = true;
       await page.locator('#qsoSave').click();
-      await page.waitForFunction(() => /不会重复添加/.test(document.getElementById('qsoEditorMessage')?.textContent || ''));
+      await page.waitForFunction(() => /未重复添加/.test(document.getElementById('qsoEditorMessage')?.textContent || ''));
       assert.equal(posts.at(-1).action, 'create'); assert.equal(posts.at(-1).qso.call, 'BV2EEE'); assert.equal(posts.at(-1).qso.station_id, '2');
       createRefusal = false;
       await page.locator('#qsoSave').click();

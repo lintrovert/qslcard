@@ -256,7 +256,7 @@ const segment = 'h-8 rounded-md px-3 text-sm font-medium transition-colors aria-
             </button>
           </div>
 
-          <Field v-show="printsQrRef" :label="t('标签语言')" for="labelLanguage" :hint="t('二维码旁的文字。自动：申请时选择的语言，否则中国呼号用中文、其他用英文。')">
+          <Field v-show="printsQrRef" :label="t('标签语言')" for="labelLanguage" :hint="t('二维码旁的文字。选择“自动”时使用申请人所选语言；未选择语言时，中国呼号使用中文，其他呼号使用英文。')">
             <NativeSelect id="labelLanguage" :model-value="printLanguage" class="sm:max-w-xs" @update:model-value="setPrintLanguage($event as PrintLanguage)">
               <option v-for="code in printLanguages" :key="code" :value="code">{{ code === 'auto' ? t(languageNames.auto) : languageNames[code] }}</option>
             </NativeSelect>
@@ -284,7 +284,7 @@ const segment = 'h-8 rounded-md px-3 text-sm font-medium transition-colors aria-
             <Field :label="t('垂直偏移（mm）')" for="labelOffsetY"><Input id="labelOffsetY" v-model="s.offsetY" type="number" min="-20" max="20" step="0.1" required @input="build()" /></Field>
             <label class="col-span-full flex items-start gap-2 rounded-lg border bg-muted/40 px-3 py-2.5 text-sm leading-relaxed">
               <input id="labelPrinterPaper" :checked="printerPaper" type="checkbox" class="mt-0.5 size-4 shrink-0 accent-primary" @change="setPrinterPaper(($event.target as HTMLInputElement).checked)">
-              <span>{{ t('纸张尺寸由打印机设置决定') }}<span class="block text-xs text-muted-foreground">{{ t(wide ? '横向标签（宽大于高）打印出来转了 90° 或跨多张时勾选；并在打印机首选项中把纸张设为 {0} × {1} mm、边距设为无。' : '打印出来方向或分页不对时勾选；并在打印机首选项中把纸张设为 {0} × {1} mm、边距设为无。', [s.width, s.height]) }}</span></span>
+              <span>{{ t('纸张尺寸由打印机设置决定') }}<span class="block text-xs text-muted-foreground">{{ t(wide ? '横向标签（宽大于高）打印后旋转 90° 或跨多张时请勾选，并在打印机首选项中将纸张设为 {0} × {1} mm、边距设为“无”。' : '打印方向或分页不正确时请勾选，并在打印机首选项中将纸张设为 {0} × {1} mm、边距设为“无”。', [s.width, s.height]) }}</span></span>
             </label>
             <div class="flex items-end">
               <Button id="labelResetOffset" variant="outline" class="w-full" :title="t('偏移归零')" @click="resetOffset"><RotateCcw />{{ t('偏移归零') }}</Button>

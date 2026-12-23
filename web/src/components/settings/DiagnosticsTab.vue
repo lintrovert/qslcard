@@ -27,7 +27,7 @@ const value = (item: Item) => [item.value ? t(item.value, item.args) : '', when(
 const summary = computed(() => {
   const counts = report.value?.counts
   if (!counts) return ''
-  return counts.error || counts.warn ? t('{0} 项有问题，{1} 项需要注意', [counts.error, counts.warn]) : t('没有发现问题')
+  return counts.error || counts.warn ? t('{0} 项异常，{1} 项需注意', [counts.error, counts.warn]) : t('未发现问题')
 })
 const tone = computed(() => (!report.value ? 'text-muted-foreground' : report.value.counts.error ? 'text-destructive' : report.value.counts.warn ? 'text-warning' : 'text-success'))
 // what needs attention comes first inside each section
@@ -44,11 +44,11 @@ async function run(note: string, body: Record<string, unknown> | null, done: (da
   finally { busy.value = false }
 }
 const check = () => run('正在检查', null, () => '')
-const clearCache = () => run('正在清除缓存', { action: 'clear_cache' }, data => t('已清除 {0} 个缓存文件，下次打开页面时会重新生成。', [data.cleared ?? 0]))
+const clearCache = () => run('正在清除缓存', { action: 'clear_cache' }, data => t('已清除 {0} 个缓存文件，将在下次打开页面时重新生成。', [data.cleared ?? 0]))
 const startWorker = () => run('正在启动后台进程', { action: 'start_worker' }, data => {
   if (data.started) return t('后台进程正在运行。')
   failed.value = true
-  return t('后台进程没有启动，请看“后台任务”里的说明。')
+  return t('后台进程未启动，请查看“后台任务”中的说明。')
 })
 onMounted(check)
 </script>
@@ -59,7 +59,7 @@ onMounted(check)
       <Stethoscope class="size-4.5 shrink-0 text-muted-foreground" aria-hidden="true" />
       <div class="min-w-0 flex-1 basis-60">
         <h2 class="text-sm font-semibold">{{ t('诊断') }}</h2>
-        <p class="mt-0.5 text-xs leading-relaxed text-muted-foreground">{{ t('检查服务器、文件、数据库和后台任务的状态，只读取，不改动数据。') }}</p>
+        <p class="mt-0.5 text-xs leading-relaxed text-muted-foreground">{{ t('检查服务器、文件、数据库和后台任务的状态；仅读取，不修改数据。') }}</p>
         <p v-if="report" id="diagnosticsSummary" :class="['mt-1.5 text-sm font-medium', tone]">{{ summary }}<span class="ml-2 text-xs font-normal text-muted-foreground">{{ when(report.checked_at) }}</span></p>
       </div>
       <div class="flex flex-wrap gap-2">

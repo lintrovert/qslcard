@@ -80,8 +80,8 @@ const check = 'size-4 accent-primary'
 <SettingsCard id="mailServerSection" :hidden="!mail.shown" :title="t('发信服务器（SMTP）')" :icon="Server">
   <details id="mailServerDetails" open class="grid gap-4">
     <summary class="sr-only">{{ t('发信服务器（SMTP）') }}</summary>
-    <p class="text-xs leading-relaxed text-muted-foreground">{{ t('全站共用，仅系统管理员可修改。选择邮箱服务商会自动填好服务器；Gmail、Outlook 和 Microsoft 365 可以用账号授权，不必填写密码。密码或授权码只写不回显。保存后立即生效。') }}</p>
-    <p id="mailOAuthAppsNote" class="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">{{ t('账号授权用的 Google / Microsoft OAuth 应用在“账户管理”中设置，和账号登录共用。') }}<RouterLink id="mailOAuthAppsNoteLink" :to="{ path: '/system', hash: '#tab-users' }" class="inline-flex items-center gap-1 font-medium text-primary hover:underline">{{ t('前往设置') }}<ArrowRight class="size-3" /></RouterLink></p>
+    <p class="text-xs leading-relaxed text-muted-foreground">{{ t('全站共用，仅系统管理员可修改。选择邮箱服务商后自动填写服务器；Gmail、Outlook 和 Microsoft 365 可使用账号授权，无需填写密码。密码和授权码保存后不再显示。修改在保存后立即生效。') }}</p>
+    <p id="mailOAuthAppsNote" class="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">{{ t('账号授权使用的 Google / Microsoft OAuth 应用在“账户管理”中设置，与账号登录共用。') }}<RouterLink id="mailOAuthAppsNoteLink" :to="{ path: '/system', hash: '#tab-users' }" class="inline-flex items-center gap-1 font-medium text-primary hover:underline">{{ t('前往设置') }}<ArrowRight class="size-3" /></RouterLink></p>
     <form id="mailServerForm" class="mt-4" @submit.prevent="saveMail">
       <fieldset id="mailServerFields" :disabled="!mail.ready || mail.busy" class="grid gap-4 sm:grid-cols-2">
         <label class="flex items-center gap-2.5 text-sm font-medium sm:col-span-2"><input id="mailEnabled" v-model="mail.enabled" type="checkbox" role="switch" :class="check">{{ t('启用邮件发送') }}</label>
@@ -89,12 +89,12 @@ const check = 'size-4 accent-primary'
         <div id="mailSmtpFields" :hidden="mail.transport !== 'smtp'" class="rounded-xl border bg-muted/30 p-4 sm:col-span-2">
           <MailProviderFields prefix="mail" target="site" :form="form" :oauth="oauth" :password-hint="passwordState" @status="report" @disconnected="reload" />
         </div>
-        <Field :label="t('发件人邮箱')" for="mailFromAddress" :hint="custom || mail.transport !== 'smtp' ? '' : t('邮箱服务商只允许用登录的账号发信。')">
+        <Field :label="t('发件人邮箱')" for="mailFromAddress" :hint="custom || mail.transport !== 'smtp' ? '' : t('邮箱服务商仅允许使用登录账号发信。')">
           <Input v-if="custom || mail.transport !== 'smtp'" id="mailFromAddress" v-model="mail.from_address" type="email" maxlength="254" autocomplete="off" />
           <Input v-else id="mailFromAddress" :model-value="sender" type="email" readonly />
         </Field>
         <Field :label="t('发件人名称')" for="mailFromName"><Input id="mailFromName" v-model="mail.from_name" maxlength="128" /></Field>
-        <Field :label="t('回复邮箱（选填）')" for="mailReplyTo" :hint="t('发给访客的邮件（寄卡通知、回卡通知、申请已收到）总是回复到台站主人的邮箱；新申请提醒回复到申请人邮箱。验证码、找回密码等系统邮件和发给台站主人的提醒，留空时回复到发信邮箱，填写后回复到此地址。')"><Input id="mailReplyTo" v-model="mail.reply_to" type="email" maxlength="254" autocomplete="off" /></Field>
+        <Field :label="t('回复邮箱（选填）')" for="mailReplyTo" :hint="t('发给访客的邮件（寄卡通知、回卡通知、申请确认）始终回复至台站所有者邮箱，新申请提醒回复至申请人邮箱。验证码、密码找回等系统邮件和发给台站所有者的提醒，留空时回复至发信邮箱，填写后回复至此地址。')"><Input id="mailReplyTo" v-model="mail.reply_to" type="email" maxlength="254" autocomplete="off" /></Field>
         <Field :label="t('超时（秒）')" for="mailTimeout"><Input id="mailTimeout" v-model="mail.timeout" type="number" min="3" max="60" inputmode="numeric" /></Field>
         <div class="flex flex-wrap gap-2 sm:col-span-2">
           <Button id="mailServerSave" type="submit">{{ t('保存发信设置') }}</Button>

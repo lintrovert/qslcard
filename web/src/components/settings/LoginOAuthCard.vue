@@ -55,7 +55,7 @@ async function bind() {
 }
 async function unbind(provider: OAuthProvider) {
   if (state.busy) return
-  if (!confirm(provider === 'google' ? t('解除绑定后，就不能再用这个 Google 账号登录本站。确定解除？') : t('解除绑定后，就不能再用这个 Microsoft 账号登录本站。确定解除？'))) return
+  if (!confirm(provider === 'google' ? t('解除绑定后，将无法使用该 Google 账号登录本站。确定解除？') : t('解除绑定后，将无法使用该 Microsoft 账号登录本站。确定解除？'))) return
   state.busy = true; report(t('正在保存'), false)
   try {
     await api('/login-oauth.php', { method: 'POST', body: JSON.stringify({ action: 'unbind', provider }) }, true)
@@ -80,16 +80,16 @@ onMounted(() => {
 </script>
 
 <template>
-  <SettingsCard id="loginOAuthSection" :title="t('第三方账号登录')" :description="t('绑定 Google 或 Microsoft 账号后，可以在登录页直接用它登录，不必输入密码。各可绑定一个；通过邮件重置密码时，已绑定的账号会一并解除。')" :icon="Link2">
+  <SettingsCard id="loginOAuthSection" :title="t('第三方账号登录')" :description="t('绑定 Google 或 Microsoft 账号后，可在登录页直接使用该账号登录，无需输入密码。两种账号各可绑定一个；通过邮件重置密码时，已绑定的账号将一并解除。')" :icon="Link2">
     <div class="grid gap-4">
-      <p v-if="!state.loading && info && !shown().length" id="loginOAuthUnavailable" class="text-sm text-muted-foreground">{{ t('系统管理员尚未设置 Google 或 Microsoft 的 OAuth 应用，暂时不能绑定。系统管理员可在“系统设置 → 账户管理 → OAuth 应用”中设置。') }}</p>
+      <p v-if="!state.loading && info && !shown().length" id="loginOAuthUnavailable" class="text-sm text-muted-foreground">{{ t('系统管理员尚未设置 Google 或 Microsoft 的 OAuth 应用，暂无法绑定。系统管理员可在“系统设置 → 账户管理 → OAuth 应用”中设置。') }}</p>
       <div v-for="provider in shown()" :id="'loginOAuth' + loginOAuthNames[provider]" :key="provider" class="flex flex-wrap items-center gap-3 rounded-lg bg-muted/40 px-3.5 py-3">
         <div class="grid min-w-0 flex-1 gap-0.5 text-xs text-muted-foreground [overflow-wrap:anywhere]">
           <div class="flex flex-wrap items-center gap-2">
             <strong class="text-sm text-foreground">{{ loginOAuthNames[provider] }}</strong>
             <Badge :tone="binding(provider) ? 'success' : 'neutral'">{{ binding(provider) ? t('已绑定') : t('未绑定') }}</Badge>
           </div>
-          <div v-if="binding(provider) && !usable(provider)" class="text-warning">{{ t('OAuth 应用已移除，暂时不能用它登录') }}</div>
+          <div v-if="binding(provider) && !usable(provider)" class="text-warning">{{ t('OAuth 应用已移除，暂无法使用该账号登录') }}</div>
           <template v-if="binding(provider)">
             <div v-if="binding(provider)!.email">{{ binding(provider)!.email }}</div>
             <div>{{ t('绑定时间：{0}', [when(binding(provider)!.created_at) || t('未知')]) }}</div>
@@ -105,7 +105,7 @@ onMounted(() => {
         :title="ask.provider === 'google' ? t('绑定 Google 账号') : t('绑定 Microsoft 账号')" :locked="ask.busy"
       >
         <form id="loginOAuthBindForm" class="grid gap-4" @submit.prevent="bind">
-          <p class="text-sm text-muted-foreground">{{ t('请输入当前密码确认是你本人，确认后会跳转到 {0} 登录页完成绑定。', [loginOAuthNames[ask.provider]]) }}</p>
+          <p class="text-sm text-muted-foreground">{{ t('请输入当前密码以确认身份，随后将跳转到 {0} 登录页完成绑定。', [loginOAuthNames[ask.provider]]) }}</p>
           <div ref="passwordBox">
             <Field :label="t('当前密码')" for="loginOAuthPassword">
               <Input id="loginOAuthPassword" v-model="ask.password" type="password" maxlength="72" autocomplete="current-password" :disabled="ask.busy" />

@@ -4,7 +4,7 @@ require __DIR__.'/../../backend/lib/bootstrap.php';
 require __DIR__.'/../../backend/lib/shipment-requests.php';
 handle_cors();header('Cache-Control: no-store');require_admin();
 try{
-    $pdo=db();$permissions=shipment_request_permissions();if(!$permissions['cards'])json_response(['error'=>'没有卡片寄送权限。'],403);
+    $pdo=db();$permissions=shipment_request_permissions();if(!$permissions['cards'])json_response(['error'=>'无卡片寄送权限。'],403);
     $ready=$permissions['log'];
     if($_SERVER['REQUEST_METHOD']==='GET'){
         // one request's details: its QSO, the call sign's other QSOs (for its envelope), address and message (request-bundles.php)
@@ -17,11 +17,11 @@ try{
         $id=filter_var($input['id']??null,FILTER_VALIDATE_INT);if(!$ready||!$id||$id<1)throw new InvalidArgumentException('申请不可编辑。');
         $s=$pdo->prepare('SELECT * FROM qsl_reply_plans WHERE id=?');$s->execute([$id]);$plan=$s->fetch();
         if(!$plan||$plan['source']!==qso_log_key($pdo))throw new InvalidArgumentException('申请不属于本账号的日志。');
-        if($plan['origin']!=='receipt'&&!$permissions['requests'])throw new InvalidArgumentException('没有申请权限。');
+        if($plan['origin']!=='receipt'&&!$permissions['requests'])throw new InvalidArgumentException('无申请权限。');
         reply_plan_lock($pdo,$plan);$pdo->beginTransaction();$s=$pdo->prepare('SELECT * FROM qsl_reply_plans WHERE id=? FOR UPDATE');$s->execute([$id]);$plan=$s->fetch();
         if(($input['revision']??null)!==(int)$plan['revision'])throw new ReplyPlanConflict('资料已更新，请刷新。');
-        if($plan['replied'])throw new ReplyPlanConflict('已寄出记录不能更改收件资料。');
-        if($plan['bundle_of'])throw new ReplyPlanConflict('该 QSO 已并入另一申请一并寄出，请在那条申请中操作。');
+        if($plan['replied'])throw new ReplyPlanConflict('已寄出记录无法更改收件资料。');
+        if($plan['bundle_of'])throw new ReplyPlanConflict('该 QSO 已并入另一申请一并寄出，请在该申请中操作。');
         $values=[];foreach(['recipient_name'=>128,'address'=>2000,'email'=>254,'planned_date'=>10] as $key=>$max){$v=$input[$key]??'';if(!is_string($v)||mb_strlen($v)>$max||str_contains($v,"\0"))throw new InvalidArgumentException('收件资料格式无效。');$values[$key]=trim($v);}
         if($values['email']!==''&&!filter_var($values['email'],FILTER_VALIDATE_EMAIL))throw new InvalidArgumentException('邮箱格式不正确。');
         $date=$values['planned_date'];if($date!==''){$d=DateTimeImmutable::createFromFormat('!Y-m-d',$date);if(!$d||$d->format('Y-m-d')!==$date||!preg_match('/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/D',$date))throw new InvalidArgumentException('计划日期无效。');}

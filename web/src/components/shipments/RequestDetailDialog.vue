@@ -62,8 +62,8 @@ const changed = computed(() => {
 const sameStation = (q: DetailQso) => q.station_id === plan.value?.station_id
   || (!!q.station_callsign && q.station_callsign.toUpperCase() === (details.value?.station_callsign || '').toUpperCase())
 /** Why a ticked QSO cannot be listed on the request's one card ('' = it can). */
-const oneCardProblem = (q: RelatedQso) => (cards.value !== 'one' ? '' : q.card ? t('已有卡片记录，只能每个 QSO 一张卡') : !sameStation(q) ? t('其他电台呼号，只能每个 QSO 一张卡') : '')
-const blocks: Record<string, string> = { sent: '已寄出', bundled: '已并入另一申请', lead: '已带有一并发卡的 QSO', forbidden: '没有申请审核权限', call: '呼号不同' }
+const oneCardProblem = (q: RelatedQso) => (cards.value !== 'one' ? '' : q.card ? t('已有卡片记录，仅支持每个 QSO 一张卡') : !sameStation(q) ? t('其他电台呼号，仅支持每个 QSO 一张卡') : '')
+const blocks: Record<string, string> = { sent: '已寄出', bundled: '已并入另一申请', lead: '已带有一并发卡的 QSO', forbidden: '无申请审核权限', call: '呼号不同' }
 const blocked = (q: RelatedQso) => (!q.member && q.block ? t(blocks[q.block] || q.block) : '')
 const canTick = (q: RelatedQso) => editable.value && !blocked(q) && (picked.value.has(q.qso_id) || !oneCardProblem(q))
 function tick(q: RelatedQso, on: boolean) {
@@ -106,7 +106,7 @@ async function act(action: DetailAction) {
   const current = details.value
   if (!current || busy.value) return
   if (action === 'delete') {
-    if (!confirm(t('删除 {0} 的这条申请？删除后无法恢复。', [current.plan.call_sign]))) return
+    if (!confirm(t('删除 {0} 的申请？删除后无法恢复。', [current.plan.call_sign]))) return
   } else if (confirms[action] && !confirm(t(confirms[action]))) return
   // ticks travel with 同意 and 保存; any other button leaves them unsaved
   const withBundle = action === 'bundle' || (action === 'approve' && changed.value)
@@ -160,7 +160,7 @@ const label = 'text-xs text-muted-foreground'
             <div :class="cell"><dt :class="label">{{ t('本台寄卡') }}</dt><dd>{{ details.qso.from_log ? sentState(details.qso) : '-' }}</dd></div>
             <div :class="cell"><dt :class="label">{{ t('对方来卡') }}</dt><dd>{{ details.qso.from_log ? rcvdState(details.qso) : '-' }}</dd></div>
           </dl>
-          <p v-else class="rounded-xl border bg-card p-3 text-muted-foreground">{{ t('Eyeball 申请没有 QSO。') }}</p>
+          <p v-else class="rounded-xl border bg-card p-3 text-muted-foreground">{{ t('Eyeball 申请不含 QSO。') }}</p>
           <p v-if="details.mailed" class="flex items-start gap-1.5 text-muted-foreground"><Inbox class="mt-0.5 size-4 shrink-0" />{{ details.mailed }}</p>
         </section>
 
@@ -192,7 +192,7 @@ const label = 'text-xs text-muted-foreground'
         <section class="grid gap-2" aria-labelledby="requestDetailRelatedTitle">
           <h3 id="requestDetailRelatedTitle" class="font-semibold">{{ t('同呼号关联 QSO（{0}）', [related.length]) }}</h3>
           <template v-if="related.length">
-            <p class="text-muted-foreground">{{ t('勾选的 QSO 与本申请装入同一个信封；确认寄出后一并在日志中标记已寄卡。') }}</p>
+            <p class="text-muted-foreground">{{ t('勾选的 QSO 与本申请装入同一信封；确认寄出后，一并在日志中标记已寄卡。') }}</p>
             <div v-if="!eyeball && (selectable || picked.size)" role="radiogroup" :aria-label="t('卡片张数')" class="flex flex-wrap gap-2">
               <label v-for="option in (['one', 'each'] as const)" :key="option" :class="['inline-flex cursor-pointer items-center gap-2 rounded-lg border px-3 py-2', cards === option ? 'border-primary bg-primary/6' : 'bg-card', !editable && 'cursor-default opacity-70']">
                 <input v-model="cards" type="radio" name="requestDetailCards" :value="option" :disabled="!editable" class="accent-primary">
@@ -222,7 +222,7 @@ const label = 'text-xs text-muted-foreground'
               {{ t('本信封共 {0} 个 QSO', [picked.size + (details.qso ? 1 : 0)]) }} · {{ t(eyeball || cards === 'each' ? '每个 QSO 一张卡' : '一张卡列出全部 QSO') }}
             </p>
           </template>
-          <p v-else class="text-muted-foreground">{{ t('该呼号没有其他 QSO。') }}</p>
+          <p v-else class="text-muted-foreground">{{ t('该呼号无其他 QSO。') }}</p>
         </section>
       </template>
       <p id="requestDetailStatus" role="status" aria-live="polite" :class="['empty:hidden', error ? 'text-destructive' : 'text-success']">{{ error || notice }}</p>

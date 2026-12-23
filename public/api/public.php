@@ -27,7 +27,7 @@ try {
     $card = $stmt->fetch();
 
     if (!$card) {
-        json_response(['error' => '没有找到对应的 QSL 记录。'], 404);
+        json_response(['error' => '未找到对应的 QSL 记录。'], 404);
     }
 
     // Tracking for the recipient (tracking_public): live when the owner allows it, otherwise only the owner's last manual
@@ -48,7 +48,7 @@ try {
         // A card that has not been mailed yet ('pending') cannot be received. A missing sent date alone
         // is not enough: date-less "replied" cards are already mailed.
         if ($card['status'] === 'pending') {
-            json_response(['error' => '这张卡片尚未寄出，暂时不能确认收到。'], 409);
+            json_response(['error' => '该卡片尚未寄出，暂无法确认收到。'], 409);
         }
         qsl_limit_site_total('confirm_sign_site', $pdo, 'confirm');
 

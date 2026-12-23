@@ -5,7 +5,7 @@ require __DIR__.'/../../backend/lib/reply-sync.php';
 require __DIR__.'/../../backend/lib/request-bundles.php';
 handle_cors();header('Cache-Control: no-store');require_admin();
 try {
-    if(!logbook_allowed())json_response(['error'=>'当前账号没有通联日志权限。'],403);
+    if(!logbook_allowed())json_response(['error'=>'当前账号无通联日志权限。'],403);
     $pdo=db();$method=$_SERVER['REQUEST_METHOD'];
     $requestsAllowed=empty($GLOBALS['platform_tenant'])||platform_permissions($GLOBALS['platform_tenant'])['requests'];
     if($method==='GET'){
@@ -23,7 +23,7 @@ try {
     }
     if(!in_array($method,['PUT','POST'],true))json_response(['error'=>'不支持的请求方法。'],405);
     $input=read_json();$bundled=null;$id=filter_var($input['id']??null,FILTER_VALIDATE_INT);if(!$id||$id<1)throw new InvalidArgumentException('排期编号无效。');
-    $s=$pdo->prepare('SELECT * FROM qsl_reply_plans WHERE id=?');$s->execute([$id]);$peek=$s->fetch();if(!$peek)json_response(['error'=>'找不到该回卡安排。'],404);
+    $s=$pdo->prepare('SELECT * FROM qsl_reply_plans WHERE id=?');$s->execute([$id]);$peek=$s->fetch();if(!$peek)json_response(['error'=>'未找到该回卡安排。'],404);
     reply_plan_lock($pdo,$peek);
     $pdo->beginTransaction();$s=$pdo->prepare('SELECT *,notice_attempted_at<DATE_SUB(UTC_TIMESTAMP(),INTERVAL 5 MINUTE) AS stale FROM qsl_reply_plans WHERE id=? FOR UPDATE');$s->execute([$id]);$row=$s->fetch();
     if(!$row)throw new ReplyPlanConflict('记录已变更，请刷新。');
@@ -36,27 +36,27 @@ try {
         if(in_array($action,['approve','decline','ship','sync','incoming','restore','delete','bundle'],true)){
             if(($input['revision']??null)!==(int)$row['revision'])throw new ReplyPlanConflict('记录已在其他页面更新，请刷新后重试。');
             // a QSO mailed in another request's envelope is handled through that request (request-bundles.php)
-            if($row['bundle_of'])throw new ReplyPlanConflict('该 QSO 已并入另一申请一并寄出，请在那条申请中操作。');
+            if($row['bundle_of'])throw new ReplyPlanConflict('该 QSO 已并入另一申请一并寄出，请在该申请中操作。');
             if($action==='bundle'||($action==='approve'&&array_key_exists('bundle',$input))){
-                if($row['origin']!=='receipt'&&!$requestsAllowed)throw new InvalidArgumentException('当前账号没有申请审核权限。');
+                if($row['origin']!=='receipt'&&!$requestsAllowed)throw new InvalidArgumentException('当前账号无申请审核权限。');
                 request_plan_for($pdo,$id);$bundled=request_bundle_save($pdo,$row,$input['bundle']??null);
             }
             if($action==='delete'){
-                if(!$requestsAllowed)throw new InvalidArgumentException('当前账号没有申请审核权限。');
+                if(!$requestsAllowed)throw new InvalidArgumentException('当前账号无申请审核权限。');
                 request_plan_for($pdo,$id);request_delete($pdo,$row);
                 business_audit($pdo,'plan_delete','plan',(string)$id,['call_sign'=>$row['call_sign']]);
                 $pdo->commit();json_response(['data'=>['deleted'=>true]]);
             }
-            if($action==='restore'){if(!$requestsAllowed)throw new InvalidArgumentException('当前账号没有申请审核权限。');request_restore($pdo,$row);}
+            if($action==='restore'){if(!$requestsAllowed)throw new InvalidArgumentException('当前账号无申请审核权限。');request_restore($pdo,$row);}
             if(in_array($action,['approve','decline'],true)){
-                if(!$requestsAllowed)throw new InvalidArgumentException('当前账号没有申请审核权限。');
+                if(!$requestsAllowed)throw new InvalidArgumentException('当前账号无申请审核权限。');
                 if(!in_array($row['origin'],['request','both','eyeball'],true)||$row['replied'])throw new ReplyPlanConflict('已回卡或非申请记录不能审核。');
                 $approved=$action==='approve';
                 $pdo->prepare("UPDATE qsl_reply_plans SET approval=?,replied=0,scheduled=?,sync_status=?,sync_error='',notice_status=IF(?=0 AND notice_status='pending','none',notice_status),revision=revision+1 WHERE id=?")->execute([$approved?'approved':'declined',(int)$approved,$approved?'pending':'none',(int)$approved,$id]);
                 request_bundle_follow($pdo,$id);
             }elseif($action==='ship'){
                 if($row['approval']!=='approved'||!$row['scheduled']||$row['replied'])throw new ReplyPlanConflict('只有待回卡记录可以确认寄出。');
-                if(!$row['qso_id']&&$row['origin']!=='eyeball')throw new InvalidArgumentException('这条申请还没有对应的 QSO，请先核对日志。');
+                if(!$row['qso_id']&&$row['origin']!=='eyeball')throw new InvalidArgumentException('该申请尚无对应的 QSO，请先核对日志。');
                 if(empty($input['sent_date']))throw new InvalidArgumentException('请填写实际寄出日期。');
                 $data=array_merge($row,['replied'=>true,'scheduled'=>false,'dispatched_date'=>$input['sent_date'],'send_notice'=>false]);
                 reply_save($pdo,$qso,(bool)$row['received'],$data);
@@ -93,12 +93,12 @@ try {
             }
         }else{
             if(!reply_mail_allowed())throw new InvalidArgumentException('邮件服务或通知权限未启用。');
-            if(!$row['received']||$row['replied']||!$row['scheduled']||$row['approval']!=='approved')throw new ReplyPlanConflict('此记录不需要回卡，不能发送回卡安排邮件。');
+            if(!$row['received']||$row['replied']||!$row['scheduled']||$row['approval']!=='approved')throw new ReplyPlanConflict('此记录无需回卡，无法发送回卡安排邮件。');
             if($action==='retry'){
-                if(!in_array($row['notice_status'],['failed','unknown','sending'],true)||($row['notice_status']==='sending'&&!$row['stale']))throw new ReplyPlanConflict('邮件已提交或仍在发送，不能重试。');
+                if(!in_array($row['notice_status'],['failed','unknown','sending'],true)||($row['notice_status']==='sending'&&!$row['stale']))throw new ReplyPlanConflict('邮件已提交或仍在发送，无法重试。');
                 if(in_array($row['notice_status'],['unknown','sending'],true)&&($input['confirm_unknown']??false)!==true)throw new ReplyPlanConflict('发送结果不确定，请先核查收件箱或服务日志，再确认重试。');
                 $pdo->prepare("UPDATE qsl_reply_plans SET notice_status='pending' WHERE id=?")->execute([$id]);
-            }elseif($action!=='dispatch'||$row['notice_status']!=='pending')throw new ReplyPlanConflict('没有待发送的妥收邮件。');
+            }elseif($action!=='dispatch'||$row['notice_status']!=='pending')throw new ReplyPlanConflict('无待发送的妥收邮件。');
         }
     }
     $link=$pdo->prepare('SELECT card_id FROM qsl_reply_cards WHERE plan_id=?');$link->execute([$id]);$cardId=$link->fetchColumn();

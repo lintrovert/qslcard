@@ -73,7 +73,7 @@ const status=(page,id,text)=>page.waitForFunction(([id,text])=>document.getEleme
     await page.goto(base+'/system#tab-mail');await page.waitForFunction(()=>document.getElementById('mailServerFields')?.disabled===false);
     assert.equal(await page.inputValue('#mailProvider'),'custom');assert.equal(await page.getAttribute('#mailHost','readonly'),null,'Custom server editable');
     assert.equal(await page.locator('#mailOAuthAppsSection').count(),0,'The apps are not on the mail tab');
-    assert.match(await page.textContent('#mailOAuthAppsNote'),/OAuth 应用在“账户管理”中设置，和账号登录共用/);
+    assert.match(await page.textContent('#mailOAuthAppsNote'),/OAuth 应用在“账户管理”中设置，与账号登录共用/);
     assert.match(await page.textContent('#tab-users-button'),/账户管理/);
     // a preset locks the server and sends as the account
     await page.selectOption('#mailProvider','gmail');
@@ -123,7 +123,7 @@ const status=(page,id,text)=>page.waitForFunction(([id,text])=>document.getEleme
     assert.match(warning,/全站邮件将停止发送/);assert.deepEqual(calls.at(-1),['mail-oauth.php',{action:'disconnect',target:'site'}]);
     await page.waitForFunction(()=>document.getElementById('mailEnabled')?.checked===false);assert.equal(await page.isChecked('#mailAuthPassword'),true);
     // a failed return, Outlook.com: OAuth only, its app missing
-    await page.goto(base+'/system?mail_oauth=failed&mailbox=outlook#tab-mail');await status(page,'mailServerStatus','授权没有完成');
+    await page.goto(base+'/system?mail_oauth=failed&mailbox=outlook#tab-mail');await status(page,'mailServerStatus','授权未完成');
     assert.equal(await page.inputValue('#mailProvider'),'outlook');assert.equal(await page.locator('#mailAuthPassword').count(),0,'Outlook.com: no password choice');
     assert.match(await page.textContent('#mailOAuthMissing'),/Microsoft 的客户端 ID/);assert.equal(await page.isChecked('#mailEnabled'),false,'A failed sign-in turns nothing on');
     assert.equal(await page.evaluate(()=>getComputedStyle(document.getElementById('mailServerStatus')).color)!==await page.evaluate(()=>getComputedStyle(document.body).color),true,'Failure shown as an error');
@@ -149,7 +149,7 @@ const status=(page,id,text)=>page.waitForFunction(([id,text])=>document.getEleme
     await page.screenshot({path:shot('member'),fullPage:true});await checks(page,'member connected');
     let warning='';page.once('dialog',d=>{warning=d.message();d.accept();});
     await page.click('#mailboxOAuthDisconnect');await status(page,'mailboxStatus','已解除授权。');
-    assert.match(warning,/改由全站邮箱发出/);await page.waitForFunction(()=>document.getElementById('mailboxSite')?.checked===true);
+    assert.match(warning,/改由全站邮箱发送/);await page.waitForFunction(()=>document.getElementById('mailboxSite')?.checked===true);
     assert.deepEqual(errors,[]);await page.close();}
   }
   console.log('PASS: 系统设置 → 发信服务器 (preset locks the server and sends as the account, OAuth needs an app, no apps card on the mail tab, link to 账户管理 whose OAuth 应用 card has return address copy / guides / write-only secret and makes the unsaved choice usable back on the mail tab, sign-in round trip with status and cleaned address, saved as OAuth, expired, disconnect warning, failed return) and 用户设置 → 邮件 (only opened providers, no apps card, Outlook.com sign-in saved as own mailbox, disconnect), 1280 / 390 / 320 light and dark. Mock APIs only.');

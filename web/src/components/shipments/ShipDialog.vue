@@ -77,7 +77,7 @@ async function submit() {
           </Field>
         </template>
         <p v-else id="shipmentShipDetected" role="status" class="rounded-lg bg-muted px-3 py-2.5 text-sm text-muted-foreground">
-          {{ t('这条记录还未打印标签，暂时没有寄送记录可填写物流；打印后可在寄送记录中补填。') }}
+          {{ t('该记录尚未打印标签，暂无寄送记录可填写物流；打印后可在寄送记录中补填。') }}
         </p>
         <p v-if="envelope" id="shipmentShipEnvelope" class="text-sm text-muted-foreground">{{ t('同一信封中的另外 {0} 个 QSO 将一并确认寄出，并在日志中标记已寄卡。', [envelope]) }}</p>
         <p id="shipmentShipError" role="status" class="text-sm text-destructive empty:hidden">{{ error }}</p>

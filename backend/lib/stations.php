@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-// Stations (用户设置 → 台站): the call signs this account operates, each with its grid, DXCC entity and zones, whether
+// Stations (用户设置 → 账号与安全): the call signs this account operates, each with its grid, DXCC entity and zones, whether
 // visitors may request cards for it, and one default. QSOs belong to a station (qsl_log_qsos.station_id); the default
 // station's call sign and grid stand for the site (mail texts, maps, the request page).
 // The account's log key (qso_log_key) identifies this account's log in every table that links to QSOs.
@@ -144,7 +144,7 @@ function station_save(PDO $pdo, ?int $id, array $input): int
 function station_delete(PDO $pdo, int $id): void
 {
     $s = $pdo->prepare('SELECT COUNT(*) FROM qsl_log_qsos WHERE source=? AND station_id=?'); $s->execute([qso_log_key($pdo), $id]);
-    if ((int) $s->fetchColumn() > 0) throw new InvalidArgumentException('这个台站已有 QSO，不能删除；可以停用它。');
+    if ((int) $s->fetchColumn() > 0) throw new InvalidArgumentException('该台站已有 QSO，无法删除；可将其停用。');
     $pdo->prepare('DELETE FROM qsl_stations WHERE id=?')->execute([$id]);
     if (!(int) $pdo->query('SELECT COUNT(*) FROM qsl_stations WHERE is_default=1')->fetchColumn())
         $pdo->exec('UPDATE qsl_stations SET is_default=1 WHERE active=1 ORDER BY sort,id LIMIT 1');

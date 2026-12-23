@@ -23,17 +23,17 @@ interface Guide { key: OAuthProvider; title: string; steps: string[]; console: s
 const guides: Guide[] = [
   { key: 'google', title: 'Google（Gmail 发信、账号登录）', console: 'https://console.cloud.google.com/apis/credentials', consoleLabel: '打开 Google Cloud 控制台',
     doc: 'https://developers.google.com/identity/protocols/oauth2/web-server', docLabel: 'Google 官方说明', steps: [
-      '在 Google Cloud 控制台新建或选择一个项目。要用 Gmail 发信时，在“API 和服务”中启用 Gmail API；只用来登录时不必启用。',
-      '在“OAuth 同意屏幕”中选择“外部”，添加范围 openid 和 email（登录），要用 Gmail 发信时再添加 https://mail.google.com/，并把发布状态设为“正式版”。测试状态下的授权 7 天后就会失效。',
-      '在“凭据”中创建“OAuth 客户端 ID”，应用类型选“Web 应用”，“已获授权的重定向 URI”填上面的地址。',
-      '把客户端 ID 和客户端密钥填到下面。只用来登录时不需要 Google 审核；用 Gmail 发信的应用未经审核时，授权页会提示“Google 尚未验证此应用”，点“高级”后继续即可，这样的应用最多供 100 个账号使用。',
+      '在 Google Cloud 控制台中新建或选择项目。如需使用 Gmail 发信，请在“API 和服务”中启用 Gmail API；仅用于登录时无需启用。',
+      '在“OAuth 同意屏幕”中选择“外部”，添加范围 openid 和 email（登录）；如需使用 Gmail 发信，另添加 https://mail.google.com/。发布状态请设为“正式版”，测试状态下的授权 7 天后失效。',
+      '在“凭据”中创建“OAuth 客户端 ID”，应用类型选择“Web 应用”，“已获授权的重定向 URI”填写上方地址。',
+      '将客户端 ID 和客户端密钥填写到下方。仅用于登录时无需 Google 审核；用于 Gmail 发信的应用未经审核时，授权页会提示“Google 尚未验证此应用”，点击“高级”后可继续，此类应用最多供 100 个账号使用。',
     ] },
   { key: 'microsoft', title: 'Microsoft（Outlook、Microsoft 365 发信、账号登录）', console: 'https://entra.microsoft.com/#view/Microsoft_AAD_RegisteredApps/ApplicationsListBlade', consoleLabel: '打开 Microsoft Entra 管理中心',
     doc: 'https://learn.microsoft.com/exchange/client-developer/legacy-protocols/how-to-authenticate-an-imap-pop-smtp-application-by-using-oauth', docLabel: 'Microsoft 官方说明', steps: [
-      '在 Microsoft Entra 管理中心的“应用注册”中新注册一个应用，“受支持的帐户类型”选“任何组织目录中的帐户和个人 Microsoft 帐户”。',
-      '“重定向 URI”的平台选 Web，填上面的地址。',
-      '在“API 权限”中添加 Microsoft Graph 的委托权限 openid、email 和 profile（登录），要用 Outlook 或 Microsoft 365 发信时再添加 SMTP.Send 和 offline_access。',
-      '在“证书和密码”中新建客户端密码，把“应用程序(客户端) ID”和密码的“值”填到下面。客户端密码最长 24 个月有效，到期前要换新的。',
+      '在 Microsoft Entra 管理中心的“应用注册”中注册新应用，“受支持的帐户类型”选择“任何组织目录中的帐户和个人 Microsoft 帐户”。',
+      '“重定向 URI”的平台选择 Web，并填写上方地址。',
+      '在“API 权限”中添加 Microsoft Graph 的委托权限 openid、email 和 profile（登录）；如需使用 Outlook 或 Microsoft 365 发信，另添加 SMTP.Send 和 offline_access。',
+      '在“证书和密码”中新建客户端密码，将“应用程序(客户端) ID”和密码的“值”填写到下方。客户端密码最长有效期为 24 个月，请在到期前更换。',
     ] },
 ]
 const names: Record<OAuthProvider, string> = { google: 'Google', microsoft: 'Microsoft' }
@@ -74,9 +74,9 @@ async function copy() {
 </script>
 
 <template>
-  <SettingsCard v-if="info?.apps || state.failed" id="mailOAuthAppsSection" :title="t('OAuth 应用')" :description="t('Google 和 Microsoft 账号的授权都通过这里的应用完成：Gmail、Outlook 和 Microsoft 365 发信，以及绑定账号后在登录页用 Google 或 Microsoft 登录。系统管理员和成员都可以使用；客户端密钥只写不回显。')" :icon="KeySquare">
+  <SettingsCard v-if="info?.apps || state.failed" id="mailOAuthAppsSection" :title="t('OAuth 应用')" :description="t('Google 和 Microsoft 账号授权均通过此处的应用完成，包括 Gmail、Outlook 和 Microsoft 365 发信，以及使用已绑定的账号登录。系统管理员和成员均可使用；客户端密钥保存后不再显示。')" :icon="KeySquare">
     <form v-if="info?.apps" id="mailOAuthAppsForm" class="grid gap-5" @submit.prevent="save">
-      <Field :label="t('重定向 URI（两个应用都填这个地址）')" for="mailOAuthRedirect">
+      <Field :label="t('重定向 URI（两个应用均填写此地址）')" for="mailOAuthRedirect">
         <div class="flex gap-2">
           <Input id="mailOAuthRedirect" :model-value="info?.redirect_uri || ''" readonly spellcheck="false" class="min-w-0 flex-1 font-mono text-xs" />
           <Button id="mailOAuthCopy" type="button" variant="outline" @click="copy"><Copy />{{ copied || t('复制') }}</Button>

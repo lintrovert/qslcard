@@ -32,7 +32,7 @@ const columns: [string, number, (r: ExportRow) => string | number][] = [
 async function rows(max: number) {
   message.value = t('正在读取')
   const result = await loadRows({ ...props.filter, station: station.value }, max, (done, total) => { message.value = t('正在读取 {0} / {1}', [done, total]) })
-  if (!result.rows.length) throw new Error(t('没有符合条件的 QSO。'))
+  if (!result.rows.length) throw new Error(t('暂无符合条件的 QSO。'))
   return result
 }
 async function table(kind: 'csv' | 'xlsx') {
@@ -128,7 +128,7 @@ function mostCommon(list: string[]) {
     </section>
     <section class="grid gap-3 rounded-lg border p-4">
       <h3 class="flex items-center gap-2 text-sm font-semibold"><ImageDown class="size-4 text-primary" />{{ t('图片') }}</h3>
-      <p class="text-xs leading-relaxed text-muted-foreground">{{ t('生成最近若干条 QSO 的 PNG 图片，便于分享；不含对方姓名、QTH 等个人信息。') }}</p>
+      <p class="text-xs leading-relaxed text-muted-foreground">{{ t('生成最近 QSO 的 PNG 图片，不含对方姓名、QTH 等个人信息。') }}</p>
       <div class="flex flex-wrap items-end gap-2">
         <Field :label="t('条数')" for="exportImageCount">
           <NativeSelect id="exportImageCount" v-model="imageCount"><option v-for="n in ['25', '50', '100']" :key="n" :value="n">{{ n }}</option></NativeSelect>

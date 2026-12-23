@@ -6,7 +6,7 @@ import { X } from 'lucide-vue-next'
 import { t } from '@/lib/i18n'
 
 const open = defineModel<boolean>('open', { default: false })
-const props = defineProps<{ id: string; title: string; description?: string; size?: 'md' | 'lg' | 'xl'; locked?: boolean; persistent?: boolean; closeId?: string }>()
+const props = defineProps<{ id: string; title: string; description?: string; size?: 'md' | 'lg' | 'xl'; locked?: boolean; persistent?: boolean; closeId?: string; noClose?: boolean }>()
 const emit = defineEmits<{ closed: [] }>()
 const el = ref<HTMLDialogElement>()
 
@@ -18,7 +18,8 @@ function sync() {
 }
 watch(open, sync)
 onMounted(sync)
-function onClose() { if (open.value) open.value = false; emit('closed') }
+// the event comes a moment after close(): opened again meanwhile, it is about the time before
+function onClose() { if (el.value?.open) return; if (open.value) open.value = false; emit('closed') }
 function onCancel(event: Event) { if (props.locked) event.preventDefault() }
 function onBackdrop(event: MouseEvent) { if (event.target === el.value && !props.locked && !props.persistent) open.value = false }
 </script>
@@ -40,12 +41,12 @@ function onBackdrop(event: MouseEvent) { if (event.target === el.value && !props
       </div>
       <slot name="actions" />
       <button
-        :id="closeId" type="button" :disabled="locked"
+        v-if="!noClose" :id="closeId" type="button" :disabled="locked"
         class="-mr-1 rounded-md p-1.5 text-muted-foreground hover:bg-accent hover:text-foreground disabled:opacity-40"
         :aria-label="t('关闭')" :title="t('关闭')" @click="open = false"
       ><X class="size-5" /></button>
     </header>
-    <div class="min-h-0 flex-1 overflow-y-auto px-5 py-5"><slot /></div>
+    <div class="min-h-0 flex-1 overflow-y-auto px-5 py-5 outline-none"><slot /></div>
     <footer v-if="$slots.footer" class="flex flex-wrap items-center gap-2 border-t bg-card px-5 py-3"><slot name="footer" /></footer>
   </dialog>
 </template>

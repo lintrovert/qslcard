@@ -20,7 +20,7 @@ try {
     $settings = validate_widget_settings(read_json());
     $current = widget_settings($pdo);
     // switching on needs what the widget shows to be available; one already on may stay on (it shows its notice)
-    if ($settings['log']['enabled'] && !$current['log']['enabled'] && !public_log_allowed()) throw new InvalidArgumentException('系统管理员尚未允许公开日志，暂时不能开启日志控件。');
+    if ($settings['log']['enabled'] && !$current['log']['enabled'] && !public_log_allowed()) throw new InvalidArgumentException('系统管理员尚未允许公开日志，暂无法开启日志控件。');
     $pdo->beginTransaction();
     try {
         $changed = widget_save($pdo, $settings);

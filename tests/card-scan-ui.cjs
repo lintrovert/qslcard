@@ -1,4 +1,4 @@
-// 拍照录卡: the settings card in 用户设置 → 寄送 and the dialog on the received-cards page. Everything is mocked: no
+// 拍照录卡: the settings card in 用户设置 → 第三方接口 and the dialog on the received-cards page. Everything is mocked: no
 // recognition service is called, no key exists.
 const assert=require('node:assert/strict'),path=require('node:path'),os=require('node:os');
 const {chromium}=require('./playwright.cjs');const base='http://127.0.0.1:8090';
@@ -18,7 +18,7 @@ const match=(id,call,time,extra={})=>({qso_id:id,call_sign:call,time_on:time,ban
    if(name==='site.php')return json({site_name:'QSL Test',account_login:true,authenticated:true,log_available:true,requests_available:true,gallery_available:true,site_features:{card_scan:siteOn}});
    if(name==='received.php'){list++;return json({cards:[],origin_grid:'OM89XP',map:{},public_gallery:null});}
    if(name==='card-scan.php'){
-    if(denied)return json('当前账号没有通联日志或收卡图片权限，不能使用拍照录卡。',403);
+    if(denied)return json('当前账号无通联日志或收卡图片权限，无法使用拍照录卡。',403);
     if(m==='GET')return json(state());
     if(m==='PUT'){const b=r.request().postDataJSON();puts.push(b);if(b.monthly_limit===5001)return json('每月识别上限须为 1～5000 次。',422);
      const {key,...rest}=b;conf={...conf,...rest};if(key!==undefined)conf.providers[b.provider]={...conf.providers[b.provider],key:key!==''};return json(state());}
@@ -31,11 +31,11 @@ const match=(id,call,time,extra={})=>({qso_id:id,call_sign:call,time_on:time,ban
    if(name==='card-images.php'){images.push(u.search);if(failImage&&images.length===failImage){failImage=0;return json('图片保存失败，请重试。',500);}return json({id:images.length},201);}
    return json({});});
 
-  // settings: shown under 寄送, Qwen by default, the key is write-only
-  await page.goto(base+'/account#tab-shipping');await page.waitForFunction(()=>document.getElementById('cardScanFields')?.disabled===false);
+  // settings: shown under 第三方接口, Qwen by default, the key is write-only
+  await page.goto(base+'/account#tab-services');await page.waitForFunction(()=>document.getElementById('cardScanFields')?.disabled===false);
   assert.equal(await page.inputValue('#cardScanProvider'),'qwen','Qwen is the default');assert.equal(await page.inputValue('#cardScanMode'),'careful');
   assert.match(await page.locator('#cardScanMode option:checked').textContent(),/准确（推荐） · qwen3\.7-plus/);
-  assert.match(await page.textContent('#cardScanUsage'),/本月已识别 7 次，用量 41,500 token/);assert.match(await page.textContent('#cardScanPrivacy'),/阿里云（北京）.*姓名、地址/s);
+  assert.match(await page.textContent('#cardScanUsage'),/本月已识别 7 次，用量 41,500 token/);assert.match(await page.textContent('#cardScanPrivacy'),/阿里云（北京）.*姓名和地址/s);
   assert.equal(await page.getAttribute('#cardScanKey','placeholder'),'未设置');assert.ok(await page.locator('#cardScanTest').isDisabled(),'Nothing to test without a key');assert.equal(await page.locator('#cardScanRemoveKey').count(),0);
   await page.fill('#cardScanKey','fixture-key-value');await page.click('#cardScanTest');await page.waitForFunction(()=>/密钥可用（321 毫秒）/.test(document.getElementById('cardScanStatus').textContent));
   assert.deepEqual(tests[0],{action:'test',provider:'qwen',mode:'careful',workspace:'',key:'fixture-key-value'});assert.equal(puts.length,0,'A test saves nothing');
@@ -46,7 +46,7 @@ const match=(id,call,time,extra={})=>({qso_id:id,call_sign:call,time_on:time,ban
   assert.ok(!('key' in puts[1]),'A saved key is kept');assert.equal(puts[1].monthly_limit,500);
   await page.selectOption('#cardScanProvider','mimo');assert.match(await page.locator('#cardScanMode option:checked').textContent(),/mimo-v2\.6-flash/);assert.equal(await page.getAttribute('#cardScanKey','placeholder'),'未设置','Each service has its own key');
   assert.equal(await page.locator('#cardScanWorkspace').count(),0,'The workspace belongs to Qwen');assert.match(await page.textContent('#cardScanPrivacy'),/小米 MiMo/);
-  await page.selectOption('#cardScanProvider','qwen');
+  assert.equal(await page.locator('#cardScanProvider option').count(),2);await page.selectOption('#cardScanProvider','qwen');
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'No horizontal scroll');await page.locator('#cardScanSettings').scrollIntoViewIfNeeded();await page.screenshot({path:path.join(os.tmpdir(),`qsl-card-scan-settings-${scheme}-${width}.png`)});
 
   // the dialog: two photos, read, corrected, matched, saved
@@ -63,14 +63,14 @@ const match=(id,call,time,extra={})=>({qso_id:id,call_sign:call,time_on:time,ban
   assert.match(await page.textContent('#cardScanEntries'),/信号报告 59.*也可能是 2026-01-10/s);assert.match(await page.textContent('#cardScanCount'),/8 \/ 300/);
   const boxes=page.locator('#cardScanMatches input');assert.equal(await boxes.nth(0).isChecked(),true,'The clear match is ticked');assert.equal(await boxes.nth(1).isChecked(),false);
   assert.match(await page.locator('.cardScanChecks').nth(0).textContent(),/呼号一致.*日期一致.*时间一致.*波段一致.*模式一致/s);
-  const second=await page.locator('.cardScanChecks').nth(1).textContent();assert.match(second,/可能是当地时间.*波段不同.*已收卡 2026-11-02.*已有图片/s);assert.doesNotMatch(second,/模式/,'Nothing is said about a field the card does not give');
+  const second=await page.locator('.cardScanChecks').nth(1).textContent();assert.match(second,/可能为当地时间.*波段不同.*已收卡 2026-11-02.*已有图片/s);assert.doesNotMatch(second,/模式/,'Nothing is said about a field the card does not give');
   assert.equal(receipts.length,0,'Nothing is saved before the owner confirms');
   // corrected by hand: the list below is marked as old until matched again
   await page.fill('#cardScanBand0','40m');await page.waitForSelector('#cardScanEdited');await page.click('#cardScanMatch');await page.waitForFunction(()=>!document.getElementById('cardScanEdited'));
   assert.deepEqual(matchAsks[0],{action:'match',call:'JA1TEST',qsos:[{date:'2026-10-01',time:'03:04',band:'40m',mode:'SSB',date_text:'01/10/2026'}]});
   await page.fill('#cardScanGrid','ZZ99');await page.click('#cardScanSaveReceipts');await page.waitForFunction(()=>/网格格式不正确/.test(document.getElementById('cardScanMessage').textContent));assert.equal(receipts.length,0);await page.fill('#cardScanGrid','pm95');
   await page.waitForFunction(()=>document.getElementById('cardScanMessage').textContent==='',null,{timeout:3000});assert.match(await page.locator('.cardScanZoom').first().getAttribute('href'),/^blob:/,'The photo opens in full for checking');
-  await boxes.nth(1).check();assert.match(await page.textContent('#cardScanMany'),/每一条 QSO/);await page.locator('#cardScanReceivedYear').focus();await page.keyboard.type('20261220');
+  await boxes.nth(1).check();assert.match(await page.textContent('#cardScanMany'),/每条 QSO/);await page.locator('#cardScanReceivedYear').focus();await page.keyboard.type('20261220');
   assert.ok(await page.evaluate(()=>{const d=document.getElementById('cardScanDialog');return d.scrollWidth<=d.clientWidth+1&&document.documentElement.scrollWidth<=innerWidth+1;}),'No horizontal scroll in the dialog');
   await page.screenshot({path:path.join(os.tmpdir(),`qsl-card-scan-${scheme}-${width}.png`)});
   // the second image of the second QSO fails: the next click finishes only what is missing
@@ -86,12 +86,12 @@ const match=(id,call,time,extra={})=>({qso_id:id,call_sign:call,time_on:time,ban
   await page.click('#cardScanClose');await page.waitForFunction(()=>!document.getElementById('cardScanDialog')?.open);
 
   // removing the key switches it off, and the dialog then points to the settings
-  await page.goto(base+'/account#tab-shipping');await page.waitForFunction(()=>document.getElementById('cardScanFields')?.disabled===false);await page.click('#cardScanRemoveKey');await page.waitForFunction(()=>/密钥已删除/.test(document.getElementById('cardScanStatus').textContent));
+  await page.goto(base+'/account#tab-services');await page.waitForFunction(()=>document.getElementById('cardScanFields')?.disabled===false);await page.click('#cardScanRemoveKey');await page.waitForFunction(()=>/密钥已删除/.test(document.getElementById('cardScanStatus').textContent));
   assert.match(asked.at(-1),/删除已保存的 API 密钥/);assert.deepEqual(puts.at(-1),{enabled:false,provider:'qwen',key:''});
-  await page.goto(base+'/received');await page.click('#cardScanOpen');await page.waitForSelector('#cardScanSetup');assert.match(await page.textContent('#cardScanSetup'),/还没有开启/);assert.equal(await page.getAttribute('#cardScanSetup a','href'),'/account#tab-shipping');assert.equal(await page.locator('#cardScanFiles').count(),0);
+  await page.goto(base+'/received');await page.click('#cardScanOpen');await page.waitForSelector('#cardScanSetup');assert.match(await page.textContent('#cardScanSetup'),/尚未开启/);assert.equal(await page.getAttribute('#cardScanSetup a','href'),'/account#tab-services');assert.equal(await page.locator('#cardScanFiles').count(),0);
 
   // an account without the log or card images gets no settings; a site that switched it off gets no button
-  denied=true;await page.goto(base+'/account#tab-shipping');await page.waitForSelector('#trackingSettings');await page.waitForFunction(()=>!document.getElementById('cardScanSettings'));denied=false;
+  denied=true;await page.goto(base+'/account#tab-services');await page.waitForSelector('#trackingSettings');await page.waitForFunction(()=>!document.getElementById('cardScanSettings'));denied=false;
   siteOn=false;await page.goto(base+'/received');await page.waitForSelector('#receivedSearch, input[type="search"]',{state:'attached'});assert.equal(await page.locator('#cardScanOpen').count(),0);
   assert.deepEqual(errors,[]);await page.close();
  }

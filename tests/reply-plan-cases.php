@@ -50,7 +50,7 @@ verify(count($queue[1]['data']['rows'])===1&&$unknown['qso_id']===null&&$unknown
 verify(request_test('reply-plans.php',['id'=>$unknown['id'],'action'=>'approve','revision'=>$unknown['revision']],true)[0]===200,'Approved without a QSO');
 $unknown=$settled('pending',$unknown['id']);verify($unknown['sync_status']==='none','Nothing to mark in the log: '.json_encode($unknown));
 $no=request_test('reply-plans.php',['id'=>$unknown['id'],'action'=>'ship','revision'=>$unknown['revision'],'sent_date'=>'2026-03-05'],true);
-verify($no[0]===422&&str_contains($no[1]['error'],'还没有对应的 QSO'),'Not mailed before the log is checked');
+verify($no[0]===422&&str_contains($no[1]['error'],'尚无对应的 QSO'),'Not mailed before the log is checked');
 verify((int)$pdo->query('SELECT COUNT(*) FROM qsl_card_notifications')->fetchColumn()===0,'Planning creates no dispatch notice');
 $receive['received']=true;verify(request_test('qso-receipt.php',$receive,true)[0]===200,'Restore received plan');
 // a QSO the log already shows as sent is not set back; one that changed is reported and can be tried again

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// 用户设置 → 台站: the call signs this account operates. Each QSO belongs to one; the default station's call sign and
+// 用户设置 → 账号与安全 → 台站: the call signs this account operates. Each QSO belongs to one; the default station's call sign and
 // grid stand for the site (mail texts, maps, the request page). DXCC entity and zones follow the call sign (bundled
 // country file) unless changed by hand. A station with QSOs can be switched off but not deleted.
 import { computed, onMounted, reactive, ref } from 'vue'
@@ -77,8 +77,8 @@ const zones = (s: Station) => [s.cq_zone ? 'CQ ' + s.cq_zone : '', s.itu_zone ? 
 </script>
 
 <template>
-  <SettingsCard id="stationsSettings" :title="t('台站')" :description="t('你使用的呼号。每条 QSO 属于一个台站；默认台站的呼号和网格用于邮件、地图和来卡申请页。')" :icon="RadioTower">
-    <p v-if="state.ready && !stations.length" id="stationsEmpty" class="rounded-lg border border-dashed px-3 py-2 text-sm text-muted-foreground">{{ t('还没有台站。先新增一个台站，才能记录 QSO 和接受来卡申请。') }}</p>
+  <SettingsCard id="stationsSettings" :title="t('台站')" :description="t('你使用的呼号。每条 QSO 归属一个台站；默认台站的呼号和网格用于邮件、地图和来卡申请页。')" :icon="RadioTower">
+    <p v-if="state.ready && !stations.length" id="stationsEmpty" class="rounded-lg border border-dashed px-3 py-2 text-sm text-muted-foreground">{{ t('尚未添加台站。新增台站后方可记录 QSO 和接受来卡申请。') }}</p>
     <ul v-if="stations.length" id="stationsList" class="divide-y rounded-lg border">
       <li v-for="s in stations" :key="s.id" :data-station="s.id" :class="['flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2.5', !s.active && 'opacity-60']">
         <div class="min-w-0 flex-1">
@@ -111,7 +111,7 @@ const zones = (s: Station) => [s.cq_zone ? 'CQ ' + s.cq_zone : '', s.itu_zone ? 
           <div class="grid gap-4 sm:grid-cols-2">
             <Field :label="t('呼号')" for="stationCallsign"><Input id="stationCallsign" v-model="form.callsign" required maxlength="32" autocomplete="off" autocapitalize="characters" spellcheck="false" class="font-mono uppercase" @blur="lookup" /></Field>
             <Field :label="t('名称')" for="stationName" optional :hint="t('可选，如“家里”“移动”')"><Input id="stationName" v-model="form.name" maxlength="64" /></Field>
-            <Field :label="t('网格')" for="stationGrid" :hint="t('4、6 或 8 位，如 OM89 或 OM89AA')"><Input id="stationGrid" v-model="form.gridsquare" maxlength="12" autocomplete="off" spellcheck="false" class="font-mono uppercase" /></Field>
+            <Field :label="t('网格')" for="stationGridsquare" :hint="t('4、6 或 8 位，如 OM89 或 OM89AA')"><Input id="stationGridsquare" v-model="form.gridsquare" maxlength="12" autocomplete="off" spellcheck="false" class="font-mono uppercase" /></Field>
             <Field :label="t('DXCC 实体')" for="stationDxcc" :hint="guess ? t('按呼号推断：{0}', [guess.name]) : undefined">
               <NativeSelect id="stationDxcc" v-model.number="form.dxcc">
                 <option value="">{{ t('未设置') }}</option>
@@ -122,7 +122,7 @@ const zones = (s: Station) => [s.cq_zone ? 'CQ ' + s.cq_zone : '', s.itu_zone ? 
             <Field :label="t('ITU 分区')" for="stationItu"><Input id="stationItu" v-model.number="form.itu_zone" type="number" min="1" max="90" /></Field>
           </div>
           <div class="grid gap-3">
-            <label class="flex items-center gap-3 text-sm"><Switch id="stationRequests" v-model="form.requests" />{{ t('在来卡申请页接受这个台站的申请') }}</label>
+            <label class="flex items-center gap-3 text-sm"><Switch id="stationRequests" v-model="form.requests" />{{ t('在来卡申请页接受该台站的申请') }}</label>
             <label class="flex items-center gap-3 text-sm"><Switch id="stationActive" v-model="form.active" />{{ t('启用') }}</label>
             <label class="flex items-center gap-3 text-sm"><Switch id="stationDefault" v-model="form.is_default" :disabled="!form.active" />{{ t('设为默认台站') }}</label>
           </div>

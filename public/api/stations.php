@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-// 用户设置 → 台站: this account's stations (call sign, grid, DXCC entity and zones, whether visitors may request cards for
+// 用户设置 → 账号与安全 → 台站: this account's stations (call sign, grid, DXCC entity and zones, whether visitors may request cards for
 // it, active, default). GET: the stations and the DXCC entity list for the form (?guess=CALL: DXCC and zones for a call
 // sign). POST {action: save, id?, station} / {action: delete, id}.
 require __DIR__ . '/../../backend/lib/bootstrap.php';

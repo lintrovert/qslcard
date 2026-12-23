@@ -18,7 +18,8 @@ try {
     }
     $input = read_json(); $action = $input['action'] ?? 'save';
     if ($method === 'PUT' && isset($_GET['settings'])) {
-        if (!empty($GLOBALS['platform_tenant']) && !platform_permissions($GLOBALS['platform_tenant'])['cards']) json_response(['error' => '当前账号没有卡片寄送权限。'], 403);
+        if (!empty($GLOBALS['platform_tenant']) && !platform_permissions($GLOBALS['platform_tenant'])['cards']) json_response(['error' => '当前账号无卡片寄送权限。'], 403);
+        if (($input['provider'] ?? 'none') !== 'none') agreement_require_third_party($pdo);
         json_response(['data' => tracking_settings_save($pdo, $input)]);
     }
     if ($method !== 'POST') json_response(['error' => '不支持的请求方法。'], 405);
@@ -41,7 +42,7 @@ try {
     if (!$id) throw new InvalidArgumentException('缺少记录 ID。');
     $s = $pdo->prepare('SELECT id FROM qsl_cards WHERE id=?'); $s->execute([$id]);
     if (!$s->fetchColumn()) json_response(['error' => '记录不存在。'], 404);
-    if ($action === 'refresh') { @set_time_limit(60); json_response(['data' => ['tracking' => tracking_refresh($pdo, $id, null, true), 'auto' => true]]); }
+    if ($action === 'refresh') { agreement_require_third_party($pdo); @set_time_limit(60); json_response(['data' => ['tracking' => tracking_refresh($pdo, $id, null, true), 'auto' => true]]); }
     if ($action !== 'save') throw new InvalidArgumentException('不支持的操作。');
     $pdo->beginTransaction();
     try { tracking_save($pdo, $id, $input); $pdo->commit(); }

@@ -125,7 +125,7 @@ onBeforeUnmount(() => { map?.remove(); map = null })
 <template>
   <div class="mx-auto grid max-w-7xl gap-4">
     <div v-if="!configured" id="dxccNotConfigured" class="rounded-xl border bg-card p-6 text-sm text-muted-foreground">
-      {{ t('当前账号没有通联日志权限。') }}
+      {{ t('当前账号无通联日志权限。') }}
     </div>
     <template v-else>
       <!-- search above the map, totals and legend -->
@@ -156,7 +156,7 @@ onBeforeUnmount(() => { map?.remove(); map = null })
             <span class="font-normal text-muted-foreground">{{ t('（已通联 {0}，已确认 {1}）', [totals.worked, totals.confirmed]) }}</span></p>
           <span class="flex items-center gap-1.5 text-muted-foreground"><span class="size-2.5 rounded-full bg-green-600" aria-hidden="true" />{{ t(confirmedOnly ? '已确认' : '已通联') }}</span>
           <span class="flex items-center gap-1.5 text-muted-foreground"><span class="size-2.5 rounded-full bg-red-600" aria-hidden="true" />{{ t(confirmedOnly ? '未确认或未通联' : '未通联') }}</span>
-          <label class="ml-auto flex items-center gap-2 text-muted-foreground max-sm:ml-0"><Switch id="dxccConfirmedOnly" v-model="confirmedOnly" />{{ t('只把已确认算作完成') }}</label>
+          <label class="ml-auto flex items-center gap-2 text-muted-foreground max-sm:ml-0"><Switch id="dxccConfirmedOnly" v-model="confirmedOnly" />{{ t('仅将已确认计为完成') }}</label>
         </div>
       </section>
 

@@ -75,7 +75,7 @@ const report = (text: string, error: boolean) => { state.status = text; state.er
 </script>
 
 <template>
-  <SettingsCard id="mailboxSection" :hidden="!state.shown" :title="t('发信邮箱')" :description="t('寄卡通知、申请回复和签收提醒等邮件从这里发出。')" :icon="MailCheck">
+  <SettingsCard id="mailboxSection" :hidden="!state.shown" :title="t('发信邮箱')" :description="t('用于发送寄卡通知、申请回复和签收提醒等邮件。')" :icon="MailCheck">
     <p v-if="state.ready && !state.member" id="mailboxRootNote" class="text-sm text-muted-foreground">
       {{ t('本站的邮件使用全站发信服务器。') }} <RouterLink to="/system#tab-mail" class="font-medium text-primary hover:underline">{{ t('系统设置 → 发信服务器') }}</RouterLink>
     </p>
@@ -87,7 +87,7 @@ const report = (text: string, error: boolean) => { state.status = text; state.er
           </label>
         </div>
         <p v-if="state.mode === 'site'" id="mailboxSiteNote" :class="['text-sm', state.siteReady ? 'text-muted-foreground' : 'text-warning']">
-          {{ t(state.siteReady ? '邮件由本站的发信邮箱代发。' : '系统管理员尚未设置全站发信邮箱，暂时无法发信；可以改用自己的邮箱。') }}
+          {{ t(state.siteReady ? '邮件由本站发信邮箱代发。' : '系统管理员尚未设置全站发信邮箱，暂无法发信；可改用自己的邮箱。') }}
         </p>
         <template v-else>
           <MailProviderFields prefix="mailbox" target="own" :form="form" :oauth="state.oauth" :password-required="!keepsPassword"

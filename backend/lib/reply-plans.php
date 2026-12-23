@@ -60,11 +60,11 @@ function reply_save(PDO $pdo,array $qso,bool $received,?array $input): ?int {
     $s=isset($qso['_plan_id'])?$pdo->prepare('SELECT * FROM qsl_reply_plans WHERE id=? AND source=? FOR UPDATE'):$pdo->prepare('SELECT * FROM qsl_reply_plans WHERE source=? AND qso_id=? FOR UPDATE');$lookup=isset($qso['_plan_id'])?[$qso['_plan_id'],$source]:[$source,$qso['qso_id']];$s->execute($lookup);$old=$s->fetch();
     if($old&&($old['remote_source']!==$remoteSource||strcasecmp($old['call_sign'],$qso['call_sign'])!==0||$old['qso_time']!==$qso['time_on']||(int)$old['station_id']!==(int)$qso['station_id']))throw new InvalidArgumentException('回卡排期与当前 QSO 来源或身份不一致，请核对后再保存。');
     if($input===null){if($old)$pdo->prepare("UPDATE qsl_reply_plans SET received=?,notice_status=IF(?=0 AND notice_status='pending','none',notice_status),revision=revision+1 WHERE id=? AND received<>?")->execute([(int)$received,(int)$received,$old['id'],(int)$received]);return $old?(int)$old['id']:null;}
-    if(!reply_allowed())throw new InvalidArgumentException('当前账号没有卡片寄送权限。');
+    if(!reply_allowed())throw new InvalidArgumentException('当前账号无卡片寄送权限。');
     // a QSO mailed in another request's envelope follows that request (request-bundles.php)
-    if($old&&!empty($old['bundle_of']))throw new ReplyPlanConflict('该 QSO 已并入另一申请一并寄出，请在卡片寄送页打开那条申请。');
+    if($old&&!empty($old['bundle_of']))throw new ReplyPlanConflict('该 QSO 已并入另一申请一并寄出，请在卡片寄送页打开该申请。');
     $data=reply_input($input);
-    if($old&&$old['approval']!=='approved'&&($data['scheduled']||$data['replied']))throw new InvalidArgumentException('请先同意这条 QSL 申请，再安排回卡。');
+    if($old&&$old['approval']!=='approved'&&($data['scheduled']||$data['replied']))throw new InvalidArgumentException('请先同意该 QSL 申请，再安排回卡。');
     if($data['revision']!==(int)($old['revision']??0))throw new ReplyPlanConflict('回卡资料已在其他页面更新，请刷新后重试。');
     if($data['send_notice']&&(!$received||!reply_mail_allowed()))throw new InvalidArgumentException('请先确认已收妥，并启用邮件服务及邮件通知权限。');
     if($data['send_notice']&&!mail_option_enabled($pdo,'receipt',false))throw new InvalidArgumentException('妥收与回卡通知邮件已在邮件模板中关闭。');

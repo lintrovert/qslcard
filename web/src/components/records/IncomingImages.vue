@@ -35,7 +35,7 @@ function pick(event: Event) {
   pending.value = files
 }
 async function remove(id: number) {
-  if (props.disabled || !confirm(t('删除这张卡片图片？'))) return
+  if (props.disabled || !confirm(t('删除此卡片图片？'))) return
   try { await api(`/card-images.php?id=${id}`, { method: 'DELETE' }); await load() }
   catch (error) { message.value = (error as Error).message }
 }

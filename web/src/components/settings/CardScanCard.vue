@@ -1,10 +1,11 @@
 <script setup lang="ts">
-// 用户设置 → 寄送 → 拍照录卡: the service that reads photos of received cards (Qwen by default, or MiMo), how carefully it
+// 用户设置 → 第三方接口 → 拍照录卡: the service that reads photos of received cards (Qwen by default, or MiMo), how carefully it
 // reads, this account's own API key (write-only) and a monthly limit. Not shown to accounts that cannot use it.
 import { computed, reactive, ref, watch } from 'vue'
 import { Camera, ExternalLink, PlugZap, Save } from 'lucide-vue-next'
 import { ApiError } from '@/lib/api'
 import { keyPages, loadScan, saveScan, testScan, type Provider, type ScanMode, type ScanState } from '@/lib/card-scan'
+import { ensureThirdParty, NOT_AUTHORIZED } from '@/lib/agreement'
 import { t } from '@/lib/i18n'
 import Button from '@/components/ui/Button.vue'
 import Field from '@/components/ui/Field.vue'
@@ -20,7 +21,7 @@ const state = ref<ScanState | null>(null), refused = ref(false), busy = ref(''),
 const form = reactive({ enabled: false, provider: 'qwen' as Provider, mode: 'careful' as ScanMode, workspace: '', monthly_limit: '300', key: '' })
 const saved = computed(() => state.value?.settings.providers[form.provider])
 const modes: { value: ScanMode; label: string }[] = [{ value: 'fast', label: '快速' }, { value: 'careful', label: '准确（推荐）' }, { value: 'pro', label: '最强' }]
-const sentTo: Record<Provider, string> = { qwen: '只有点“识别”时，照片才会发送到阿里云（北京）。', mimo: '只有点“识别”时，照片才会发送到小米 MiMo。' }
+const sentTo: Record<Provider, string> = { qwen: '仅在点击“识别”后，照片才会发送到阿里云（北京）。', mimo: '仅在点击“识别”后，照片才会发送到小米 MiMo。' }
 const usage = computed(() => state.value?.settings.usage)
 const say = (text: string, error = false) => { status.value = text; failed.value = error }
 
@@ -39,17 +40,18 @@ async function run(name: string, work: () => Promise<string>) {
   finally { busy.value = '' }
 }
 const load = () => run('load', async () => { fill(await loadScan()); return '' })
-const save = () => run('save', async () => { fill(await saveScan({ enabled: form.enabled, monthly_limit: Number(form.monthly_limit), ...typed() })); return t('拍照录卡设置已保存') })
-const test = () => run('test', async () => t('连接成功，密钥可用（{0} 毫秒）。', [(await testScan(typed())).ms]))
+const authorized = async () => { if (!(await ensureThirdParty())) throw new Error(t(NOT_AUTHORIZED)) }
+const save = () => run('save', async () => { if (form.enabled) await authorized(); fill(await saveScan({ enabled: form.enabled, monthly_limit: Number(form.monthly_limit), ...typed() })); return t('拍照录卡设置已保存') })
+const test = () => run('test', async () => { await authorized(); return t('连接成功，密钥可用（{0} 毫秒）。', [(await testScan(typed())).ms]) })
 function removeKey() {
-  if (!confirm(t('删除已保存的 API 密钥？拍照录卡会同时关闭。'))) return
+  if (!confirm(t('删除已保存的 API 密钥？拍照录卡将同时关闭。'))) return
   void run('save', async () => { fill(await saveScan({ enabled: false, provider: form.provider, key: '' })); return t('密钥已删除，拍照录卡已关闭。') })
 }
 watch(() => props.active, active => { if (active && !state.value && !refused.value) void load() }, { immediate: true })
 </script>
 
 <template>
-  <SettingsCard v-if="!refused" id="cardScanSettings" collapsible open :title="t('拍照录卡')" :description="t('拍下收到的 QSL 卡，自动读出卡面内容并在日志中找到对应的 QSO，由你确认后登记收卡。')" :icon="Camera">
+  <SettingsCard v-if="!refused" id="cardScanSettings" collapsible open :title="t('拍照录卡')" :description="t('拍摄收到的 QSL 卡，自动识别卡面内容并匹配日志中的 QSO，经你确认后登记收卡。')" :icon="Camera">
     <SiteFeatureNote feature="card_scan" />
     <form id="cardScanForm" class="grid gap-4" @submit.prevent="save">
       <fieldset id="cardScanFields" :disabled="!state || !!busy" class="grid gap-4 sm:grid-cols-2">
@@ -76,12 +78,12 @@ watch(() => props.active, active => { if (active && !state.value && !refused.val
         <Field v-if="form.provider === 'qwen'" :label="t('业务空间 ID（选填）')" for="cardScanWorkspace" :hint="t('填写后使用阿里云推荐的专用地址；留空使用通用地址')">
           <Input id="cardScanWorkspace" v-model="form.workspace" maxlength="63" autocomplete="off" spellcheck="false" class="font-mono" />
         </Field>
-        <Field :label="t('每月识别上限（次）')" for="cardScanLimit" :hint="t('达到后本月不再识别，避免意外费用')">
+        <Field :label="t('每月识别上限（次）')" for="cardScanLimit" :hint="t('达到上限后，本月停止识别')">
           <Input id="cardScanLimit" v-model="form.monthly_limit" type="number" min="1" max="5000" required />
         </Field>
         <p v-if="usage" id="cardScanUsage" class="text-xs text-muted-foreground tabular-nums sm:col-span-2">{{ t('本月已识别 {0} 次，用量 {1} token。', [usage.scans, (usage.prompt_tokens + usage.completion_tokens).toLocaleString('en-US')]) }}</p>
         <p id="cardScanPrivacy" class="rounded-lg border bg-muted/40 px-3 py-2.5 text-xs leading-relaxed text-muted-foreground sm:col-span-2">
-          {{ t(sentTo[form.provider]) }}{{ t('照片中的拍摄地点等附加信息会先去掉，但卡面上的姓名、地址会随照片一起发送。费用由服务商从你的账号扣除。') }}
+          {{ t(sentTo[form.provider]) }}{{ t('照片的拍摄地点等附加信息在发送前移除，卡面上的姓名和地址随照片发送。费用由服务商从你的账号中扣除。') }}
         </p>
         <div class="flex flex-wrap gap-2 sm:col-span-2">
           <Button id="cardScanSave" type="submit"><Save />{{ t('保存') }}</Button>

@@ -41,12 +41,12 @@ const pageUrl = computed(() => `${location.origin}/log?${state.tenant && !state.
 </script>
 
 <template>
-  <SettingsCard id="publicLogSettings" :hidden="site.log_available === false" :title="t('公开日志')" :description="t('让访客查看你的通联日志：统计、最近 QSO、呼号查询和网格地图。不会公开对方姓名、QTH、备注或完整网格。')" :icon="BookOpenText">
+  <SettingsCard id="publicLogSettings" :hidden="site.log_available === false" :title="t('公开日志')" :description="t('向访客开放通联日志，包括统计、最近 QSO、呼号查询和网格地图；不公开对方姓名、QTH、备注和完整网格。')" :icon="BookOpenText">
     <p v-if="state.ready && !state.allowed" id="publicLogNotAllowed" class="rounded-lg border border-dashed px-3 py-2 text-sm text-muted-foreground">
       <template v-if="!site.tenant_id">{{ t('全站尚未允许公开日志，请先在系统设置 → 站点功能中打开。') }} <RouterLink id="publicLogSystemLink" to="/system#tab-site-features" class="font-medium text-primary hover:underline">{{ t('前往系统设置') }}</RouterLink></template>
-      <template v-else>{{ t('系统管理员尚未允许公开日志，暂时不能开启。') }}</template>
+      <template v-else>{{ t('系统管理员尚未允许公开日志，暂无法开启。') }}</template>
     </p>
-    <p v-if="state.ready && !state.configured" class="text-sm text-muted-foreground">{{ t('还没有台站呼号，请先在「台站」中添加。') }}</p>
+    <p v-if="state.ready && !state.configured" class="text-sm text-muted-foreground">{{ t('尚未设置台站呼号，请先在「台站」中添加。') }}</p>
     <form id="publicLogForm" @submit.prevent="save">
       <fieldset :disabled="!state.ready || state.busy" class="grid gap-4">
         <label class="flex items-center gap-3 text-sm font-medium"><Switch id="publicLogEnabled" v-model="state.enabled" :disabled="!state.allowed && !state.enabled" />{{ t('开放公开日志') }}</label>

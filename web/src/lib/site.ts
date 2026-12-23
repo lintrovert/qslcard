@@ -1,6 +1,7 @@
 // Site settings (name, footer, feature switches) and the light/dark theme, shared by the shell and pages.
 import { computed, reactive, ref } from 'vue'
 import { apiBase, token } from './api'
+import type { Agreement } from './agreement'
 import { t } from './i18n'
 import { clearSession } from './session'
 
@@ -8,6 +9,7 @@ export interface SiteFooter { copyright_text?: string; icp_number?: string; poli
 export interface Site {
   site_name: string; account_login?: boolean; tenant_id?: string; footer?: SiteFooter
   log_available?: boolean; requests_available?: boolean; mail_enabled?: boolean
+  agreement?: Agreement   // signed-in accounts: what they agreed to (lib/agreement.ts)
   site_features?: Record<string, boolean>   // 系统设置 → 站点功能: what is on for the whole site (see lib/site-features.ts)
 }
 

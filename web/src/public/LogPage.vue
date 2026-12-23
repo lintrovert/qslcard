@@ -202,7 +202,7 @@ onBeforeUnmount(() => { map?.remove(); map = null })
         </form>
         <p v-if="searchError" id="logSearchError" role="alert" class="text-sm text-destructive">{{ searchError }}</p>
         <div v-else-if="found" id="logFound" role="status" class="grid gap-3">
-          <p v-if="!found.qsos" class="text-sm">{{ t('日志中没有 {0} 的通联记录。', [found.call]) }}</p>
+          <p v-if="!found.qsos" class="text-sm">{{ t('日志中无 {0} 的通联记录。', [found.call]) }}</p>
           <template v-else>
             <p class="text-sm"><strong>{{ found.call }}</strong> · {{ t('{0} 条 QSO', [found.qsos]) }} · {{ found.first }}<template v-if="found.last !== found.first"> — {{ found.last }}</template> UTC</p>
             <div class="overflow-x-auto">
@@ -268,7 +268,7 @@ onBeforeUnmount(() => { map?.remove(); map = null })
             <span class="font-medium text-foreground">{{ t('QSO 密度') }}</span><span>{{ t('少') }}</span><span class="h-2 w-16 rounded-full" :style="{ backgroundImage: legend }" aria-hidden="true" /><span>{{ t('多') }}</span>
           </div>
         </div>
-        <p v-else id="logMapStatus" class="px-4 py-6 text-sm text-muted-foreground">{{ t(mapState === 'loading' ? '正在读取' : mapState === 'empty' ? '没有带网格的 QSO。' : '地图暂时无法加载。') }}</p>
+        <p v-else id="logMapStatus" class="px-4 py-6 text-sm text-muted-foreground">{{ t(mapState === 'loading' ? '正在读取' : mapState === 'empty' ? '暂无带网格的 QSO。' : '地图暂时无法加载。') }}</p>
         <p v-if="mapNote" class="border-t px-4 py-2 text-sm text-muted-foreground">{{ t(mapNote) }}</p>
       </section>
 
@@ -301,7 +301,7 @@ onBeforeUnmount(() => { map?.remove(); map = null })
       <div class="grid gap-6 rounded-xl border bg-card p-4 shadow-xs md:grid-cols-3">
         <section v-for="chart in lists" :key="chart.id" :data-chart="chart.id" class="grid content-start gap-1.5">
           <h2 class="text-sm font-semibold">{{ chart.title }}</h2>
-          <p v-if="!chart.rows.length" class="text-xs text-muted-foreground">{{ t('没有数据') }}</p>
+          <p v-if="!chart.rows.length" class="text-xs text-muted-foreground">{{ t('暂无数据') }}</p>
           <div v-for="row in chart.rows.slice(0, 10)" :key="row.key" class="grid grid-cols-[4.5rem_minmax(0,1fr)_3.5rem] items-center gap-2 text-xs" :title="`${row.key || '-'}: ${row.count}`">
             <span class="truncate">{{ row.key || '-' }}</span>
             <span class="flex h-3 items-center"><span class="h-3 rounded-r-[4px] bg-primary" :style="{ width: Math.max(1, (row.count / max(chart.rows)) * 100) + '%' }" /></span>

@@ -23,7 +23,7 @@ const fixture = {id: 1, record_no: 'QSL-20261105-00000001', call_sign: 'VR2ABC',
       await page.route('**/api/**', async route => {
         const req = route.request(), url = new URL(req.url()); let data;
         const input = req.method() === 'GET' ? null : req.postDataJSON();
-        if (url.pathname.endsWith('/mail-settings.php') || url.pathname.endsWith('/receipt-alerts.php')) { if (req.method() !== 'GET') throw new Error('Unexpected SMTP settings write'); return route.fulfill({status: 403, json: {error: '仅系统管理员可操作。'}}); }
+        if (url.pathname.endsWith('/mail-settings.php') || url.pathname.endsWith('/account-mail.php') || url.pathname.endsWith('/receipt-alerts.php')) { if (req.method() !== 'GET') throw new Error('Unexpected SMTP settings write'); return route.fulfill({status: 403, json: {error: '仅系统管理员可操作。'}}); }
         if (url.pathname.endsWith('/site.php')) data = {site_name: 'QSL Test', account_login: false};
         else if (url.pathname.endsWith('/settings.php')) data = {return_address: ''};
         else if (url.pathname.endsWith('/card-images.php')) data = [];

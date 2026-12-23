@@ -13,7 +13,7 @@ const report = ref<ImportReport | null>(null), message = ref(''), canCommit = re
 function pick(event: Event) { file.value = (event.target as HTMLInputElement).files?.[0] || null; canCommit.value = false; report.value = null; message.value = '' }
 async function run(commit: boolean) {
   if (!file.value) { message.value = t('请选择 CSV 文件。'); return }
-  if (commit && !confirm(t('登记这些收卡记录？'))) return
+  if (commit && !confirm(t('登记以上收卡记录？'))) return
   canCommit.value = false; working.value = true; report.value = null; message.value = t(commit ? '正在登记' : '正在匹配')
   try {
     const result = await upload('csv', file.value, { action: 'receipts_csv', commit })
@@ -27,7 +27,7 @@ const kind = (value: string) => (value === 'paper' ? t('QSL卡') : t('eQSL卡'))
 
 <template>
   <div class="grid gap-4">
-    <p class="text-xs leading-relaxed text-muted-foreground">{{ t('按呼号和通联日期在本站日志中查找 QSO（填写通联时间时允许相差 50 分钟，可再用波段、模式缩小范围），找到唯一一条才会登记。') }}</p>
+    <p class="text-xs leading-relaxed text-muted-foreground">{{ t('按呼号和通联日期在本站日志中查找 QSO；填写通联时间时允许相差 50 分钟，也可通过波段和模式缩小范围。仅在找到唯一记录时登记。') }}</p>
     <Field :label="t('CSV 文件')" for="receiptCsvFile">
       <input id="receiptCsvFile" type="file" accept=".csv,text/csv,text/plain" class="block w-full text-sm file:mr-3 file:h-10 file:cursor-pointer file:rounded-lg file:border-0 file:bg-primary/10 file:px-4 file:font-medium file:text-primary hover:file:bg-primary/15" @change="pick">
     </Field>

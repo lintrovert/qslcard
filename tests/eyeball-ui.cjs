@@ -23,7 +23,7 @@ const couriers=[{code:'sf',names:{zh:'顺丰速运',en:'SF Express'}},{code:'dhl
   assert.equal(await page.inputValue('#oqrsEyeballCall'),'BV2XYZ');assert.equal(lookups.length,0,'No look-up for Eyeball');
   assert.equal(await page.inputValue('#oqrsEyeballStation'),'7');
   const text=await page.textContent('#oqrsEyeballFields');
-  assert.match(text,lang==='zh'?/本站收到后才会安排寄出/:/sent only after yours arrives/);
+  assert.match(text,lang==='zh'?/本台收到后安排寄出/:/sent only after yours arrives/);
   assert.ok(!/EYEBALL|无 QSO|no QSO/.test(await page.textContent('main')),'Written "Eyeball", never as "no QSO"');
   assert.equal(await page.locator('#oqrsRoute').count(),0,'No route choice: direct mail only');
   assert.equal(await page.getAttribute('#oqrsAddress','required'),'','Address required');

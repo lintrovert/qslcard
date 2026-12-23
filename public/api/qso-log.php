@@ -6,7 +6,7 @@ require __DIR__ . '/../../backend/lib/bootstrap.php';
 require __DIR__ . '/../../backend/lib/logbook.php';
 handle_cors(); header('Cache-Control: no-store'); require_admin();
 try {
-    if (!logbook_allowed()) json_response(['error' => '当前账号没有通联日志权限。'], 403);
+    if (!logbook_allowed()) json_response(['error' => '当前账号无通联日志权限。'], 403);
     $pdo = db(); $method = $_SERVER['REQUEST_METHOD'];
     $status = static fn() => ['stations' => stations_list($pdo), 'bands' => array_column(ADIF_BANDS, 0)] + logbook_status($pdo);
     if ($method === 'GET') {
@@ -34,7 +34,7 @@ try {
         if (isset($_GET['edit'])) {
             $id = filter_var($_GET['edit'], FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
             $qso = $id ? logbook_qso($pdo, $id) : null;
-            if (!$qso) throw new InvalidArgumentException('找不到这条 QSO，可能已删除，请刷新日志。');
+            if (!$qso) throw new InvalidArgumentException('未找到该 QSO，可能已被删除，请刷新日志。');
             $entities = array_map(static fn(array $e) => ['adif' => $e['adif'], 'name' => $e['name']], dxcc_entity_list());
             json_response(['data' => ['id' => $id, 'fields' => logbook_edit_values($qso), 'links' => logbook_links($pdo, $id), 'entities' => $entities] + $status()]);
         }

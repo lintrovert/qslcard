@@ -63,9 +63,9 @@ try {
     $report = report();
     check(array_column($report['sections'], 'key') === ['site', 'server', 'extensions', 'settings', 'files', 'worker', 'mail', 'log'], 'Sections in order: ' . json_encode(array_column($report['sections'], 'key')));
     foreach ($report['sections'] as $section) foreach ($section['items'] as $item) check(is_string($item['label']) && is_string($item['value']) && in_array($item['state'], ['ok', 'info', 'warn', 'error'], true) && ($item['value'] !== '' || isset($item['time'])), 'Complete line: ' . json_encode($item, JSON_UNESCAPED_UNICODE));
-    foreach (['安装入口' => 'error', 'DXCC 国家文件' => 'error', '数据备份' => 'warn', '没有台站的 QSO' => 'warn', '等待发送的访客邮件' => 'warn', '近 30 天发送失败' => 'warn', '定时任务' => 'warn', '发信服务器' => 'info',
+    foreach (['安装入口' => 'error', 'DXCC 国家文件' => 'error', '数据备份' => 'warn', '未归属台站的 QSO' => 'warn', '等待发送的访客邮件' => 'warn', '近 30 天发送失败' => 'warn', '定时任务' => 'warn', '发信服务器' => 'info',
         '数据库结构' => 'ok', '缓存目录' => 'ok', '加密密钥' => 'ok', 'pdo_mysql' => 'ok', '台站' => 'ok'] as $label => $state) check(state($report, $label) === $state, $label . ' → ' . $state . ': ' . json_encode(line($report, $label), JSON_UNESCAPED_UNICODE));
-    check(line($report, 'QSO')['args'] === [2] && line($report, '成员账号')['args'] === [1] && line($report, '没有台站的 QSO')['args'] === [1] && line($report, '等待发送的访客邮件')['args'] === [2] && line($report, '等待发送的访客邮件')['hint_args'] === [1] && line($report, '近 30 天发送失败')['args'] === [1], 'Counts');
+    check(line($report, 'QSO')['args'] === [2] && line($report, '成员账号')['args'] === [1] && line($report, '未归属台站的 QSO')['args'] === [1] && line($report, '等待发送的访客邮件')['args'] === [2] && line($report, '等待发送的访客邮件')['hint_args'] === [1] && line($report, '近 30 天发送失败')['args'] === [1], 'Counts');
     check(line($report, '定时任务')['args'] === [2, 1] && (line($report, '…abababab:core')['hint'] ?? '') === 'PDOException', 'The failed job is named, week-old results are left out: ' . json_encode($report['sections'][5], JSON_UNESCAPED_UNICODE));
     $states = array_merge(...array_map(static fn(array $s): array => array_column($s['items'], 'state'), $report['sections']));
     check($report['counts'] === ['error' => count(array_keys($states, 'error', true)), 'warn' => count(array_keys($states, 'warn', true))] && $report['counts']['error'] >= 2, 'Counts of findings');
@@ -88,7 +88,7 @@ try {
     check(state($report, '最近一次备份') === 'error', 'A backup that failed its check');
     file_put_contents($file . '.json', json_encode(['verify_ok' => true])); touch($root . '/backend/data/cty.csv');
     $report = report();
-    foreach (['安装入口', 'DXCC 国家文件', '最近一次备份', '没有台站的 QSO', '等待发送的访客邮件', '近 30 天发送失败', '数据库结构', '后台进程'] as $label) check(state($report, $label) === 'ok', $label . ' is fine now: ' . json_encode(line($report, $label), JSON_UNESCAPED_UNICODE));
+    foreach (['安装入口', 'DXCC 国家文件', '最近一次备份', '未归属台站的 QSO', '等待发送的访客邮件', '近 30 天发送失败', '数据库结构', '后台进程'] as $label) check(state($report, $label) === 'ok', $label . ' is fine now: ' . json_encode(line($report, $label), JSON_UNESCAPED_UNICODE));
     touch($file, time() - 60 * 86400); check(state(report(), '最近一次备份') === 'warn', 'An old backup');
 
     // ---- actions

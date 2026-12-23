@@ -40,6 +40,7 @@ function qsl_schema_manifest(): array
         'map-overrides.sql'=>['qsl_map_overrides'=>'map_key,map_type,tile_url,attribution,show_labels,updated_at'],
         'widgets.sql'=>['qsl_widget_settings'=>'widget,enabled,options,updated_at'],
         'card-scan.sql'=>['qsl_card_scan_settings'=>'id,enabled,provider,mode,workspace,monthly_limit,secret,updated_at','qsl_card_scan_usage'=>'month,scans,prompt_tokens,completion_tokens,updated_at'],
+        'agreement.sql'=>['qsl_agreements'=>'id,kind,version,language,agreed,actor,created_at'],
         // stations (stations.php) and the account's log key
         'stations.sql'=>['qsl_stations'=>'id,callsign,name,gridsquare,dxcc,cq_zone,itu_zone,requests,active,is_default,sort,created_at,updated_at','qsl_log_settings'=>'id,log_key,upgraded,updated_at'],
         'audit-archive.sql'=>['qsl_audit_retention'=>'log,retention_days,last_run_at,last_moved,updated_at','qsl_audit_archives'=>'log,period,part,first_id,last_id,first_at,last_at,row_count,text_bytes,payload,payload_sha256,updated_at'],

@@ -109,12 +109,12 @@ const map = {map_type: 'xyz', tile_url: 'https://tile.openstreetmap.org/{z}/{x}/
       for (const [part, value] of [['Year', '2026'], ['Month', '01'], ['Day', '02']]) await page.locator(`#qsoMapSince${part}`).fill(value);
       mode = 'many';
       await page.locator('#qsoMapFilter button[type=submit]').click();
-      await page.waitForFunction(() => document.getElementById('qsoMapStatus')?.textContent.includes('只显示'));
+      await page.waitForFunction(() => document.getElementById('qsoMapStatus')?.textContent.includes('仅显示'));
       assert.deepEqual(requests.shift(), {keyword: 'ja1', station_id: '2', band: '20m', mode: 'FT8', qso_since: '2026-01-02'});
       await page.waitForFunction(() => true);
       await page.waitForTimeout(200);
       assert.deepEqual(logRequests.at(-1), {resource: 'qso', page: '1', keyword: 'ja1', station_id: '2', band: '20m', mode: 'FT8', qso_since: '2026-01-02'}, 'The log follows the map query');
-      assert.match(await page.locator('#qsoMapStatus').textContent(), /只显示 QSO 最多的 8 个网格/);
+      assert.match(await page.locator('#qsoMapStatus').textContent(), /仅显示 QSO 最多的 8 个网格/);
 
       // the squares as a table
       await page.locator('#qsoMapTable summary').click();
@@ -173,7 +173,7 @@ const map = {map_type: 'xyz', tile_url: 'https://tile.openstreetmap.org/{z}/{x}/
       // the choice is remembered; no QSOs → says so
       mode = 'off';
       await page.reload();
-      await page.waitForFunction(() => document.getElementById('qsoMapStatus')?.textContent.includes('没有符合条件且带网格的 QSO'));
+      await page.waitForFunction(() => document.getElementById('qsoMapStatus')?.textContent.includes('暂无符合条件且带网格的 QSO'));
       assert.equal(await page.locator('#qsoMapGlobe').getAttribute('aria-pressed'), 'true');
       assert.equal(await page.locator('#qsoMapHeat').getAttribute('aria-pressed'), 'true', 'Layer remembered');
       assert.equal(await page.locator('#qsoMapHeatLegend').count(), 0, 'No legend without squares');

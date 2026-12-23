@@ -100,12 +100,6 @@ function prefixed(source: string): string | null {
   return text ? text + source.slice(cut + 1) : null
 }
 
-/** The Chinese source text with its {0} placeholders filled, never translated (for pages that stay Chinese). */
-export function untranslated(source: string, values: Value[] = []): string {
-  if (typeof source !== 'string') return source
-  return source.replace(/\{(\d+)\}/g, (match, index) => (Number(index) < values.length ? String(values[Number(index)] ?? '') : match))
-}
-
 export function t(source: string, values: Value[] = []): string {
   if (typeof source !== 'string') return source
   const lang = language.value

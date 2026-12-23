@@ -99,12 +99,12 @@ async function accountPage(browser,{width,theme,providers=['google','microsoft']
     await checks(page,label+' refused');assert.deepEqual(errors,[]);await page.close();}
    // results that come back without a ticket
    {const {page,errors,calls}=await loginPage(browser,{width,theme,providers:['microsoft']});
-    for(const [query,line] of [['oauth=unbound&provider=microsoft','这个 Microsoft 账号还没有绑定本站账号'],['oauth=denied&provider=google','已取消登录。'],['oauth=expired','登录超时或已使用过'],['oauth=failed&provider=google','登录没有完成']]){
+    for(const [query,line] of [['oauth=unbound&provider=microsoft','该 Microsoft 账号尚未绑定本站账号'],['oauth=denied&provider=google','已取消登录。'],['oauth=expired','登录已超时或已使用'],['oauth=failed&provider=google','登录未完成']]){
      await page.goto(base+'/login?'+query);await text(page,'loginError',line);
      assert.equal(await page.evaluate(()=>location.search),'','Result removed from the address');
     }
     assert.equal(await page.locator('#loginWithGoogle').count(),0,'Only providers with an app');await page.locator('#loginWithMicrosoft').waitFor();
-    await page.locator('#username').fill('BG5TEST');assert.equal(await page.locator('#loginError').textContent(),'登录没有完成，请稍后再试或使用账号和密码登录。');
+    await page.locator('#username').fill('BG5TEST');assert.equal(await page.locator('#loginError').textContent(),'登录未完成，请稍后重试，或使用账号和密码登录。');
     await checks(page,label+' result');await page.screenshot({path:shot('result'),fullPage:true});
     assert.deepEqual(calls,[]);assert.deepEqual(errors,[]);await page.close();}
    {const {page,errors}=await loginPage(browser,{width,theme,providers:[]});
@@ -132,7 +132,7 @@ async function accountPage(browser,{width,theme,providers=['google','microsoft']
     await page.locator('[data-bind="microsoft"]').click();await page.locator('#loginOAuthBindDialog[open]').waitFor();
     await page.locator('#loginOAuthPassword').fill('CurrentPassword!123');await page.locator('#loginOAuthPassword').press('Enter');
     await page.waitForURL(url=>url.pathname==='/account'&&!url.search);
-    await text(page,'loginOAuthStatus','已绑定 Microsoft 账号，之后可以在登录页用它登录。');
+    await text(page,'loginOAuthStatus','已绑定 Microsoft 账号，可在登录页使用该账号登录。');
     assert.deepEqual(calls[0],['account-security.php',{action:'oauth_bind',provider:'microsoft',current_password:'CurrentPassword!123'}]);
     assert.equal(await page.evaluate(()=>location.hash),'#tab-account');
     await page.locator('#loginOAuthMicrosoft [data-unbind="microsoft"]').waitFor();assert.match(await page.locator('#loginOAuthMicrosoft').textContent(),/b@contoso\.example/);
@@ -148,8 +148,8 @@ async function accountPage(browser,{width,theme,providers=['google','microsoft']
    // a wrong password, the other results, a removed app, no apps at all
    {const {page,errors}=await accountPage(browser,{width,theme,providers:['microsoft'],bindings:[{provider:'google',email:'',created_at:'2026-12-01T02:03:04Z',last_used_at:'2026-12-02T02:03:04Z'}],bindError:'当前密码不正确。'});
     await page.goto(base+'/account?login_oauth=taken&provider=google#tab-account');
-    await text(page,'loginOAuthStatus','这个 Google 账号已绑定本站的其他账号。');
-    assert.match(await page.locator('#loginOAuthGoogle').textContent(),/OAuth 应用已移除，暂时不能用它登录/);
+    await text(page,'loginOAuthStatus','该 Google 账号已绑定本站的其他账号。');
+    assert.match(await page.locator('#loginOAuthGoogle').textContent(),/OAuth 应用已移除，暂无法使用该账号登录/);
     assert.doesNotMatch(await page.locator('#loginOAuthGoogle').textContent(),/尚未使用/);
     await page.locator('[data-bind="microsoft"]').click();await page.locator('#loginOAuthBindDialog[open]').waitFor();
     await page.locator('#loginOAuthPassword').fill('Wrong!Password1');await page.click('#loginOAuthBindConfirm');
@@ -159,7 +159,7 @@ async function accountPage(browser,{width,theme,providers=['google','microsoft']
     await page.click('#loginOAuthBindClose');await page.locator('#loginOAuthBindDialog:not([open])').waitFor({state:'attached'});
     assert.equal(await page.locator('[data-bind="microsoft"]').isEnabled(),true);
     await checks(page,label+' removed app');await page.locator('#loginOAuthSection').screenshot({path:shot('removed')});
-    await page.goto(base+'/account?login_oauth=expired&provider=microsoft#tab-account');await text(page,'loginOAuthStatus','绑定超时或已使用过');
+    await page.goto(base+'/account?login_oauth=expired&provider=microsoft#tab-account');await text(page,'loginOAuthStatus','绑定已超时或已使用');
     assert.deepEqual(errors,[]);await page.close();}
    {const {page,errors}=await accountPage(browser,{width,theme,providers:[],bindings:[]});
     await page.goto(base+'/account');await page.locator('#loginOAuthUnavailable').waitFor();

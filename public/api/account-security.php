@@ -60,7 +60,7 @@ try {
             if (hash_equals(account_session_reference($row['token_hash'], $account['auth_version'], admin_request_token()), $input['session_id'])) $target = $row['token_hash'];
         }
         if ($target === null) throw new InvalidArgumentException('会话不存在、已过期或列表已变化，请刷新后重试。');
-        if (hash_equals(hash('sha256', admin_request_token()), $target)) throw new InvalidArgumentException('不能在此退出本次登录，请使用导航栏退出登录。');
+        if (hash_equals(hash('sha256', admin_request_token()), $target)) throw new InvalidArgumentException('无法在此退出当前登录，请使用导航栏中的“退出登录”。');
         $stmt = $pdo->prepare('DELETE FROM admin_sessions WHERE token_hash=? AND auth_version=? AND expires_at>UTC_TIMESTAMP()');
         $stmt->execute([$target, $account['auth_version']]);
         $revoked = $stmt->rowCount();
@@ -69,7 +69,7 @@ try {
         $stmt->execute([$account['auth_version'], hash('sha256', admin_request_token())]);
         $revoked = $stmt->rowCount();
     } elseif ($action === 'password') {
-        if (password_verify($password, $account['password_hash'])) throw new InvalidArgumentException('新密码不能与当前密码相同。');
+        if (password_verify($password, $account['password_hash'])) throw new InvalidArgumentException('新密码不可与当前密码相同。');
         $version = bin2hex(random_bytes(32));
         $pdo->prepare('UPDATE qsl_admin_accounts SET password_hash=?,auth_version=? WHERE install_version=?')
             ->execute([password_hash($password, PASSWORD_DEFAULT), $version, $account['install_version']]);

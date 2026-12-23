@@ -64,7 +64,7 @@ try {
     $q = logbook_qso($pdo, $first['id']);
     check($first === ['state' => 'saved', 'id' => 1] && $q['call_sign'] === 'JA1AAA' && $q['band'] === '20m' && $q['freq_hz'] === 14074000 && $q['time_on'] === '2026-03-01 08:44:00' && $q['gridsquare'] === 'PM95AB'
         && logbook_mode($q) === 'FT4' && $q['adif']['DXCC'] === '339' && $q['adif']['CONT'] === 'AS' && $q['adif']['NAME'] === '太郎', 'Band from frequency, entity from call sign: ' . json_encode($q, JSON_UNESCAPED_UNICODE));
-    refused(static fn() => logbook_create($pdo, $new(['time_on' => '2026-03-01 09:30'])), '不会重复添加');
+    refused(static fn() => logbook_create($pdo, $new(['time_on' => '2026-03-01 09:30'])), '未重复添加');
     check(logbook_create($pdo, $new(['time_on' => '2026-03-01 09:40']))['id'] === 2, 'Same call an hour later is another QSO');
     check(logbook_create($pdo, $new(['station_id' => $second]))['id'] === 3, 'The other station has its own QSO');
 
@@ -82,10 +82,18 @@ try {
     logbook_update($pdo, 1, $form(['dxcc' => '291']));
     check(logbook_qso($pdo, 1)['adif']['DXCC'] === '291' && logbook_qso($pdo, 1)['adif']['CONT'] === 'NA', 'A chosen entity is kept, continent follows it');
     logbook_update($pdo, 1, $form(['dxcc' => '339']));
-    refused(static fn() => logbook_update($pdo, 77, $form([])), '找不到这条 QSO');
+    refused(static fn() => logbook_update($pdo, 77, $form([])), '未找到该 QSO');
     $log = $pdo->query("SELECT action,details FROM qsl_business_audit WHERE entity='qso' ORDER BY id")->fetchAll();
     check(count(array_filter($log, static fn($r) => $r['action'] === 'qso_create')) === 3 && $log[3]['action'] === 'qso_edit' && json_decode($log[3]['details'], true) === ['call_sign' => 'JA1AAA', 'fields' => ['rst_rcvd', 'comment']],
         'Changes audited by field name, no values: ' . json_encode($log[3], JSON_UNESCAPED_UNICODE));
+
+    // ---- further ADIF fields
+    logbook_update($pdo, 1, $form(['extra' => ['SOTA_REF' => 'ja/kn-001', 'POTA_REF' => 'jp-0001 , JP-0002', 'CNTY' => 'Yokohama', 'PROP_MODE' => 'SAT', 'SAT_NAME' => 'so-50', 'CQZ' => '25']])); $a = logbook_qso($pdo, 1)['adif'];
+    check([$a['SOTA_REF'], $a['POTA_REF'], $a['CNTY'], $a['SAT_NAME'], $a['APP_TEST']] === ['JA/KN-001', 'JP-0001,JP-0002', 'Yokohama', 'SO-50', 'kept'], 'Further fields: ' . json_encode($a, JSON_UNESCAPED_UNICODE));
+    check(logbook_update($pdo, 1, $form([]))['state'] === 'unchanged' && logbook_edit_values(logbook_qso($pdo, 1))['extra']['CNTY'] === 'Yokohama', 'Unchanged');
+    foreach ([['IOTA' => 'AS7'], ['CQZ' => '41'], ['SOTA_REF' => 'X'], ['STX' => 'a'], ['SIG' => '<b>']] as $bad) refused(static fn() => logbook_update($pdo, 1, $form(['extra' => $bad])), '字段内容无效');
+    logbook_patch($pdo, [1 => ['IOTA' => 'odd']]); check(logbook_update($pdo, 1, $form(['name' => 'Taro']))['state'] === 'saved' && logbook_qso($pdo, 1)['adif']['IOTA'] === 'odd', 'What another program stored does not block the form');
+    logbook_update($pdo, 1, $form(['call' => 'DL1AAA'])); check(logbook_qso($pdo, 1)['adif']['CQZ'] === '14', 'Zones follow a new call sign, unless changed as well'); logbook_update($pdo, 1, $form(['call' => 'JA1AAA', 'name' => '太郎', 'extra' => array_fill_keys(array_keys(LOGBOOK_EXTRA), '')])); check(!array_intersect_key(logbook_qso($pdo, 1)['adif'], ['SOTA_REF' => 1, 'IOTA' => 1, 'SAT_NAME' => 1]), 'Emptied');
 
     // ---- receipts and marks for other services
     $pdo->beginTransaction(); logbook_receipt($pdo, 1, 'paper', true, '2026-04-02'); logbook_receipt($pdo, 2, 'eqsl', true, '2026-04-03'); $pdo->commit();
@@ -105,7 +113,7 @@ try {
     $pdo->exec("UPDATE qsl_log_qsos SET source='" . str_repeat('9', 64) . "' WHERE qso_id=50");
     $next = logbook_create($pdo, $new(['call' => 'VK3DDD', 'time_on' => '2026-03-05 10:00', 'mode' => 'SSB', 'submode' => '', 'gridsquare' => '']))['id'];
     check($next === 4 && logbook_status($pdo)['total'] === 4 && logbook_qso($pdo, 50) === null, 'Another log does not count here: ' . $next);
-    refused(static fn() => station_delete($pdo, $home), '不能删除');
+    refused(static fn() => station_delete($pdo, $home), '无法删除');
 
     // ---- list
     $page = logbook_page($pdo, 'qso', ['per_page' => 2]);
@@ -127,7 +135,7 @@ try {
     refused(static fn() => logbook_delete($pdo, 3), '已有回卡安排');
     check(logbook_links($pdo, 2) === ['card_id' => 11] && isset(logbook_links($pdo, 3)['plan_id']) && logbook_links($pdo, 4) === [], 'What a QSO belongs to');
     check(logbook_delete($pdo, 4) === ['state' => 'deleted', 'id' => 4] && logbook_qso($pdo, 4) === null, 'Deleted');
-    refused(static fn() => logbook_delete($pdo, 4), '找不到这条 QSO');
+    refused(static fn() => logbook_delete($pdo, 4), '未找到该 QSO');
 
     // ---- ADIF import and export
     $adif = adif_document([

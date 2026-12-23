@@ -94,7 +94,7 @@ const heading = 'flex items-center gap-2 text-sm font-semibold'
           <form :class="card" @submit.prevent="act({ action: 'quota_default', mb: Number(defaultQuota) })">
             <h2 :class="heading"><HardDrive class="size-4 text-muted-foreground" />{{ t('图片存储配额') }}</h2>
             <Field :label="t('成员默认配额（MB，0 表示不限）')" for="defaultQuota"><Input id="defaultQuota" v-model="defaultQuota" type="number" min="0" max="1048576" step="1" required /></Field>
-            <p class="text-xs leading-relaxed text-muted-foreground">{{ t('统计 QSL 卡图片、QSO 收卡图片和 eQSL 凭证；系统管理员自己的站点不限。达到上限后成员无法再上传图片，访客也无法提交 eQSL 凭证。') }}</p>
+            <p class="text-xs leading-relaxed text-muted-foreground">{{ t('统计范围为 QSL 卡图片、QSO 收卡图片和 eQSL 凭证，系统管理员自己的站点不限。达到上限后，成员无法上传图片，访客无法提交 eQSL 凭证。') }}</p>
             <div><Button type="submit">{{ t('保存默认配额') }}</Button></div>
           </form>
         </div>
@@ -158,7 +158,7 @@ const heading = 'flex items-center gap-2 text-sm font-semibold'
         <span class="grid size-10 shrink-0 place-items-center rounded-xl bg-primary/10 text-primary"><UserPlus class="size-5" /></span>
         <div class="min-w-0 flex-1">
           <h2 class="text-sm font-semibold">{{ t('注册入口') }}</h2>
-          <p class="mt-0.5 text-xs leading-relaxed text-muted-foreground">{{ t('把注册地址发给新成员：开放注册时需管理员审核，使用邀请码注册免审核。') }}</p>
+          <p class="mt-0.5 text-xs leading-relaxed text-muted-foreground">{{ t('将注册地址发送给新成员。开放注册需管理员审核，使用邀请码注册免审核。') }}</p>
         </div>
       </div>
       <div class="flex flex-wrap items-center gap-2">

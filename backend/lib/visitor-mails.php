@@ -114,17 +114,17 @@ function visitor_mail_confirm_url(array $card): string
  */
 function visitor_mail_message(PDO $pdo, string $kind, array $ctx, bool $force): array
 {
-    if ($ctx['email'] === '') return ['skip' => '没有可用的收件邮箱。'];
+    if ($ctx['email'] === '') return ['skip' => '无可用的收件邮箱。'];
     $owner = site_mail_owner_email(); $language = $ctx['language'];
     $plan = $ctx['plan']; $card = $ctx['card'];
     if ($kind === 'request_received' || $kind === 'eyeball_received') {
-        if (!$plan || !in_array($plan['origin'], ['request', 'both', 'eqsl', 'eyeball'], true)) return ['skip' => '这条记录不是来卡申请。'];
+        if (!$plan || !in_array($plan['origin'], ['request', 'both', 'eqsl', 'eyeball'], true)) return ['skip' => '该记录不是来卡申请。'];
         if (($plan['origin'] === 'eyeball') !== ($kind === 'eyeball_received')) return ['skip' => '申请类型与邮件类型不符。'];
         require_once __DIR__ . '/request-mails.php'; require_once __DIR__ . '/request-options.php'; require_once __DIR__ . '/oqrs.php';
         $message = request_mail_applicant_message($pdo, [$plan + ['email' => $ctx['email']]], (bool) (request_options($pdo)['eyeball_requires_card'] ?? true), $force);
         return $message ? array_replace($message, ['to' => $ctx['email']]) : ['skip' => '此类邮件已关闭。'];
     }
-    if (!$card) return ['skip' => '这条申请还没有寄送记录（打印标签或确认寄出后才有）。'];
+    if (!$card) return ['skip' => '该申请尚无寄送记录（打印标签或确认寄出后生成）。'];
     $values = ['callsign' => $ctx['call'], 'card_id' => (string) $card['record_no'], 'station' => site_mail_station(), 'site_name' => (string) (app_config()['app']['site_name'] ?? 'QSL'),
         'owner_email' => $owner, 'confirm_url' => visitor_mail_confirm_url($card)];
     $sentDate = (string) ($card['sent_date'] ?: ($plan['dispatched_date'] ?? ''));
@@ -151,7 +151,7 @@ function visitor_mail_message(PDO $pdo, string $kind, array $ctx, bool $force): 
         $message = mail_template_message($pdo, 'receipt_reminder', $language, $values + ['sent_date' => $sentDate, 'days' => (string) $days], [], $force);
         return $message ? $message + ['to' => $ctx['email'], 'reply_to' => $owner] : ['skip' => '此类邮件已关闭。'];
     }
-    return ['skip' => '此类邮件不能在这里发送。'];
+    return ['skip' => '此类邮件无法在此发送。'];
 }
 
 function visitor_mail_log(PDO $pdo, string $kind, string $target, string $email, string $status, bool $manual, string $error = ''): void
@@ -172,7 +172,7 @@ function visitor_mail_send(PDO $pdo, string $kind, string $target, bool $manual,
     try { request_mail_send($message, $sender); }
     catch (Throwable $error) {
         visitor_mail_log($pdo, $kind, $target, $ctx['email'], 'failed', $manual, '发送失败：' . get_class($error));
-        return ['status' => 'failed', 'reason' => '邮件发送失败，请检查邮件服务后再试。'];
+        return ['status' => 'failed', 'reason' => '邮件发送失败，请检查邮件服务后重试。'];
     }
     visitor_mail_log($pdo, $kind, $target, $ctx['email'], 'sent', $manual);
     // keep the older per-type records in step, so automatic sending will not repeat what was sent by hand
@@ -188,7 +188,7 @@ function visitor_mail_auto(PDO $pdo, string $kind, string $target, ?callable $se
     if (!visitor_mail_enabled($pdo, $kind)) return ['status' => 'skipped', 'reason' => '此类邮件已关闭。'];
     if (($kind === 'request_received' || $kind === 'eyeball_received') && $type === 'plan') {
         require_once __DIR__ . '/request-mails.php';
-        return request_mail_applicants($pdo, [$id], $sender) > 0 ? ['status' => 'sent', 'reason' => ''] : ['status' => 'skipped', 'reason' => '已发送过或没有收件邮箱。'];
+        return request_mail_applicants($pdo, [$id], $sender) > 0 ? ['status' => 'sent', 'reason' => ''] : ['status' => 'skipped', 'reason' => '已发送或无收件邮箱。'];
     }
     if ($kind === 'shipping' && $type === 'card') {
         require_once __DIR__ . '/notifications.php';

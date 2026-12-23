@@ -1,4 +1,4 @@
-// 用户设置 → 台站, mocked API: empty state, adding a station (DXCC and zones filled from the call sign), the list with
+// 用户设置 → 账号与安全 → 台站, mocked API: empty state, adding a station (DXCC and zones filled from the call sign), the list with
 // default / inactive / no-request badges, editing, a refused save shown in the dialog, deleting after confirmation.
 // Light desktop, dark phone and 320 px; no page errors or sideways overflow.
 const assert = require('node:assert/strict');
@@ -31,18 +31,18 @@ const entities = [{adif: 318, name: 'China'}, {adif: 321, name: 'Hong Kong'}, {a
       });
       await page.goto(`${base}/account#tab-stations`);
       await page.locator('#stationsEmpty').waitFor();
-      assert.equal(await page.locator('#tab-stations-button').getAttribute('aria-selected'), 'true', 'Stations tab chosen from the address');
+      assert.equal(await page.locator('#tab-account-button').getAttribute('aria-selected'), 'true', 'The account tab is chosen from the address of its stations');
 
       // add: DXCC and zones follow the call sign
       await page.locator('#stationAdd').click();
       await page.locator('#stationCallsign').fill('ba1test');
-      await page.locator('#stationGrid').click();
+      await page.locator('#stationGridsquare').click();
       await page.waitForFunction(() => document.querySelector('#stationDxcc').value === '318');
       assert.equal(await page.locator('#stationCq').inputValue(), '24');
       assert.equal(await page.locator('#stationItu').inputValue(), '44');
       assert.match(await page.locator('#stationForm').innerText(), /按呼号推断：China/);
       assert.equal(await page.locator('#stationDefault').getAttribute('aria-checked'), 'true', 'First station is the default');
-      await page.locator('#stationGrid').fill('OL72');
+      await page.locator('#stationGridsquare').fill('OL72');
       await page.locator('#stationSave').click();
       await page.locator('#stationsList li').first().waitFor();
       const added = posts.at(-1);
@@ -54,12 +54,12 @@ const entities = [{adif: 318, name: 'China'}, {adif: 321, name: 'Hong Kong'}, {a
       // a refused save stays in the dialog with the reason
       await page.locator('#stationAdd').click();
       await page.locator('#stationCallsign').fill('VR2YYY');
-      await page.locator('#stationGrid').fill('ZZ99');
+      await page.locator('#stationGridsquare').fill('ZZ99');
       await page.locator('#stationRequests').click();
       await page.locator('#stationSave').click();
       await page.locator('#stationFormStatus[data-error="true"]').waitFor();
       assert.match(await page.locator('#stationFormStatus').textContent(), /梅登黑德/);
-      await page.locator('#stationGrid').fill('OL72');
+      await page.locator('#stationGridsquare').fill('OL72');
       await page.locator('#stationSave').click();
       await page.locator('#stationsList li:nth-child(2)').waitFor();
       assert.equal(await page.locator('#stationsList li:nth-child(2) .stationNoRequests').count(), 1, 'Not taking requests shown');

@@ -45,20 +45,20 @@ export function takeLoginOAuthResult(): { result: LoginOAuthResult; provider: OA
 
 export function loginOAuthResultText(result: LoginOAuthResult, provider: OAuthProvider | null): string {
   if (result === 'unbound') return provider === 'microsoft'
-    ? t('这个 Microsoft 账号还没有绑定本站账号。请先用账号和密码登录，再到“用户设置 → 账号与安全”绑定。')
-    : t('这个 Google 账号还没有绑定本站账号。请先用账号和密码登录，再到“用户设置 → 账号与安全”绑定。')
+    ? t('该 Microsoft 账号尚未绑定本站账号。请先使用账号和密码登录，再在“用户设置 → 账号与安全”中绑定。')
+    : t('该 Google 账号尚未绑定本站账号。请先使用账号和密码登录，再在“用户设置 → 账号与安全”中绑定。')
   if (result === 'denied') return t('已取消登录。')
-  if (result === 'expired') return t('登录超时或已使用过，请重新登录。')
-  return t('登录没有完成，请稍后再试或使用账号和密码登录。')
+  if (result === 'expired') return t('登录已超时或已使用，请重新登录。')
+  return t('登录未完成，请稍后重试，或使用账号和密码登录。')
 }
 
 export type BindResult = 'bound' | 'taken' | 'denied' | 'expired' | 'failed'
 /** The line 账号与安全 shows after coming back from binding. */
 export function bindResultText(result: BindResult, provider: OAuthProvider | null): { text: string; error: boolean } {
   const google = provider !== 'microsoft'
-  if (result === 'bound') return { text: google ? t('已绑定 Google 账号，之后可以在登录页用它登录。') : t('已绑定 Microsoft 账号，之后可以在登录页用它登录。'), error: false }
-  if (result === 'taken') return { text: google ? t('这个 Google 账号已绑定本站的其他账号。') : t('这个 Microsoft 账号已绑定本站的其他账号。'), error: true }
+  if (result === 'bound') return { text: google ? t('已绑定 Google 账号，可在登录页使用该账号登录。') : t('已绑定 Microsoft 账号，可在登录页使用该账号登录。'), error: false }
+  if (result === 'taken') return { text: google ? t('该 Google 账号已绑定本站的其他账号。') : t('该 Microsoft 账号已绑定本站的其他账号。'), error: true }
   if (result === 'denied') return { text: t('已取消绑定。'), error: true }
-  if (result === 'expired') return { text: t('绑定超时或已使用过，请重新绑定。'), error: true }
-  return { text: t('绑定没有完成，请稍后再试；一直失败时请检查 OAuth 应用的设置。'), error: true }
+  if (result === 'expired') return { text: t('绑定已超时或已使用，请重新绑定。'), error: true }
+  return { text: t('绑定未完成，请稍后重试；如多次失败，请检查 OAuth 应用设置。'), error: true }
 }

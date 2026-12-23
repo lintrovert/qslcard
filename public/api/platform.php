@@ -36,7 +36,7 @@ try {
         if(!$root&&!in_array($action,['revoke_invite','delete_invite'],true)){$pdo->rollBack();json_response(['error'=>'仅系统管理员可操作。'],403);}
         if($action==='invite_expiry'){
             $value=$input['expires_at']??null;$date=is_string($value)?DateTimeImmutable::createFromFormat('!Y-m-d\TH:i',$value,new DateTimeZone('UTC')):false;
-            if(!$date||$date->format('Y-m-d\TH:i')!==$value||$date->getTimestamp()<=time()||$invite['used_by']||$invite['deleted'])throw new InvalidArgumentException('请填写未来的 UTC 时间，已使用或已删除的邀请码不能延期。');
+            if(!$date||$date->format('Y-m-d\TH:i')!==$value||$date->getTimestamp()<=time()||$invite['used_by']||$invite['deleted'])throw new InvalidArgumentException('请填写未来的 UTC 时间；已使用或已删除的邀请码无法延期。');
             $pdo->prepare('UPDATE qsl_platform_invites SET expires_at=? WHERE token_hash=?')->execute([$date->format('Y-m-d H:i:s'),$hash]);
         }else{
             $updates=['revoke_invite'=>'revoked=1','delete_invite'=>'deleted=1,revoked=1','ban_invite'=>'banned=1','unban_invite'=>'banned=0'];

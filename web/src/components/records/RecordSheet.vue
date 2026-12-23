@@ -43,7 +43,7 @@ async function onSaved(saved: Card) {
 function onUpdated(updated: Card) { editor.value.card = updated; emit('changed') }
 async function remove() {
   const card = editor.value.card
-  if (!card || !confirm(t('确定删除这条 QSL 记录吗？'))) return
+  if (!card || !confirm(t('确定删除此 QSL 记录？'))) return
   editor.value.busy = true
   try {
     await api(`/cards.php?id=${encodeURIComponent(card.id)}`, { method: 'DELETE' })

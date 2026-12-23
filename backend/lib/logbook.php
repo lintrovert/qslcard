@@ -12,6 +12,15 @@ const LOGBOOK_COLUMNS = ['station_id', 'call_sign', 'time_on', 'band', 'mode', '
     'qsl_sent', 'qsl_sent_date', 'qsl_rcvd', 'qsl_rcvd_date', 'eqsl_rcvd', 'eqsl_rcvd_date'];
 const LOGBOOK_DUP_SECONDS = 3000;   // same station, call, band and mode within 50 minutes: the same QSO
 const LOGBOOK_TEXT = ['name' => ['NAME', 64], 'qth' => ['QTH', 64], 'comment' => ['COMMENT', 255], 'notes' => ['NOTES', 1000]];
+// further ADIF fields of the editor: [longest, what a value must look like]
+const LOGBOOK_EXTRA = [
+    'PROP_MODE' => [10, '/^[A-Z0-9]+$/'], 'SAT_NAME' => [30, '/^[A-Z0-9 .\/()_-]+$/'], 'SAT_MODE' => [10, '/^[A-Z0-9\/]+$/'],
+    'STATE' => [20, '/^[A-Z0-9 -]+$/'], 'CNTY' => [60, '/^[^<>]+$/u'], 'CQZ' => [2, '/^([1-9]|[1-3]\d|40)$/'], 'ITUZ' => [2, '/^([1-9]|[1-8]\d|90)$/'],
+    'IOTA' => [6, '/^(AF|AN|AS|EU|NA|OC|SA)-\d{3}$/'], 'SOTA_REF' => [12, '/^[A-Z0-9]{1,8}\/[A-Z0-9]{2}-\d{3}$/'], 'POTA_REF' => [120, '/^[A-Z0-9]{1,4}-\d{4,5}(@[A-Z0-9-]+)?(,[A-Z0-9]{1,4}-\d{4,5}(@[A-Z0-9-]+)?)*$/'], 'WWFF_REF' => [12, '/^[A-Z0-9]{1,4}FF-\d{4}$/'],
+    'SIG' => [30, '/^[^<>]+$/u'], 'SIG_INFO' => [60, '/^[^<>]+$/u'], 'DARC_DOK' => [20, '/^[A-Z0-9,-]+$/'], 'OPERATOR' => [32, '/^[A-Z0-9\/]+$/'],
+    'CONTEST_ID' => [40, '/^[A-Z0-9 _.\/-]+$/'], 'STX' => [6, '/^\d+$/'], 'SRX' => [6, '/^\d+$/'], 'STX_STRING' => [40, '/^[^<>]+$/u'], 'SRX_STRING' => [40, '/^[^<>]+$/u'],
+    'MY_IOTA' => [6, '/^(AF|AN|AS|EU|NA|OC|SA)-\d{3}$/'], 'MY_SOTA_REF' => [12, '/^[A-Z0-9]{1,8}\/[A-Z0-9]{2}-\d{3}$/'], 'MY_POTA_REF' => [120, '/^[A-Z0-9]{1,4}-\d{4,5}(@[A-Z0-9-]+)?(,[A-Z0-9]{1,4}-\d{4,5}(@[A-Z0-9-]+)?)*$/'], 'MY_WWFF_REF' => [12, '/^[A-Z0-9]{1,4}FF-\d{4}$/'],
+];
 const LOGBOOK_EDIT_KEYS = ['station_id', 'call', 'time_on', 'band', 'freq_hz', 'freq_rx_hz', 'mode', 'submode', 'rst_sent', 'rst_rcvd', 'gridsquare', 'tx_pwr', 'dxcc', 'name', 'qth', 'comment', 'notes'];
 
 /** Whether the signed-in account may use the log (members: the system administrator's 通联日志 permission). */
@@ -267,7 +276,23 @@ function logbook_edit_values(array $q): array
         'mode' => $q['mode'], 'submode' => $q['submode'], 'rst_sent' => $q['rst_sent'], 'rst_rcvd' => $q['rst_rcvd'], 'gridsquare' => $q['gridsquare'],
         'tx_pwr' => is_numeric($a['TX_PWR'] ?? null) ? (string) (0 + $a['TX_PWR']) : '', 'dxcc' => is_numeric($a['DXCC'] ?? null) ? (int) $a['DXCC'] : null];
     foreach (LOGBOOK_TEXT as $key => [$name]) $f[$key] = trim((string) ($a[$name] ?? ''));
+    $f['extra'] = []; foreach (LOGBOOK_EXTRA as $name => $rule) $f['extra'][$name] = trim((string) (is_scalar($a[$name] ?? null) ? $a[$name] : ''));
     return $f;
+}
+
+/** The further fields that differ from the stored ones ($keep), checked: [ADIF name => value, '' = removed]. A value already stored is never refused. */
+function logbook_extra_changes(array $extra, array $keep): array
+{
+    $out = [];
+    foreach (LOGBOOK_EXTRA as $name => [$max, $rule]) {
+        if (!is_scalar($extra[$name] ?? null)) continue;
+        $value = trim((string) $extra[$name]); if (!in_array($name, ['CNTY', 'SIG', 'SIG_INFO', 'STX_STRING', 'SRX_STRING'], true)) $value = strtoupper($value);
+        if (str_ends_with($name, 'POTA_REF')) $value = preg_replace('/\s*,\s*/', ',', $value);
+        $old = trim((string) (is_scalar($keep[$name] ?? null) ? $keep[$name] : '')); if ($value === $old || strcasecmp($value, $old) === 0) continue;
+        if ($value !== '' && (mb_strlen($value) > $max || !preg_match($rule . 'D', $value))) throw new InvalidArgumentException('字段内容无效：' . $name);
+        $out[$name] = $value;
+    }
+    return $out;
 }
 
 /** Checks the editor's form. Times are UTC "YYYY-MM-DD HH:mm[:ss]", frequencies in MHz; DXCC empty = from the call sign. */
@@ -303,6 +328,7 @@ function logbook_edit_input(PDO $pdo, array $in): array
     $out = ['station_id' => $station, 'call' => $call, 'time_on' => $time, 'band' => $band, 'freq_hz' => $freq, 'freq_rx_hz' => $freqRx, 'mode' => $mode, 'submode' => $submode,
         'rst_sent' => $text('rst_sent', 10), 'rst_rcvd' => $text('rst_rcvd', 10), 'gridsquare' => $grid, 'tx_pwr' => $power === '' ? '' : (string) (0 + $power), 'dxcc' => $dxcc === '' ? null : (int) $dxcc];
     foreach (LOGBOOK_TEXT as $key => [, $max]) $out[$key] = $text($key, $max);
+    if (is_array($in['extra'] ?? null)) $out['extra'] = $in['extra'];   // absent: as stored; checked in logbook_extra_changes()
     return $out;
 }
 
@@ -323,6 +349,7 @@ function logbook_edit_adif(array $q, array $keep = []): array
             $fields['CONT'] = $entity['cont']; if ($entity['cqz']) $fields['CQZ'] = (string) $entity['cqz']; if ($entity['ituz']) $fields['ITUZ'] = (string) $entity['ituz'];
         }
     }
+    foreach (logbook_extra_changes($q['extra'] ?? [], $keep) as $name => $value) { if ($value === '') unset($fields[$name]); else $fields[$name] = $value; }
     ksort($fields);
     return $fields;
 }
@@ -334,7 +361,7 @@ function logbook_create(PDO $pdo, array $input): array
     $row = logbook_from_adif(logbook_edit_adif($q), $q['station_id']);
     $pdo->beginTransaction();
     try {
-        if (logbook_match($pdo, $row)) throw new InvalidArgumentException('日志中已有这条 QSO（同台站、呼号、波段、模式，时间相差 50 分钟以内），不会重复添加。');
+        if (logbook_match($pdo, $row)) throw new InvalidArgumentException('日志中已有该 QSO（台站、呼号、波段和模式相同，时间相差 50 分钟以内），未重复添加。');
         $id = logbook_insert($pdo, $row);
         business_audit($pdo, 'qso_create', 'qso', (string) $id, ['call_sign' => $q['call']]);
         $pdo->commit();
@@ -349,11 +376,12 @@ function logbook_update(PDO $pdo, int $qsoId, array $input): array
     $pdo->beginTransaction();
     try {
         $old = logbook_qso($pdo, $qsoId, true);
-        if (!$old) throw new InvalidArgumentException('找不到这条 QSO，可能已删除，请刷新日志。');
+        if (!$old) throw new InvalidArgumentException('未找到该 QSO，可能已被删除，请刷新日志。');
         $before = logbook_edit_values($old);
         // a new call sign with the entity left as it was: the entity follows the call sign
         if ($q['call'] !== $before['call'] && $q['dxcc'] === $before['dxcc']) $q['dxcc'] = null;
         $changed = array_values(array_filter(LOGBOOK_EDIT_KEYS, static fn($k) => $q[$k] !== $before[$k] && !($k === 'dxcc' && $q[$k] === null)));
+        if (logbook_extra_changes($q['extra'] ?? [], $old['adif'])) $changed[] = 'extra';
         if (!$changed) { $pdo->rollBack(); return ['state' => 'unchanged', 'id' => $qsoId]; }
         logbook_store($pdo, $qsoId, logbook_edit_adif($q, $old['adif']), $q['station_id']);
         business_audit($pdo, 'qso_edit', 'qso', (string) $qsoId, ['call_sign' => $q['call'], 'fields' => $changed]);
@@ -366,13 +394,13 @@ function logbook_update(PDO $pdo, int $qsoId, array $input): array
 function logbook_delete(PDO $pdo, int $qsoId): array
 {
     $links = logbook_links($pdo, $qsoId);
-    if (isset($links['card_id'])) throw new InvalidArgumentException('这条 QSO 已有寄送记录，请先删除寄送记录再删除 QSO。');
-    if (isset($links['plan_id'])) throw new InvalidArgumentException('这条 QSO 已有回卡安排，请先在卡片寄送中删除回卡安排再删除 QSO。');
-    if (isset($links['images'])) throw new InvalidArgumentException('这条 QSO 在本站有收卡图片，请先在「收卡与图片」中删除图片再删除 QSO。');
+    if (isset($links['card_id'])) throw new InvalidArgumentException('该 QSO 已有寄送记录，请先删除寄送记录，再删除 QSO。');
+    if (isset($links['plan_id'])) throw new InvalidArgumentException('该 QSO 已有回卡安排，请先在卡片寄送中删除回卡安排，再删除 QSO。');
+    if (isset($links['images'])) throw new InvalidArgumentException('该 QSO 在本站有收卡图片，请先在「收卡与图片」中删除图片，再删除 QSO。');
     $pdo->beginTransaction();
     try {
         $old = logbook_qso($pdo, $qsoId, true);
-        if (!$old) throw new InvalidArgumentException('找不到这条 QSO，可能已删除，请刷新日志。');
+        if (!$old) throw new InvalidArgumentException('未找到该 QSO，可能已被删除，请刷新日志。');
         $pdo->prepare('DELETE FROM qsl_log_qsos WHERE source=? AND qso_id=?')->execute([qso_log_key($pdo), $qsoId]);
         business_audit($pdo, 'qso_delete', 'qso', (string) $qsoId, ['call_sign' => $old['call_sign']]);
         $pdo->commit();

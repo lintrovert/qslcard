@@ -4,7 +4,7 @@ require __DIR__.'/../../backend/lib/bootstrap.php';require __DIR__.'/../../backe
 try {
     if($_SERVER['REQUEST_METHOD']==='POST'){
         $input=read_json();if(($input['confirm_received']??false)!==true)throw new InvalidArgumentException('请确认已人工核对发卡凭证。');
-        if(!logbook_allowed())json_response(['error'=>'当前账号没有通联日志权限。'],403);
+        if(!logbook_allowed())json_response(['error'=>'当前账号无通联日志权限。'],403);
         $s=db()->prepare('SELECT p.*,t.qso_id,t.source,t.band,t.mode FROM qsl_eqsl_proofs p JOIN qsl_eqsl_targets t ON t.proof_id=p.id WHERE p.id=?');$s->execute([$input['id']??'']);$proof=$s->fetch();if(!$proof)throw new InvalidArgumentException('凭证不存在。');
         $approved=receipt_approve(db(),$proof,$input);
         business_audit(db(),'eqsl_approve','eqsl_proof',(string)$proof['id'],['call_sign'=>(string)$proof['callsign']]);

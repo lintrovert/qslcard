@@ -18,6 +18,8 @@ const {chromium}=require('./playwright.cjs');
      return route.fulfill({json:{data:{settings,defaults:settings,mail_ready:mailReady,from_address:'test@example.test'}}});
     }
     if(name==='mail-test.php'){mails++;return route.fulfill({status:mailStatus,json:mailStatus===200?{data:{message:'邮件已提交给发信服务，请检查管理员邮箱。'}}:{error:'请等待一分钟后再测试。'}});}
+    // the mailbox and receipt-alert cards stand on the same settings tab
+    if(['account-mail.php','mail-settings.php','receipt-alerts.php'].includes(name)&&route.request().method()==='GET')return route.fulfill({status:403,json:{error:'fixture'}});
     throw new Error('Unexpected API '+name);
    });
    await page.goto('http://127.0.0.1:8090/logbook');await page.waitForFunction(()=>document.querySelectorAll('.wl-row-actions').length===2);

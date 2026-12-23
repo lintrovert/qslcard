@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // 用户设置 → 邮件: which mailbox this account sends from (MailboxCard: the site mailbox or a member's own) and receipt
 // alerts (an e-mail to the owner when a visitor confirms a card). The site-wide SMTP server is in 系统设置 → 发信服务器
-// (MailServerCard), the templates in the next tab.
+// (MailServerCard); the templates follow below in the same tab (NotificationsPage).
 import { computed, onMounted, reactive } from 'vue'
 import { BellRing } from 'lucide-vue-next'
 import { api, ApiError } from '@/lib/api'
@@ -38,11 +38,11 @@ const check = 'size-4 accent-primary'
 <template>
   <div class="grid gap-5">
     <MailboxCard />
-    <SettingsCard id="receiptAlertSection" :hidden="!alerts.shown" :title="t('签收提醒')" :description="t('对方扫码确认收到卡片时，自动发一封邮件给你。每张卡只在首次签收时提醒一次，只发往已验证的管理员邮箱。')" :icon="BellRing">
+    <SettingsCard id="receiptAlertSection" :hidden="!alerts.shown" :title="t('签收提醒')" :description="t('对方扫码签收后，向已验证的管理员邮箱发送提醒。每张卡片仅在首次签收时提醒一次。')" :icon="BellRing">
       <SiteFeatureNote feature="receipt_alerts" />
       <form id="receiptAlertForm" @submit.prevent="saveAlerts">
         <fieldset id="receiptAlertFields" :disabled="!alerts.ready || alerts.busy" class="grid gap-3">
-          <label class="flex items-center gap-2.5 text-sm"><input id="receiptAlertEnabled" v-model="alerts.enabled" type="checkbox" role="switch" :class="check">{{ t('对方签收时邮件提醒我') }}</label>
+          <label class="flex items-center gap-2.5 text-sm"><input id="receiptAlertEnabled" v-model="alerts.enabled" type="checkbox" role="switch" :class="check">{{ t('对方签收时发送邮件提醒') }}</label>
           <label class="flex items-center gap-2.5 text-sm"><input id="receiptAlertMessage" v-model="alerts.message" type="checkbox" role="switch" :class="check" :disabled="!alerts.enabled">{{ t('邮件中附上对方留言') }}</label>
           <p id="receiptAlertRecipient" :class="['text-xs', alerts.recipient?.ready ? 'text-muted-foreground' : 'text-warning']">{{ recipientText }}</p>
           <div><Button id="receiptAlertSave" type="submit">{{ t('保存签收提醒') }}</Button></div>

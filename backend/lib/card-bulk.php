@@ -63,7 +63,7 @@ function card_bulk_create(PDO $pdo, array $items, bool $commit): array {
             $tracking = null; $carrierText = trim((string) ($item['carrier'] ?? '')); $number = trim((string) ($item['tracking_no'] ?? ''));
             if ($carrierText !== '' || $number !== '' || array_key_exists('carrier', $item) || array_key_exists('tracking_no', $item)) {
                 $code = '';
-                if ($carrierText !== '' && ($code = tracking_carrier_lookup($carrierText)) === null) throw new InvalidArgumentException('不认识的承运商：' . mb_substr($carrierText, 0, 20));
+                if ($carrierText !== '' && ($code = tracking_carrier_lookup($carrierText)) === null) throw new InvalidArgumentException('无法识别的承运商：' . mb_substr($carrierText, 0, 20));
                 if ($code === 'other') throw new InvalidArgumentException('“其他”承运商需要查询链接，请在记录中单独填写');
                 $tracking = tracking_input(['carrier' => $code ?? '', 'tracking_no' => $number]);
             }
@@ -90,7 +90,7 @@ function card_bulk_create(PDO $pdo, array $items, bool $commit): array {
         $reason = null; $dup = false;
         if ($row['qso_id'] !== null) {
             $q = $qsos[$row['qso_id']] ?? null;
-            if (!$q) $reason = '日志中找不到这条 QSO';
+            if (!$q) $reason = '日志中未找到该 QSO';
             elseif (strtoupper($q['call_sign']) !== $row['call_sign']) $reason = 'QSO 呼号不匹配（日志中为 ' . $q['call_sign'] . '）';
             elseif (isset($linked[$row['qso_id']]) || isset($seenQso[$row['qso_id']])) { $dup = true; $reason = '该 QSO 已有寄送记录'; }
         } else {

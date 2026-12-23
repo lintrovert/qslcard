@@ -50,7 +50,7 @@ async function lookup() {
     const result = await api<Request[]>(`/notifications.php?callsign=${encodeURIComponent(call)}`)
     if (revision !== generation || locked.value) return
     requests.value = result; draft.value.request_id = '0'; draft.value.email = ''
-    message.value = result.length ? t('找到 {0} 条申请', [result.length]) : t('没有匹配的开放电台申请')
+    message.value = result.length ? t('找到 {0} 条申请', [result.length]) : t('暂无匹配的开放电台申请')
   } catch (error) { if (revision === generation) message.value = (error as Error).message }
   finally { looking.value = false }
 }
@@ -62,7 +62,7 @@ async function retry() {
     message.value = t('通知资料已修改，请先保存记录再发送。'); return
   }
   const uncertain = ['unknown', 'sending'].includes(notice.value)
-  if (uncertain && !confirm(t('请先检查收件箱或邮件服务日志。已确认此前未收到邮件，并接受重试可能产生重复邮件？'))) return
+  if (uncertain && !confirm(t('请先核查收件箱和邮件服务日志。重试可能产生重复邮件，确认此前未收到并重试？'))) return
   sending.value = true; message.value = ''
   try {
     const action = notice.value === 'draft' ? 'send' : notice.value === 'pending' ? 'dispatch' : 'retry'

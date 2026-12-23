@@ -56,12 +56,12 @@ function shipment_prepare(PDO $pdo,array $items,bool $approve): array {
         foreach($byId as $id=>$item){
             $s=$pdo->prepare('SELECT * FROM qsl_reply_plans WHERE id=? FOR UPDATE');$s->execute([$id]);$plan=$s->fetch();
             if(!$plan||$plan['source']!==$source)throw new InvalidArgumentException('申请不属于本账号的日志。');
-            if($plan['origin']!=='receipt'&&!$permissions['requests'])throw new InvalidArgumentException('没有申请审核权限。');
+            if($plan['origin']!=='receipt'&&!$permissions['requests'])throw new InvalidArgumentException('无申请审核权限。');
             if((int)$plan['revision']!==$item['revision'])throw new ReplyPlanConflict('申请已更新，请刷新后打印。');
             $cardId=shipment_plan_card($pdo,$plan);
-            if($plan['approval']==='declined')throw new ReplyPlanConflict('未同意申请不能打印，请先审核。');
-            if($plan['bundle_of'])throw new ReplyPlanConflict('该 QSO 已并入另一申请一并寄出，请打印那条申请。');
-            if($approve&&$plan['approval']==='pending'&&!$permissions['requests'])throw new InvalidArgumentException('没有申请审核权限。');
+            if($plan['approval']==='declined')throw new ReplyPlanConflict('申请未同意，无法打印，请先审核。');
+            if($plan['bundle_of'])throw new ReplyPlanConflict('该 QSO 已并入另一申请一并寄出，请打印该申请。');
+            if($approve&&$plan['approval']==='pending'&&!$permissions['requests'])throw new InvalidArgumentException('无申请审核权限。');
             if(!$cardId)$cardId=shipment_make_card($pdo,$plan,trim($plan['recipient_name']."\n".$plan['address']));
             $pdo->prepare('INSERT INTO qsl_reply_cards(plan_id,card_id) VALUES(?,?) ON DUPLICATE KEY UPDATE card_id=VALUES(card_id)')->execute([$id,$cardId]);
             $s=$pdo->prepare('SELECT call_sign,status FROM qsl_cards WHERE id=? FOR UPDATE');$s->execute([$cardId]);$card=$s->fetch();

@@ -12,7 +12,7 @@ const base='http://127.0.0.1:8090/';
    await page.route('**/api/**',async route=>{
     const url=new URL(route.request().url());
     if(url.pathname.endsWith('/site.php'))return route.fulfill({json:{data:{site_name:'QSL Test',account_login:true}}});
-    if(url.pathname.endsWith('/mail-settings.php')||url.pathname.endsWith('/receipt-alerts.php')){assert.equal(route.request().method(),'GET','SMTP settings only read');return route.fulfill({status:403,json:{error:'仅系统管理员可操作。'}});}
+    if(['/mail-settings.php','/account-mail.php'].some(name=>url.pathname.endsWith(name))||url.pathname.endsWith('/receipt-alerts.php')){assert.equal(route.request().method(),'GET','SMTP settings only read');return route.fulfill({status:403,json:{error:'仅系统管理员可操作。'}});}
     assert.ok(url.pathname.endsWith('/notification-settings.php'),'No email requests');const kind=url.searchParams.get('kind');assert.ok(stored[kind]);
     if(fail)return route.fulfill({status:503,json:{error:'模拟模板读取失败'}});
     if(route.request().method()==='PUT'){saves.push(kind);stored[kind]=route.request().postDataJSON();}

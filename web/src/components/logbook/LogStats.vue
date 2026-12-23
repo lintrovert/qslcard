@@ -93,7 +93,7 @@ const name = (chart: Chart, key: string) => (chart.label ? chart.label(key) : ke
       <div class="grid gap-6 md:grid-cols-2">
         <section v-for="chart in lists" :key="chart.id" :data-chart="chart.id" class="grid content-start gap-1.5">
           <h3 class="text-sm font-semibold">{{ chart.title }}</h3>
-          <p v-if="!chart.rows.length" class="text-xs text-muted-foreground">{{ t('没有数据') }}</p>
+          <p v-if="!chart.rows.length" class="text-xs text-muted-foreground">{{ t('暂无数据') }}</p>
           <div v-for="row in chart.rows.slice(0, 12)" :key="row.key" class="grid grid-cols-[5.5rem_minmax(0,1fr)_3.5rem] items-center gap-2 text-xs" :title="`${name(chart, row.key)}: ${row.count}`">
             <span class="truncate">{{ name(chart, row.key) }}</span>
             <span class="flex h-3 items-center"><span class="h-3 rounded-r-[4px] bg-primary" :style="{ width: Math.max(1, (row.count / max(chart.rows)) * 100) + '%' }" /></span>
@@ -105,7 +105,7 @@ const name = (chart: Chart, key: string) => (chart.label ? chart.label(key) : ke
 
       <section v-for="chart in columns" :key="chart.id" :data-chart="chart.id" class="grid gap-2">
         <h3 class="text-sm font-semibold">{{ chart.title }}</h3>
-        <p v-if="!chart.rows.length" class="text-xs text-muted-foreground">{{ t('没有数据') }}</p>
+        <p v-if="!chart.rows.length" class="text-xs text-muted-foreground">{{ t('暂无数据') }}</p>
         <div v-else class="flex h-28 items-end gap-[2px] border-b border-border/70" role="img" :aria-label="chart.title">
           <span v-for="row in chart.rows" :key="row.key" class="group relative flex h-full flex-1 items-end" :title="`${name(chart, row.key)}: ${row.count}`">
             <span class="w-full rounded-t-[4px] bg-primary transition-opacity group-hover:opacity-75" :style="{ height: (row.count / max(chart.rows)) * 100 + '%' }" />
@@ -124,7 +124,7 @@ const name = (chart: Chart, key: string) => (chart.label ? chart.label(key) : ke
 
       <section data-chart="dxcc" class="grid gap-2">
         <h3 class="text-sm font-semibold">{{ t('通联最多的 DXCC 实体') }}</h3>
-        <p v-if="!stats.dxcc.length" class="text-xs text-muted-foreground">{{ t('没有数据') }}</p>
+        <p v-if="!stats.dxcc.length" class="text-xs text-muted-foreground">{{ t('暂无数据') }}</p>
         <table v-else class="w-full text-xs tabular-nums">
           <thead><tr class="border-b text-left text-muted-foreground"><th class="py-1.5 font-medium">{{ t('实体') }}</th><th class="py-1.5 text-right font-medium">{{ t('QSO') }}</th><th class="py-1.5 text-right font-medium">{{ t('已确认') }}</th></tr></thead>
           <tbody>

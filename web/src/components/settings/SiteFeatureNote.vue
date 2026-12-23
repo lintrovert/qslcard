@@ -10,7 +10,7 @@ const props = defineProps<{ feature: SiteFeature; id?: string }>()
 
 <template>
   <p v-if="siteFeatureOff(props.feature)" :id="id || 'siteFeatureOff_' + props.feature" role="note" class="rounded-lg border border-dashed border-warning/50 bg-warning/8 px-3 py-2 text-sm leading-relaxed text-foreground/85">
-    <template v-if="!site.tenant_id">{{ t('“{0}”已在站点功能中关闭，这里的设置暂不生效。', [t(siteFeatureLabels[props.feature])]) }} <RouterLink to="/system#tab-site-features" class="font-medium text-primary hover:underline">{{ t('前往站点功能') }}</RouterLink></template>
-    <template v-else>{{ t('系统管理员已关闭“{0}”，这里的设置暂不生效。', [t(siteFeatureLabels[props.feature])]) }}</template>
+    <template v-if="!site.tenant_id">{{ t('“{0}”已在站点功能中关闭，此处设置暂不生效。', [t(siteFeatureLabels[props.feature])]) }} <RouterLink to="/system#tab-site-features" class="font-medium text-primary hover:underline">{{ t('前往站点功能') }}</RouterLink></template>
+    <template v-else>{{ t('系统管理员已关闭“{0}”，此处设置暂不生效。', [t(siteFeatureLabels[props.feature])]) }}</template>
   </p>
 </template>

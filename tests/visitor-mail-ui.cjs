@@ -19,13 +19,14 @@ try{
   else if(url.pathname.endsWith('visitor-mails.php')){
    if(req.method()==='GET'){assert.equal(url.searchParams.get('card_id'),'3');data={email:'ja1@example.test',mail_ready:true,mails};}
    else{const input=req.postDataJSON();posts.push(input);const m=mails.find(x=>x.kind===input.kind);
-    if(m.sent_at&&!input.confirm_resend)return route.fulfill({status:409,json:{error:'此邮件已发送过，请确认后再补发。'}});
+    if(m.sent_at&&!input.confirm_resend)return route.fulfill({status:409,json:{error:'此邮件已发送，请确认后再次发送。'}});
     m.sent_at='2026-11-24 08:00:00';m.queued_at=null;data={email:'ja1@example.test',mail_ready:true,mails};}
   }else if(url.pathname.endsWith('notification-settings.php')){
    if(req.method()==='PUT'){const b=req.postDataJSON();puts.push(b);templ.delay_days=b.delay_days;}
    data={settings:{enabled:false,bilingual:false,subject_zh:'s',body_zh:'b',subject_en:'s',body_en:'b',subject_ja:'s',body_ja:'b',subject_fr:'s',body_fr:'b',subject_ru:'s',body_ru:'b'},defaults:{},mail_ready:true,from_address:'x@example.test',switchable:true,variables:[['callsign','对方呼号']],
     visitor_mail:{node:'寄出后对方仍未扫码签收时（从寄出日期算起）',delay_days:templ.delay_days,default_delay:30}};
-  }else throw Error(url.pathname);
+  }else if(['account-mail.php','mail-settings.php','receipt-alerts.php'].some(name=>url.pathname.endsWith(name)))return route.fulfill({status:404,json:{error:'x'}});
+  else throw Error(url.pathname);
   await route.fulfill({json:{data}});
  });
  await page.goto('http://127.0.0.1:8090/shipments');
@@ -41,7 +42,7 @@ try{
  await item('receipt_reminder').locator('button').click();
  await page.waitForFunction(()=>document.getElementById('visitorMailNotice').textContent.includes('已提交发信服务'));
  assert.deepEqual(posts.at(-1),{card_id:3,kind:'receipt_reminder',confirm_resend:false});
- assert.match(dialogs.at(-1),/现在把“确认收卡提醒”发送给 ja1@example\.test/);
+ assert.match(dialogs.at(-1),/将“确认收卡提醒”发送给 ja1@example\.test/);
  // send again: cancelled → nothing; confirmed → sent with confirm_resend
  answer=false;const n=posts.length;await item('shipping').locator('button').click();
  assert.equal(posts.length,n,'Cancelled resend sends nothing');assert.match(dialogs.at(-1),/已发送过（2026-11-19 10:00 UTC）/);

@@ -121,7 +121,7 @@ function recovery_confirm(PDO $pdo, string $token, string $password): bool
     $account=$row?recovery_target($pdo,(string)$row['owner'],true):null;
     $active=$row&&$account&&(int)$row['expires_at']>time()&&$row['install_version']===$account['install_version']&&$row['auth_version']===$account['auth_version']&&hash_equals($row['email_hash'],hash('sha256',$account['email']));
     if(!$active){$pdo->commit();return false;}
-    if(password_verify($password,$account['password_hash']))throw new InvalidArgumentException('新密码不能与当前密码相同。');
+    if(password_verify($password,$account['password_hash']))throw new InvalidArgumentException('新密码不可与当前密码相同。');
     $newVersion=bin2hex(random_bytes(32));
     $pdo->prepare('UPDATE '.recovery_table($account['database'],'qsl_admin_accounts').' SET password_hash=?,auth_version=? WHERE install_version=?')->execute([password_hash($password,PASSWORD_DEFAULT),$newVersion,$account['install_version']]);
     $pdo->prepare('DELETE FROM '.recovery_table($account['database'],'admin_sessions').' WHERE auth_version=?')->execute([$account['auth_version']]);

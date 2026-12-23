@@ -12,7 +12,7 @@
 
 申请提交携带 language，服务端只接受 zh/en/ja/fr/ru，随申请保存（`qsl_reply_plans.notice_language`）。通知关联该申请后保存其语言；编辑相同邮箱时保留语言。手动填写的通知邮箱不采用管理页语言，仍按呼号自动选择中文或英文。旧申请没有记录语言时保留呼号规则。重复申请不覆盖已有资料。
 
-“用户设置 → 邮件模板”提供五套独立正文。新增三种语言默认模板保存在 backend/lib/notification-translations.php，自定义内容写入本站 qsl_notification_translations 表，自动建表。已有中文/英文自定义模板不被覆盖。通知仍仅在首次打印标签或手动发送时触发。
+“用户设置 → 邮件”下方的邮件模板提供五套独立正文。新增三种语言默认模板保存在 backend/lib/notification-translations.php，自定义内容写入本站 qsl_notification_translations 表，自动建表。已有中文/英文自定义模板不被覆盖。通知仍仅在首次打印标签或手动发送时触发。
 
 public/i18n-catalog.js 是集中翻译词典，public/i18n.js 处理语言选择和静态文案，业务脚本通过 QslI18n.t 调用译文。模板参数保持原样，地址、呼号、留言和用户编辑的邮件正文不自动翻译。今后新增文案先用中文，缺少译文显示中文，统一安排批次翻译；不调用外部翻译服务。tests/i18n-source.cjs 可列出现有文案，tests/i18n-coverage.cjs 检查词典是否完整。
 

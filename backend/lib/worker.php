@@ -142,7 +142,7 @@ function qsl_worker_core(): array
         require_once __DIR__ . '/tracking.php';
         try {
             $settings = tracking_settings($pdo);
-            if ($settings['provider'] !== 'none' && $settings['auto_query']) { $ids = tracking_due($pdo, $settings['interval_hours']); foreach ($ids as $id) tracking_refresh($pdo, $id); $done['tracking'] = count($ids); }
+            if ($settings['provider'] !== 'none' && $settings['auto_query'] && agreement_background_allowed($pdo)) { $ids = tracking_due($pdo, $settings['interval_hours']); foreach ($ids as $id) tracking_refresh($pdo, $id); $done['tracking'] = count($ids); }
         } catch (Throwable $error) { error_log('Background tracking lookup failed: ' . get_class($error)); }
     }
     if (qsl_worker_tick('audit', 86400)) {

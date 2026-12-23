@@ -28,7 +28,7 @@ function widget_embed(string $widget, mixed $input, bool $strict): array
         return $defaults[$key];
     };
     $embed = [];
-    $embed['theme'] = in_array($input['theme'] ?? null, ['dark', 'light'], true) ? $input['theme'] : $fail('控件外观只能是深色或浅色。', 'theme');
+    $embed['theme'] = in_array($input['theme'] ?? null, ['dark', 'light'], true) ? $input['theme'] : $fail('控件外观须为深色或浅色。', 'theme');
     $embed['size'] = in_array($input['size'] ?? null, WIDGET_SIZES, true) ? $input['size'] : $fail('控件大小不正确。', 'size');
     $width = $input['width'] ?? null;
     $embed['width'] = is_int($width) && ($width === 0 || ($width >= 200 && $width <= 1600)) ? $width : $fail('宽度须为 200–1600 像素，或选“自适应”。', 'width');

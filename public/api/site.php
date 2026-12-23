@@ -22,4 +22,7 @@ require_once __DIR__.'/../../backend/lib/tracking.php';tracking_schedule_backgro
 require_once __DIR__.'/../../backend/lib/visitor-mails.php';visitor_mail_background();
 // Operation log retention: once a day, after the response, records past the period move into the archives.
 require_once __DIR__.'/../../backend/lib/audit-archive.php';audit_retention_background();
-json_response(['data' => ['footer'=>$footer,'authenticated'=>$session, 'site_name' => app_config()['app']['site_name'] ?? 'QSL 卡片寄送管理', 'account_login' => !empty(app_config()['app']['admin_password_hash']), 'mail_enabled' => !empty(app_config()['mail']['enabled']), 'log_available'=>(bool)$permissions['log'],'requests_available'=>$permissions['log']&&$permissions['requests'],'site_features'=>$siteFeatures,'tenant_id'=>$GLOBALS['platform_tenant']['id']??null]]);
+// what a signed-in account has agreed to (the page asks for what is missing)
+$agreement=null;$signedIn=$session||admin_signed_in();
+if($signedIn)try{require_once __DIR__.'/../../backend/lib/agreement.php';$agreement=agreement_site_state();}catch(Throwable $e){error_log('Agreement state unavailable: '.get_class($e));}
+json_response(['data' => ['footer'=>$footer,'authenticated'=>$session, 'site_name' => app_config()['app']['site_name'] ?? 'QSL 卡片寄送管理', 'account_login' => !empty(app_config()['app']['admin_password_hash']), 'mail_enabled' => !empty(app_config()['mail']['enabled']), 'log_available'=>(bool)$permissions['log'],'requests_available'=>$permissions['log']&&$permissions['requests'],'site_features'=>$siteFeatures,'tenant_id'=>$GLOBALS['platform_tenant']['id']??null]+($signedIn?['agreement'=>$agreement]:[])]);

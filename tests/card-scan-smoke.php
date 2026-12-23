@@ -65,6 +65,7 @@ try {
     fixture_station($pdo, 1, 'BA1TEST', 'PM00');
     fixture_qso($pdo, 1, 1, 'JA1ABC', '2026-03-05 13:46:10', '20m', 'FT8'); fixture_qso($pdo, 2, 1, 'JA1ABC', '2026-03-07 09:00', '40m', 'CW');
     fixture_qso($pdo, 3, 1, 'JA1ABC/P', '2025-08-01 01:00', '15m', 'SSB'); fixture_qso($pdo, 4, 1, 'BV2XYZ', '2026-03-05 13:40', '20m', 'FT8');
+    check(http('agreement.php', ['action' => 'accept', 'version' => '2026-12-23', 'third_party' => true])[0] === 200 && http('agreement.php', ['action' => 'accept', 'version' => '2026-12-23', 'third_party' => true], $member)[0] === 200, 'Third-party services authorized');
     photo($base . '/card.jpg');
 
     // ---- who may use it; settings
@@ -123,7 +124,7 @@ try {
     }
     check(http('card-scan.php')[1]['data']['settings']['usage']['scans'] === $before, 'Refused scans are not counted');
     service_says([200, ['choices' => [['message' => ['content' => 'I cannot read this.']]], 'usage' => ['prompt_tokens' => 10, 'completion_tokens' => 5]]]); $scan = scan();
-    check($scan[0] === 422 && str_contains($scan[1]['error'], '没有读出') && http('card-scan.php')[1]['data']['settings']['usage']['scans'] === $before + 1, 'An unreadable card was processed, so it counts');
+    check($scan[0] === 422 && str_contains($scan[1]['error'], '未识别到') && http('card-scan.php')[1]['data']['settings']['usage']['scans'] === $before + 1, 'An unreadable card was processed, so it counts');
 
     // ---- bad uploads, the limit, one at a time, switched off for the whole site
     check(scan(ROOT_TOKEN, 3)[0] === 422, 'Two photos at most'); file_put_contents($base . '/not.jpg', 'not a picture');

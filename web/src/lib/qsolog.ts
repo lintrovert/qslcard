@@ -25,6 +25,7 @@ export async function loadLog() {
 export interface QsoFields {
   station_id: number; call: string; time_on: string; band: string; freq_hz: number | null; freq_rx_hz: number | null; mode: string; submode: string
   rst_sent: string; rst_rcvd: string; gridsquare: string; tx_pwr: string; dxcc: number | null; name: string; qth: string; comment: string; notes: string
+  extra: Record<string, string>   // further ADIF fields (backend LOGBOOK_EXTRA)
 }
 export interface Entity { adif: number; name: string }
 export interface QsoEdit { id: number; links: { card_id?: number; plan_id?: number; images?: number }; fields: QsoFields; stations: Station[]; bands: string[]; entities: Entity[] }

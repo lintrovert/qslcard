@@ -2,6 +2,7 @@
 // Tracking: carrier (detected from the number), number, status, history and an on-demand lookup when enabled.
 import { computed, onMounted, ref } from 'vue'
 import { ExternalLink, RefreshCw } from 'lucide-vue-next'
+import { ensureThirdParty, NOT_AUTHORIZED } from '@/lib/agreement'
 import { api } from '@/lib/api'
 import { t } from '@/lib/i18n'
 import { carrierName, detectCarrier, loadTracking, tracking, trackingStatuses, type TrackingDraft } from '@/lib/records'
@@ -45,6 +46,7 @@ function onNumber() {
 const canRefresh = computed(() => tracking.auto && props.cardId && draft.value.tracking_no.trim() && draft.value.carrier !== 'cn_letter')
 const lastChecked = computed(() => saved.value?.last_checked_at ? t('上次查询 {0}', [saved.value.last_checked_at + ' UTC']) + (saved.value.check_error ? ' · ' + t(saved.value.check_error) : '') : '')
 async function refresh() {
+  if (!(await ensureThirdParty())) { message.value = t(NOT_AUTHORIZED); return }
   checking.value = true; message.value = t('正在查询')
   try {
     if (props.beforeRefresh && !(await props.beforeRefresh())) { message.value = ''; return }

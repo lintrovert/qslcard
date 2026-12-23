@@ -37,7 +37,7 @@ type Tone = 'success' | 'warning' | 'danger' | 'neutral'
 const notes: Record<string, Record<string, [string, Tone]>> = {
   call: { exact: ['呼号一致', 'success'], variant: ['呼号前后缀不同', 'warning'], similar: ['呼号相似，请核对', 'danger'] },
   date: { same: ['日期一致', 'success'], near: ['日期差一天', 'warning'], swapped: ['日月可能写反', 'warning'], differ: ['日期不同', 'danger'] },
-  time: { same: ['时间一致', 'success'], near: ['时间接近', 'warning'], offset: ['时间差整小时，可能是当地时间', 'warning'], differ: ['时间不同', 'danger'] },
+  time: { same: ['时间一致', 'success'], near: ['时间接近', 'warning'], offset: ['时间相差整小时，可能为当地时间', 'warning'], differ: ['时间不同', 'danger'] },
   band: { same: ['波段一致', 'success'], differ: ['波段不同', 'danger'] },
   mode: { same: ['模式一致', 'success'], differ: ['模式不同', 'danger'] },
 }

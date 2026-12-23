@@ -45,7 +45,7 @@ function mail_provider_auth(string $provider, mixed $authType): string
     $methods = MAIL_PROVIDERS[$provider]['auth'];
     if ($authType === null) return in_array('password', $methods, true) ? 'password' : $methods[0];
     if (!is_string($authType) || !in_array($authType, $methods, true)) {
-        throw new InvalidArgumentException($provider === 'outlook' ? 'Outlook 邮箱只能用 Microsoft 账号授权（OAuth）发信。' : '这个邮箱不支持所选的登录方式。');
+        throw new InvalidArgumentException($provider === 'outlook' ? 'Outlook 邮箱仅支持使用 Microsoft 账号授权（OAuth）发信。' : '该邮箱不支持所选的登录方式。');
     }
     return $authType;
 }

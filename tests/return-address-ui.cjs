@@ -42,7 +42,7 @@ const { chromium } = require('./playwright.cjs');
         await route.fulfill({ json: { data } });
       });
       // the default address is edited in Settings → Shipping
-      await page.goto(`${base}/account#tab-shipping`);
+      await page.goto(`${base}/account#tab-address`);
       // the section is open by default on the Settings page
       await page.waitForFunction(() => document.getElementById('ownerSettings')?.open);
       await page.waitForFunction(() => document.getElementById('defaultReturnAddress')?.disabled === false);

@@ -94,7 +94,7 @@ async function toggleImage(image: Image) {
         <a id="publicGalleryLink" :hidden="!gallery?.enabled" href="/gallery" target="_blank" rel="noopener" class="inline-flex items-center gap-1 text-sm font-medium text-primary hover:underline">{{ t('查看公开页面') }}<ExternalLink class="size-3.5" /></a>
         <span id="publicGalleryStatus" role="status" aria-live="polite" class="text-sm text-muted-foreground">{{ galleryNote?.() || '' }}</span>
       </div>
-      <p class="text-xs leading-relaxed text-muted-foreground">{{ t('开放后，所有收卡图片默认公开（只显示呼号、收卡月份和 4 位网格），可在下方逐张隐藏。') }}</p>
+      <p class="text-xs leading-relaxed text-muted-foreground">{{ t('开放后，收卡图片默认公开，仅显示呼号、收卡月份和 4 位网格；可在下方逐张隐藏。') }}</p>
     </section>
 
     <!-- list -->

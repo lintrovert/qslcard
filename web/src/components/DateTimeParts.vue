@@ -7,15 +7,14 @@
 import { ref, watch } from 'vue'
 import { CalendarDays } from 'lucide-vue-next'
 import { computed } from 'vue'
-import { language, t as translate, untranslated } from '@/lib/i18n'
+import { language, t } from '@/lib/i18n'
 
 const model = defineModel<string>({ default: '' })
 const incomplete = defineModel<boolean>('invalid', { default: false })   // something typed but not a valid value
-const props = defineProps<{ idPrefix: string; required?: boolean; disabled?: boolean; timeOptional?: boolean; large?: boolean; chinese?: boolean }>()
-const t = (source: string) => (props.chinese ? untranslated(source) : translate(source))
+const props = defineProps<{ idPrefix: string; required?: boolean; disabled?: boolean; timeOptional?: boolean; large?: boolean }>()
 const limits = [4, 2, 2, 2, 2]
 // placeholders: 年 月 日 时 分 on Chinese pages, YYYY MM DD HH mm otherwise
-const placeholders = computed(() => (props.chinese || language.value === 'zh' ? ['年', '月', '日', '时', '分'] : ['YYYY', 'MM', 'DD', 'HH', 'mm']))
+const placeholders = computed(() => (language.value === 'zh' ? ['年', '月', '日', '时', '分'] : ['YYYY', 'MM', 'DD', 'HH', 'mm']))
 const names = ['Year', 'Month', 'Day', 'Hour', 'Minute']
 const labels = ['年', '月', '日', '时', '分']
 const parts = ref(['', '', '', '', ''])

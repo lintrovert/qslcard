@@ -17,8 +17,8 @@ try {
     if (!visitor_mail_known($kind) || $kind === 'receipt') throw new InvalidArgumentException('不支持的邮件类型。');
     $overview = visitor_mail_overview($pdo, $cardId, $planId);
     $mail = null; foreach ($overview['mails'] as $item) if ($item['kind'] === $kind) $mail = $item;
-    if (!$mail) throw new InvalidArgumentException('这条记录不适用此邮件。');
-    if ($mail['sent_at'] && ($input['confirm_resend'] ?? false) !== true) json_response(['error' => '此邮件已发送过，请确认后再补发。', 'code' => 'ALREADY_SENT'], 409);
+    if (!$mail) throw new InvalidArgumentException('该记录不适用此邮件。');
+    if ($mail['sent_at'] && ($input['confirm_resend'] ?? false) !== true) json_response(['error' => '此邮件已发送，请确认后再次发送。', 'code' => 'ALREADY_SENT'], 409);
     $target = $cardId ? 'card:' . $cardId : 'plan:' . $planId;
     $result = visitor_mail_send($pdo, $kind, $target, true);
     if ($result['status'] === 'sent') {

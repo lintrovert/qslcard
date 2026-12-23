@@ -28,7 +28,7 @@ async function run(label: string, action: () => Promise<string>) {
 }
 const initKey = () => run('正在生成', async () => { backup.state = await request({ action: 'init_key' }); return t('备份密钥已生成。请尽快通过 SSH 复制到离线安全位置。') })
 function create() {
-  if (!confirm(t('备份期间站点会短暂处于维护状态。现在开始备份？'))) return
+  if (!confirm(t('备份期间站点将短暂进入维护状态。确定开始备份？'))) return
   void run('正在备份并校验，请勿关闭页面', async () => { const d = await request({ action: 'create' }); backup.state = d; return t('备份完成并已校验：{0} 行。', [d.result?.rows]) })
 }
 const verify = (item: Backup) => run('正在校验', async () => { const d = await request({ action: 'verify', name: item.name }); backup.state = d; return t('校验通过：{0} 行。', [d.result?.rows]) })
@@ -55,7 +55,7 @@ onMounted(async () => {
 <template>
 <div id="backupSection" :hidden="!backup.shown">
   <SettingsCard id="backupDetails" collapsible open :title="t('数据备份')" :icon="Archive" @toggle="onBackupToggle">
-    <p class="text-xs leading-relaxed text-muted-foreground">{{ t('在服务器上生成全站加密备份（含所有账号的数据库、图片和加密配置），生成后立即独立校验。备份保存在网站目录之外，网页不能下载，也不能从网页恢复；恢复请按《备份与恢复》文档在服务器命令行操作。备份进行期间站点会短暂显示“正在备份维护”。') }}</p>
+    <p class="text-xs leading-relaxed text-muted-foreground">{{ t('在服务器上生成全站加密备份，包含所有账号的数据库、图片和加密配置，并在生成后立即校验。备份保存在网站目录之外，不支持网页下载或恢复；恢复方法见《备份与恢复》文档，需在服务器命令行中操作。备份期间站点显示“正在备份维护”。') }}</p>
     <p id="backupKeyState" class="flex items-start gap-2 rounded-lg bg-muted/50 px-3.5 py-2.5 text-sm empty:hidden"><KeyRound v-if="keyState" class="mt-0.5 size-4 shrink-0 text-muted-foreground" />{{ keyState }}</p>
     <div class="flex flex-wrap gap-2">
       <Button id="backupInitKey" :hidden="!backup.state || backup.state.key_ready || !backup.state.directory_ready" variant="outline" :disabled="backup.busy" @click="initKey"><KeyRound />{{ t('生成备份密钥') }}</Button>
@@ -64,7 +64,7 @@ onMounted(async () => {
     </div>
     <p id="backupStatus" role="status" aria-live="polite" :class="['text-sm empty:hidden', backup.error ? 'text-destructive' : 'text-muted-foreground']">{{ backup.status }}</p>
     <div id="backupList" class="grid gap-2">
-      <p v-if="backup.state && !backup.state.items?.length" class="text-xs text-muted-foreground">{{ t('还没有网页创建的备份。') }}</p>
+      <p v-if="backup.state && !backup.state.items?.length" class="text-xs text-muted-foreground">{{ t('暂无网页创建的备份。') }}</p>
       <div v-for="item in backup.state?.items || []" :key="item.name" class="grid gap-2 rounded-lg border px-3.5 py-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
         <div class="grid min-w-0 gap-1">
           <strong class="font-mono text-sm [overflow-wrap:anywhere]">{{ item.name }}</strong>

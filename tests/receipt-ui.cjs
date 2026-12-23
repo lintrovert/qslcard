@@ -33,7 +33,7 @@ const {chromium} = require('./playwright.cjs');
    assert.equal(await page.locator('thead th').count(),9);
    assert.match(await page.locator('#wlRows tr').first().locator('td').nth(2).textContent(),/14\.074391 MHz \/ 20 m.*RX 7\.076 MHz.*SSB/);
    assert.equal(await page.locator('.receipt-mark').count(),12);
-   const expected=[['还没有这条 QSO 的QSL卡图片','可在“收卡与图片”中上传'],['eQSL 已核对通过','不代表已收妥'],['尚未标记QSL卡收妥','上传图片不会自动标记收妥'],['已标记eQSL卡收妥','不代表QSL卡'],['已保存这条 QSO 的图片','不代表已收妥'],['没有核对通过的 eQSL','eQSL卡图片'],['已标记QSL卡收妥','不代表eQSL卡'],['尚未标记eQSL卡收妥','上传图片不会自动标记收妥']];
+   const expected=[['尚无该 QSO 的QSL卡图片','可在“收卡与图片”中上传'],['eQSL 已核对通过','不代表已收妥'],['尚未标记QSL卡收妥','上传图片不会自动标记收妥'],['已标记eQSL卡收妥','不代表QSL卡'],['已保存该 QSO 的图片','不代表已收妥'],['无核对通过的 eQSL','eQSL卡图片'],['已标记QSL卡收妥','不代表eQSL卡'],['尚未标记eQSL卡收妥','上传图片不会自动标记收妥']];
    for(let i=0;i<expected.length;i++){
     const mark=page.locator('.receipt-mark').nth(i);await mark.scrollIntoViewIfNeeded();await mark.focus();
     await page.waitForFunction(()=>!document.getElementById('receiptTooltip').hidden);

@@ -16,6 +16,7 @@ import DateTimeParts from '@/components/DateTimeParts.vue'
 const props = defineProps<{ qsoId: number }>()   // 0 = a new QSO
 const emit = defineEmits<{ saved: [result: EditResult, call: string, created: boolean] }>()
 const form = reactive({ station_id: '', call: '', time_on: '', band: '', freq_mhz: '', freq_rx_mhz: '', mode: '', submode: '', rst_sent: '', rst_rcvd: '', gridsquare: '', tx_pwr: '', dxcc: '', name: '', qth: '', comment: '', notes: '' })
+const extra = reactive<Record<string, string>>({}), extraOpen = ref(false)
 const meta = ref<QsoEdit | null>(null), loading = ref(true), saving = ref(false), message = ref(''), timeInvalid = ref(false)
 const entities = ref<Entity[]>([])
 const formEl = ref<HTMLFormElement>()
@@ -38,10 +39,16 @@ onMounted(async () => {
     storedTime = f.time_on
     Object.assign(form, { station_id: String(f.station_id), call: f.call, time_on: f.time_on.slice(0, 16), band: f.band, freq_mhz: mhz(f.freq_hz), freq_rx_mhz: mhz(f.freq_rx_hz),
       mode: f.mode, submode: f.submode, rst_sent: f.rst_sent, rst_rcvd: f.rst_rcvd, gridsquare: f.gridsquare, tx_pwr: f.tx_pwr, dxcc: f.dxcc ? String(f.dxcc) : '', name: f.name, qth: f.qth, comment: f.comment, notes: f.notes })
+    Object.assign(extra, f.extra); extraOpen.value = Object.values(f.extra).some(Boolean)
     void lookup()
   } catch (error) { message.value = (error as Error).message }
   finally { loading.value = false }
 })
+
+// 更多字段: ADIF name, label, longest
+const propagation = [['SAT', '卫星'], ['EME', '月面反射'], ['MS', '流星余迹'], ['ES', 'Es 层'], ['F2', 'F2 层'], ['TR', '对流层波导'], ['TEP', '跨赤道传播'], ['AUR', '极光'], ['AS', '飞机散射'], ['RS', '雨散射'], ['GWAVE', '地波'], ['LOS', '视距'], ['RPT', '中继台'], ['INTERNET', '互联网'], ['ECH', 'EchoLink']] as const
+const more: [name: string, label: string, max: number][] = [['SAT_NAME', '卫星', 30], ['SAT_MODE', '卫星模式', 10], ['STATE', '州 / 省代码', 20], ['CNTY', '县 / 市', 60], ['CQZ', 'CQ 分区', 2], ['ITUZ', 'ITU 分区', 2], ['IOTA', 'IOTA', 6], ['SOTA_REF', 'SOTA', 12], ['POTA_REF', 'POTA', 120], ['WWFF_REF', 'WWFF', 12], ['DARC_DOK', 'DOK', 20],
+  ['SIG', '活动名称', 30], ['SIG_INFO', '活动编号', 60], ['OPERATOR', '操作员呼号', 32], ['CONTEST_ID', '比赛', 40], ['STX', '发出序号', 6], ['SRX', '收到序号', 6], ['STX_STRING', '发出交换信息', 40], ['SRX_STRING', '收到交换信息', 40], ['MY_IOTA', '本台 IOTA', 6], ['MY_SOTA_REF', '本台 SOTA', 12], ['MY_POTA_REF', '本台 POTA', 120], ['MY_WWFF_REF', '本台 WWFF', 12]]
 
 // the entity the call sign points to, shown in the "from the call sign" option
 const guess = ref<{ adif: number; name: string } | null>(null)
@@ -57,10 +64,10 @@ async function lookup() {
 
 const notes = computed(() => {
   const m = meta.value, list: string[] = []
-  if (!props.qsoId) list.push(t('与已有记录同台站、同呼号、同波段、同模式且时间相差 50 分钟以内的不会重复添加。'))
+  if (!props.qsoId) list.push(t('台站、呼号、波段和模式与已有记录相同，且时间相差 50 分钟以内的记录不重复添加。'))
   if (!m) return list
-  if (m.links.card_id) list.push(t('这条 QSO 已有寄送记录 #{0}，修改呼号或时间后请核对寄送记录。', [m.links.card_id]))
-  else if (m.links.plan_id) list.push(t('这条 QSO 已有回卡安排，修改呼号或时间后请核对回卡安排。'))
+  if (m.links.card_id) list.push(t('该 QSO 已有寄送记录 #{0}，修改呼号或时间后请核对寄送记录。', [m.links.card_id]))
+  else if (m.links.plan_id) list.push(t('该 QSO 已有回卡安排，修改呼号或时间后请核对回卡安排。'))
   return list
 })
 
@@ -70,7 +77,7 @@ async function submit() {
   saving.value = true; message.value = ''
   const time = storedTime && storedTime.slice(0, 16) === form.time_on ? storedTime : form.time_on
   try {
-    const result = await saveQso(props.qsoId || null, { ...form, call: form.call.trim().toUpperCase(), time_on: time })
+    const result = await saveQso(props.qsoId || null, { ...form, call: form.call.trim().toUpperCase(), time_on: time, extra: { ...extra } })
     emit('saved', result, form.call.trim().toUpperCase(), !props.qsoId)
   } catch (error) { message.value = (error as Error).message }
   finally { saving.value = false }
@@ -128,6 +135,19 @@ async function submit() {
       <Field :label="t('备注')" for="qsoComment" class="sm:col-span-2"><Input id="qsoComment" v-model="form.comment" maxlength="255" autocomplete="off" /></Field>
       <Field :label="t('笔记')" for="qsoNotes" class="sm:col-span-2"><Textarea id="qsoNotes" v-model="form.notes" maxlength="1000" rows="3" /></Field>
     </div>
+    <details id="qsoMore" class="rounded-lg border px-4 py-3" :open="extraOpen">
+      <summary class="cursor-pointer text-sm font-medium">{{ t('更多字段') }}</summary>
+      <div class="mt-4 grid gap-4 sm:grid-cols-2">
+        <Field :label="t('传播方式')" for="qso_PROP_MODE">
+          <NativeSelect id="qso_PROP_MODE" v-model="extra.PROP_MODE">
+            <option value="">{{ t('未填写') }}</option>
+            <option v-if="extra.PROP_MODE && !propagation.some(p => p[0] === extra.PROP_MODE)" :value="extra.PROP_MODE">{{ extra.PROP_MODE }}</option>
+            <option v-for="[code, label] in propagation" :key="code" :value="code">{{ t(label) }}</option>
+          </NativeSelect>
+        </Field>
+        <Field v-for="[name, label, max] in more" :key="name" :label="t(label)" :for="'qso_' + name"><Input :id="'qso_' + name" v-model="extra[name]" :maxlength="max" autocomplete="off" /></Field>
+      </div>
+    </details>
     <p id="qsoEditorMessage" role="alert" class="min-h-5 text-sm text-destructive">{{ message }}</p>
     <div class="flex justify-end gap-2">
       <Button id="qsoSave" type="submit" :disabled="saving || !stations.length">{{ t(saving ? '正在保存' : '保存') }}</Button>

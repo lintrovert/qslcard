@@ -156,7 +156,7 @@ function notification_enqueue(PDO $pdo, int $cardId, ?array $notice): void
 function notification_update_draft(PDO $pdo, int $cardId, ?array $notice): void
 {
     $stmt = $pdo->prepare('SELECT * FROM qsl_card_notifications WHERE card_id=? FOR UPDATE'); $stmt->execute([$cardId]); $old = $stmt->fetch();
-    if ($old && $old['status'] !== 'draft') throw new InvalidArgumentException('通知已触发，不能再修改通知邮箱。');
+    if ($old && $old['status'] !== 'draft') throw new InvalidArgumentException('通知已触发，无法修改通知邮箱。');
     if ($old && $notice && $old['email'] === $notice['email'] && !$notice['request_key']) {
         $notice['request_key'] = $old['request_key'];
         if ($old['request_key']) $notice['language'] = $old['language'];

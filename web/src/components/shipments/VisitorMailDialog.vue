@@ -37,7 +37,7 @@ async function send(mail: Mail) {
   if (busy.value) return
   const again = !!mail.sent_at
   if (again && !confirm(t('“{0}”已发送过（{1}），确认再次发送给 {2}？', [t(mail.name), mail.sent_at === 'yes' ? t('时间未记录') : mail.sent_at!.slice(0, 16) + ' UTC', data.value?.email || '']))) return
-  if (!again && !confirm(t('现在把“{0}”发送给 {1}？', [t(mail.name), data.value?.email || '']))) return
+  if (!again && !confirm(t('将“{0}”发送给 {1}？', [t(mail.name), data.value?.email || '']))) return
   busy.value = mail.kind; error.value = ''; notice.value = ''
   try {
     data.value = await api<Overview>('/visitor-mails.php', { method: 'POST', body: JSON.stringify({ ...ids, kind: mail.kind, confirm_resend: again }) })
@@ -50,7 +50,7 @@ async function send(mail: Mail) {
 <template>
   <NativeDialog id="visitorMailDialog" v-model:open="open" :title="t('对方邮件')" :description="title" close-id="visitorMailClose">
     <div class="grid gap-3">
-      <p v-if="data" class="text-sm text-muted-foreground">{{ data.email ? t('收件人：{0}', [data.email]) : t('没有可用的收件邮箱。') }}</p>
+      <p v-if="data" class="text-sm text-muted-foreground">{{ data.email ? t('收件人：{0}', [data.email]) : t('无可用的收件邮箱。') }}</p>
       <p v-if="data && data.mail_ready === false" class="text-sm text-warning">{{ t('邮件服务尚未启用，无法发送。') }}</p>
       <div v-if="loading && !data" class="h-24 animate-pulse rounded-lg bg-muted" />
       <ul v-if="data" id="visitorMailList" class="divide-y rounded-lg border">
@@ -67,7 +67,7 @@ async function send(mail: Mail) {
             @click="send(mail)"
           >{{ busy === mail.kind ? t('正在发送') : t(mail.sent_at ? '补发' : '发送') }}</Button>
         </li>
-        <li v-if="!data.mails.length" class="px-3 py-4 text-center text-sm text-muted-foreground">{{ t('这条记录目前没有可发送的对方邮件。') }}</li>
+        <li v-if="!data.mails.length" class="px-3 py-4 text-center text-sm text-muted-foreground">{{ t('该记录暂无可发送的对方邮件。') }}</li>
       </ul>
       <p id="visitorMailError" role="alert" class="text-sm text-destructive empty:hidden">{{ error }}</p>
       <p id="visitorMailNotice" role="status" class="text-sm text-success empty:hidden">{{ notice }}</p>

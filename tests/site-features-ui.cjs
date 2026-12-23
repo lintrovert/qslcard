@@ -81,7 +81,7 @@ const order=Object.keys(defaults);
 
    // ---- all back to default: asks first
    const before=posts.length;
-   page.once('dialog',dialog=>{assert.equal(dialog.message(),'把所有站点功能恢复为默认设置？');void dialog.dismiss();});
+   page.once('dialog',dialog=>{assert.equal(dialog.message(),'将所有站点功能恢复为默认设置？');void dialog.dismiss();});
    await page.click('#siteFeaturesResetAll');await page.waitForTimeout(150);
    assert.equal(posts.length,before,'Dismissed: nothing sent');
    if(width===1280)await page.screenshot({path:path.join(os.tmpdir(),`qsl-site-features-${theme}.png`),fullPage:true});
@@ -111,11 +111,11 @@ const order=Object.keys(defaults);
    await page.goto(base+'/system#tab-site-features');await page.waitForSelector('#siteFeature_invites[data-enabled]');
    await page.click('#siteFeatureSwitch_widgets');await page.waitForFunction(()=>document.getElementById('siteFeatureSwitch_widgets')?.getAttribute('aria-checked')==='false');
    await page.goto(base+'/account#tab-widgets');await page.waitForSelector('#siteFeatureOff_widgets');
-   assert.equal((await page.textContent('#siteFeatureOff_widgets')).trim().replace(/\s+/g,' '),'“外站控件”已在站点功能中关闭，这里的设置暂不生效。 前往站点功能');
+   assert.equal((await page.textContent('#siteFeatureOff_widgets')).trim().replace(/\s+/g,' '),'“外站控件”已在站点功能中关闭，此处设置暂不生效。 前往站点功能');
    assert.equal(await page.getAttribute('#siteFeatureOff_widgets a','href'),'/system#tab-site-features');
    // …a member a plain note
    member=true;await page.reload();await page.waitForSelector('#siteFeatureOff_widgets');
-   assert.equal((await page.textContent('#siteFeatureOff_widgets')).trim(),'系统管理员已关闭“外站控件”，这里的设置暂不生效。');
+   assert.equal((await page.textContent('#siteFeatureOff_widgets')).trim(),'系统管理员已关闭“外站控件”，此处设置暂不生效。');
    assert.equal(await page.locator('#siteFeatureOff_widgets a').count(),0);
    if(width===390&&theme==='dark')await page.screenshot({path:path.join(os.tmpdir(),'qsl-site-features-note-member.png'),fullPage:true});
    // members never see 站点功能

@@ -58,14 +58,14 @@ async function saveEqsl() {
           <label class="flex items-center gap-3 text-sm font-medium"><Switch id="eqslEnabled" v-model="eqsl.enabled" />{{ t('接受 eQSL卡申请') }}</label>
           <div class="grid gap-3">
             <p class="text-sm font-medium">{{ t('不接受eQSL卡时的公开说明') }}</p>
-            <p class="text-xs leading-relaxed text-muted-foreground">{{ t('访客按自己选择的语言看到对应的说明；其他语言留空时使用系统自带的译文。') }}</p>
+            <p class="text-xs leading-relaxed text-muted-foreground">{{ t('说明按访客所选语言显示；未填写的语言使用系统内置译文。') }}</p>
             <Field v-for="[lang, name] in noticeLanguages" :key="lang" :label="name" :for="lang === 'zh' ? 'eqslNoticeText' : `eqslNotice_${lang}`">
               <Textarea :id="lang === 'zh' ? 'eqslNoticeText' : `eqslNotice_${lang}`" v-model="eqsl.notices[lang]" rows="3" maxlength="2000" :required="lang === 'zh'" :lang="lang" :placeholder="lang === 'zh' ? '' : eqsl.defaults[lang]" />
             </Field>
           </div>
           <div class="grid gap-1.5 border-t pt-4">
-            <label class="flex items-center gap-3 text-sm font-medium"><Switch id="eyeballRequiresCard" v-model="eqsl.eyeball" />{{ t('Eyeball 卡收到对方卡片后才寄出') }}</label>
-            <p class="text-xs leading-relaxed text-muted-foreground">{{ t('开启时，申请页提示访客先寄出卡片，并须填写寄出方式；关闭则可先寄出，寄出方式选填。') }}</p>
+            <label class="flex items-center gap-3 text-sm font-medium"><Switch id="eyeballRequiresCard" v-model="eqsl.eyeball" />{{ t('收到对方 Eyeball 卡后再寄出') }}</label>
+            <p class="text-xs leading-relaxed text-muted-foreground">{{ t('开启后，申请页提示访客先寄出卡片，并要求填写寄出方式；关闭后可先行寄出，寄出方式选填。') }}</p>
           </div>
           <div class="flex flex-wrap items-center gap-3">
             <Button type="submit">{{ t('保存接收设置') }}</Button>

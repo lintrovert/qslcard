@@ -22,7 +22,7 @@ async function send(commit: boolean) {
   return api<Report>('/cards-bulk.php', { method: 'POST', body })
 }
 async function run(commit: boolean) {
-  if (commit && !confirm(t('导入这些寄送记录？'))) return
+  if (commit && !confirm(t('导入以上寄送记录？'))) return
   busy.value = true; report.value = null; message.value = commit ? t('正在导入') : t('正在检查')
   try {
     report.value = await send(commit); message.value = ''
@@ -41,7 +41,7 @@ function template() {
 
 <template>
   <form id="cardCsvForm" class="grid gap-4" @submit.prevent>
-    <p class="text-sm text-muted-foreground">{{ t('必需的列：呼号、寄出日期、寄送地址；可选：回邮地址、留言、QSO编号（填写后关联日志中的该条 QSO，呼号必须一致）。相同呼号、寄出日期和地址的记录，以及已关联寄送记录的 QSO 会跳过，不会重复建立。支持 UTF-8 或 Excel 默认的中文编码。') }}</p>
+    <p class="text-sm text-muted-foreground">{{ t('必需列：呼号、寄出日期、寄送地址。可选列：回邮地址、留言、QSO编号（填写后关联日志中的对应 QSO，呼号须一致）。呼号、寄出日期和地址均相同的记录，以及已关联寄送记录的 QSO 将被跳过。支持 UTF-8 和 Excel 默认的中文编码。') }}</p>
     <Input id="cardCsvFile" type="file" accept=".csv,text/csv,text/plain" :aria-label="t('CSV 文件')" class="h-auto py-1.5" @change="choose" />
     <div class="flex flex-wrap gap-2">
       <Button id="cardCsvTemplate" variant="ghost" @click="template"><Download />{{ t('下载模板') }}</Button>

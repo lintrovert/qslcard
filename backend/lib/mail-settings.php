@@ -58,7 +58,7 @@ function mail_settings_validate(array $input, array $current, ?array $oauth = nu
         $mail['auth'] = $input['auth'];
         if ($mail['auth_type'] === 'oauth') {
             $google = $preset['oauth'] === 'google';   // whole sentences, so each one can be translated
-            if ($oauth === null || $oauth['provider'] !== $preset['oauth']) throw new InvalidArgumentException($google ? '请先用 Google 账号授权。' : '请先用 Microsoft 账号授权。');
+            if ($oauth === null || $oauth['provider'] !== $preset['oauth']) throw new InvalidArgumentException($google ? '请先使用 Google 账号授权。' : '请先使用 Microsoft 账号授权。');
             if ($oauth['status'] !== 'ok') throw new InvalidArgumentException($google ? 'Google 账号授权已失效，请重新授权。' : 'Microsoft 账号授权已失效，请重新授权。');
             // the authorized account signs in and is the sender; no password is kept
             $mail['auth'] = true; $mail['username'] = $oauth['email']; $mail['from_address'] = $oauth['email'];
@@ -91,7 +91,7 @@ function mail_settings_test(array $mail): void {
     try { if (!$mailer->smtpConnect()) throw new RuntimeException('connect'); }
     catch (Throwable $e) {
         for ($cause = $e; $cause; $cause = $cause->getPrevious()) if ($cause instanceof MailOAuthError) throw new InvalidArgumentException($cause->getMessage());
-        throw new InvalidArgumentException(($mail['auth_type'] ?? '') === 'oauth' ? '授权的账号无法登录 SMTP 服务器。请确认这个邮箱允许 SMTP 发信（Microsoft 365 需由组织管理员开启“经过身份验证的 SMTP”），或重新授权。'
+        throw new InvalidArgumentException(($mail['auth_type'] ?? '') === 'oauth' ? '授权的账号无法登录 SMTP 服务器。请确认该邮箱允许 SMTP 发信（Microsoft 365 需由组织管理员开启“经过身份验证的 SMTP”），或重新授权。'
             : '无法连接或登录 SMTP 服务器，请检查主机、端口、加密方式、用户名和授权码。');
     }
     finally { $mailer->smtpClose(); }

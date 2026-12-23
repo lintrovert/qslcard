@@ -19,9 +19,9 @@ function mail_template_kinds(): array
 {
     return [
         'request_new' => ['switchable' => true, 'enabled' => true, 'bilingual' => false,
-            'variables' => ['callsign' => '申请人呼号', 'station' => '本站呼号', 'site_name' => '站点名称', 'details' => '申请内容（类型、QSO、寄送方式、邮箱、留言）', 'reply_hint' => '回复提示（申请人留了邮箱时：直接回复即可联系申请人）', 'url' => '审核地址'], 'required' => [],
+            'variables' => ['callsign' => '申请人呼号', 'station' => '本站呼号', 'site_name' => '站点名称', 'details' => '申请内容（类型、QSO、寄送方式、邮箱、留言）', 'reply_hint' => '回复提示（申请人填写邮箱时：可直接回复联系申请人）', 'url' => '审核地址'], 'required' => [],
             'texts' => [
-                'zh' => ['[{station}] 新的换卡申请：{callsign}', "你好！\n\n{callsign} 提交了新的换卡申请：\n\n{details}\n\n{reply_hint}请登录本站审核：{url}"],
+                'zh' => ['[{station}] 新的换卡申请：{callsign}', "您好！\n\n{callsign} 提交了新的换卡申请：\n\n{details}\n\n{reply_hint}请登录本站审核：{url}"],
                 'en' => ['[{station}] New card request: {callsign}', "Hello,\n\n{callsign} has sent a new card request:\n\n{details}\n\n{reply_hint}Please sign in to review it: {url}"],
                 'ja' => ['[{station}] 新しいカード申請：{callsign}', "こんにちは。\n\n{callsign} から新しいカード申請が届きました：\n\n{details}\n\n{reply_hint}ログインして確認してください：{url}"],
                 'fr' => ['[{station}] Nouvelle demande de carte : {callsign}', "Bonjour,\n\n{callsign} a envoyé une nouvelle demande de carte :\n\n{details}\n\n{reply_hint}Connectez-vous pour l’examiner : {url}"],
@@ -30,25 +30,25 @@ function mail_template_kinds(): array
         // mails to the other station are all off by default (owner's choice: no unasked mail); each has a trigger point
         // and an optional delay, and is sent at most once (visitor-mails.php)
         'request_received' => ['switchable' => true, 'enabled' => false, 'bilingual' => false, 'visitor' => true,
-            'variables' => ['callsign' => '申请人呼号', 'station' => '本站呼号', 'site_name' => '站点名称', 'details' => '申请内容（类型、QSO、寄送方式）', 'owner_email' => '台站主人邮箱（访客的回复会送达这里）'], 'required' => [],
+            'variables' => ['callsign' => '申请人呼号', 'station' => '本站呼号', 'site_name' => '站点名称', 'details' => '申请内容（类型、QSO、寄送方式）', 'owner_email' => '台站所有者邮箱（接收访客回复）'], 'required' => [],
             'texts' => [
-                'zh' => ['{station} 已收到您的 QSL 换卡申请', "{callsign}，友台您好！\n\n感谢您的 QSL 换卡申请，我们已经收到，会尽快安排处理。\n\n{details}\n\n感谢与您的通联，期待再次在空中相遇！\n73！\n{station}\n{site_name}"],
+                'zh' => ['{station} 已收到您的 QSL 换卡申请', "{callsign}，友台您好！\n\n感谢您的 QSL 换卡申请，我们已收到，将尽快处理。\n\n{details}\n\n感谢与您的通联，期待再次在空中相遇！\n73！\n{station}\n{site_name}"],
                 'en' => ['{station} has received your QSL card request', "Hello {callsign},\n\nThank you for your QSL card request. We have received it and will handle it as soon as possible.\n\n{details}\n\nThank you for the QSO. We look forward to meeting you on the air again!\n73,\n{station}\n{site_name}"],
                 'ja' => ['{station} は QSL カード申請を受け付けました', "{callsign} 様\n\nQSL カードのご申請ありがとうございます。申請を受け付けました。できるだけ早く対応いたします。\n\n{details}\n\n交信ありがとうございました。またオンエアでお会いしましょう！\n73\n{station}\n{site_name}"],
                 'fr' => ['{station} a bien reçu votre demande de carte QSL', "Bonjour {callsign},\n\nMerci pour votre demande de carte QSL. Nous l’avons bien reçue et la traiterons dès que possible.\n\n{details}\n\nMerci pour le QSO. Au plaisir de vous retrouver sur l’air !\n73,\n{station}\n{site_name}"],
                 'ru' => ['{station} получила ваш запрос QSL-карточки', "Здравствуйте, {callsign}!\n\nСпасибо за запрос QSL-карточки. Мы его получили и обработаем как можно скорее.\n\n{details}\n\nСпасибо за QSO. Надеемся снова встретиться в эфире!\n73!\n{station}\n{site_name}"],
             ]],
         'eyeball_received' => ['switchable' => true, 'enabled' => false, 'bilingual' => false, 'visitor' => true,
-            'variables' => ['callsign' => '申请人呼号', 'station' => '本站呼号', 'site_name' => '站点名称', 'details' => '申请内容（类型、对方寄卡方式）', 'eyeball_note' => '“收到卡片后寄出”提示（关闭该设置时为空）', 'owner_email' => '台站主人邮箱（访客的回复会送达这里）'], 'required' => [],
+            'variables' => ['callsign' => '申请人呼号', 'station' => '本站呼号', 'site_name' => '站点名称', 'details' => '申请内容（类型、对方寄卡方式）', 'eyeball_note' => '“收到卡片后寄出”提示（关闭该设置时为空）', 'owner_email' => '台站所有者邮箱（接收访客回复）'], 'required' => [],
             'texts' => [
-                'zh' => ['{station} 已收到您的 Eyeball 卡申请', "{callsign}，友台您好！\n\n感谢您的 Eyeball 卡申请，我们已经收到，会尽快安排处理。\n\n{details}\n{eyeball_note}\n感谢您的 Eyeball 卡交换，期待您的来卡！\n73！\n{station}\n{site_name}"],
+                'zh' => ['{station} 已收到您的 Eyeball 卡申请', "{callsign}，友台您好！\n\n感谢您的 Eyeball 卡申请，我们已收到，将尽快处理。\n\n{details}\n{eyeball_note}\n感谢您的 Eyeball 卡交换，期待您的来卡！\n73！\n{station}\n{site_name}"],
                 'en' => ['{station} has received your Eyeball card request', "Hello {callsign},\n\nThank you for your Eyeball card request. We have received it and will handle it as soon as possible.\n\n{details}\n{eyeball_note}\nThank you for exchanging Eyeball cards. We look forward to your card!\n73,\n{station}\n{site_name}"],
                 'ja' => ['{station} は Eyeball カード申請を受け付けました', "{callsign} 様\n\nEyeball カードのご申請ありがとうございます。申請を受け付けました。できるだけ早く対応いたします。\n\n{details}\n{eyeball_note}\nEyeball カードの交換ありがとうございます。カードの到着を楽しみにしています！\n73\n{station}\n{site_name}"],
                 'fr' => ['{station} a bien reçu votre demande de carte Eyeball', "Bonjour {callsign},\n\nMerci pour votre demande de carte Eyeball. Nous l’avons bien reçue et la traiterons dès que possible.\n\n{details}\n{eyeball_note}\nMerci pour cet échange de cartes Eyeball. Au plaisir de recevoir votre carte !\n73,\n{station}\n{site_name}"],
                 'ru' => ['{station} получила ваш запрос карточки Eyeball', "Здравствуйте, {callsign}!\n\nСпасибо за запрос карточки Eyeball. Мы его получили и обработаем как можно скорее.\n\n{details}\n{eyeball_note}\nСпасибо за обмен карточками Eyeball. Ждём вашу карточку!\n73!\n{station}\n{site_name}"],
             ]],
         'card_mailed' => ['switchable' => true, 'enabled' => false, 'bilingual' => false, 'visitor' => true,
-            'variables' => ['callsign' => '对方呼号', 'card_id' => '卡片 ID', 'sent_date' => '寄出日期', 'confirm_url' => '签收确认链接', 'station' => '本站呼号', 'site_name' => '站点名称', 'owner_email' => '台站主人邮箱（访客的回复会送达这里）', 'tracking' => '物流信息整句（无单号时为空）'], 'required' => [],
+            'variables' => ['callsign' => '对方呼号', 'card_id' => '卡片 ID', 'sent_date' => '寄出日期', 'confirm_url' => '签收确认链接', 'station' => '本站呼号', 'site_name' => '站点名称', 'owner_email' => '台站所有者邮箱（接收访客回复）', 'tracking' => '物流信息整句（无单号时为空）'], 'required' => [],
             'texts' => [
                 'zh' => ['{station} 的 QSL 卡已寄出 - {card_id}', "{callsign}，友台您好！\n\n我们的 QSL 卡（编号 {card_id}）已于 {sent_date} 寄出，请留意查收。\n{tracking}\n收到卡片后，请扫描卡片上的二维码确认签收，也可以打开以下链接确认：\n{confirm_url}\n\n感谢与您的通联，期待再次在空中相遇！\n73！\n{station}\n{site_name}"],
                 'en' => ['{station} QSL card mailed - {card_id}', "Hello {callsign},\n\nOur QSL card (ID {card_id}) was mailed on {sent_date}.\n{tracking}\nWhen it arrives, please scan the QR code on the card to confirm receipt, or open this link:\n{confirm_url}\n\nThank you for the QSO. We look forward to meeting you on the air again!\n73,\n{station}\n{site_name}"],
@@ -57,9 +57,9 @@ function mail_template_kinds(): array
                 'ru' => ['{station}: QSL-карточка отправлена - {card_id}', "Здравствуйте, {callsign}!\n\nНаша QSL-карточка (номер {card_id}) отправлена {sent_date}.\n{tracking}\nКогда она придёт, отсканируйте QR-код на карточке или откройте ссылку, чтобы подтвердить получение:\n{confirm_url}\n\nСпасибо за QSO. Надеемся снова встретиться в эфире!\n73!\n{station}\n{site_name}"],
             ]],
         'receipt_reminder' => ['switchable' => true, 'enabled' => false, 'bilingual' => false, 'visitor' => true,
-            'variables' => ['callsign' => '对方呼号', 'card_id' => '卡片 ID', 'sent_date' => '寄出日期', 'confirm_url' => '签收确认链接', 'station' => '本站呼号', 'site_name' => '站点名称', 'owner_email' => '台站主人邮箱（访客的回复会送达这里）', 'days' => '已寄出天数'], 'required' => [],
+            'variables' => ['callsign' => '对方呼号', 'card_id' => '卡片 ID', 'sent_date' => '寄出日期', 'confirm_url' => '签收确认链接', 'station' => '本站呼号', 'site_name' => '站点名称', 'owner_email' => '台站所有者邮箱（接收访客回复）', 'days' => '已寄出天数'], 'required' => [],
             'texts' => [
-                'zh' => ['{station} 的 QSL 卡是否已收到？- {card_id}', "{callsign}，友台您好！\n\n我们于 {sent_date} 寄出的 QSL 卡（编号 {card_id}）已寄出 {days} 天，目前还没有收到您的签收确认。\n\n如果您已收到卡片，请扫描卡片上的二维码，或打开以下链接确认签收：\n{confirm_url}\n\n如果尚未收到，可能仍在邮寄途中，请耐心等待；如有疑问，欢迎回复本邮件联系我们。本提醒只发送一次。\n\n73！\n{station}\n{site_name}"],
+                'zh' => ['{station} 的 QSL 卡是否已收到？- {card_id}', "{callsign}，友台您好！\n\n我们于 {sent_date} 寄出的 QSL 卡（编号 {card_id}）已寄出 {days} 天，目前尚未收到您的签收确认。\n\n如果您已收到卡片，请扫描卡片上的二维码，或打开以下链接确认签收：\n{confirm_url}\n\n如果尚未收到，可能仍在邮寄途中，请耐心等待；如有疑问，欢迎回复本邮件联系我们。本提醒只发送一次。\n\n73！\n{station}\n{site_name}"],
                 'en' => ['Has the {station} QSL card arrived? - {card_id}', "Hello {callsign},\n\nOur QSL card (ID {card_id}) was mailed on {sent_date}, {days} days ago, and we have not yet seen a receipt confirmation.\n\nIf it has arrived, please scan the QR code on the card or open this link to confirm:\n{confirm_url}\n\nIf it has not arrived yet, it may still be in the post. If you have any questions, just reply to this e-mail. This reminder is sent only once.\n\n73,\n{station}\n{site_name}"],
                 'ja' => ['{station} の QSL カードは届きましたか？ - {card_id}', "{callsign} 様\n\n{sent_date} に発送した当局の QSL カード（番号 {card_id}）は発送から {days} 日が経ちましたが、まだ受取確認をいただいておりません。\n\nお受け取り済みでしたら、カードの QR コードを読み取るか、次のリンクから受取確認をお願いいたします。\n{confirm_url}\n\nまだ届いていない場合は、郵送中の可能性があります。ご不明な点はこのメールにご返信ください。このお知らせは一度だけお送りします。\n\n73\n{station}\n{site_name}"],
                 'fr' => ['La carte QSL de {station} est-elle arrivée ? - {card_id}', "Bonjour {callsign},\n\nNotre carte QSL (n° {card_id}) a été envoyée le {sent_date}, il y a {days} jours, et nous n’avons pas encore reçu de confirmation.\n\nSi elle est arrivée, scannez le QR code de la carte ou ouvrez ce lien pour confirmer :\n{confirm_url}\n\nSi elle n’est pas encore arrivée, elle est peut-être toujours en route. Pour toute question, répondez simplement à cet e-mail. Ce rappel n’est envoyé qu’une fois.\n\n73,\n{station}\n{site_name}"],
@@ -68,7 +68,7 @@ function mail_template_kinds(): array
         'receipt_alert' => ['switchable' => true, 'enabled' => false, 'bilingual' => false,
             'variables' => ['callsign' => '对方呼号', 'card_id' => '卡片 ID', 'sent_date' => '寄出日期', 'received_date' => '签收日期', 'message' => '对方留言（按设置显示全文或提示，无留言时为空）', 'station' => '本站呼号', 'site_name' => '站点名称'], 'required' => [],
             'texts' => [
-                'zh' => ['[{site_name}] 已签收：{callsign} {card_id}', "{callsign} 已扫码确认收到你寄出的 QSL 卡。\n\n编号：{card_id}\n呼号：{callsign}\n寄出日期：{sent_date}\n签收日期：{received_date}\n{message}\n—— {site_name}"],
+                'zh' => ['[{site_name}] 已签收：{callsign} {card_id}', "{callsign} 已扫码确认收到您寄出的 QSL 卡。\n\n编号：{card_id}\n呼号：{callsign}\n寄出日期：{sent_date}\n签收日期：{received_date}\n{message}\n—— {site_name}"],
                 'en' => ['[{site_name}] Received: {callsign} {card_id}', "{callsign} has scanned the QR code and confirmed receiving your QSL card.\n\nCard ID: {card_id}\nCall sign: {callsign}\nSent: {sent_date}\nReceived: {received_date}\n{message}\n— {site_name}"],
                 'ja' => ['[{site_name}] 受領：{callsign} {card_id}', "{callsign} が QR コードを読み取り、あなたの QSL カードの受領を確認しました。\n\nカード ID：{card_id}\nコールサイン：{callsign}\n発送日：{sent_date}\n受領日：{received_date}\n{message}\n—— {site_name}"],
                 'fr' => ['[{site_name}] Reçue : {callsign} {card_id}', "{callsign} a scanné le QR code et confirmé avoir reçu votre carte QSL.\n\nID de carte : {card_id}\nIndicatif : {callsign}\nEnvoyée le : {sent_date}\nReçue le : {received_date}\n{message}\n— {site_name}"],
@@ -86,7 +86,7 @@ function mail_template_kinds(): array
         'email_verification' => ['switchable' => false, 'enabled' => true, 'bilingual' => false,
             'variables' => ['code' => '验证码', 'station' => '本站呼号', 'site_name' => '站点名称'], 'required' => ['code'],
             'texts' => [
-                'zh' => ['{site_name} - 邮箱验证', "邮箱验证码：\n{code}\n\n请在账号设置的邮箱验证栏提交此验证码。验证码 10 分钟内有效，仅限使用一次。\n如果并非你本人操作，请忽略此邮件。不要向他人提供此验证码。"],
+                'zh' => ['{site_name} - 邮箱验证', "邮箱验证码：\n{code}\n\n请在账号设置的邮箱验证栏提交此验证码。验证码 10 分钟内有效，仅限使用一次。\n如非本人操作，请忽略此邮件。请勿向他人提供此验证码。"],
                 'en' => ['{site_name} - E-mail verification', "E-mail verification code:\n{code}\n\nEnter this code in the e-mail verification section of the account settings. It is valid for 10 minutes and can be used once.\nIf you did not request it, please ignore this e-mail. Do not share this code with anyone."],
                 'ja' => ['{site_name} - メールアドレスの確認', "メール確認コード：\n{code}\n\nアカウント設定のメール確認欄にこのコードを入力してください。コードの有効期限は 10 分で、1 回のみ使用できます。\n心当たりがない場合は、このメールを無視してください。このコードを他人に教えないでください。"],
                 'fr' => ['{site_name} - Vérification de l’adresse e-mail', "Code de vérification de l’adresse e-mail :\n{code}\n\nSaisissez ce code dans la section de vérification de l’e-mail des paramètres du compte. Il est valable 10 minutes et ne peut être utilisé qu’une fois.\nSi vous n’êtes pas à l’origine de cette demande, ignorez cet e-mail. Ne communiquez ce code à personne."],
@@ -95,7 +95,7 @@ function mail_template_kinds(): array
         'registration_code' => ['switchable' => false, 'enabled' => true, 'bilingual' => true,
             'variables' => ['code' => '验证码', 'site_name' => '站点名称'], 'required' => ['code'],
             'texts' => [
-                'zh' => ['{site_name} - 注册验证 / Sign-up verification', "注册验证码：\n{code}\n\n请在注册页面填写此验证码，10 分钟内有效，仅限使用一次。如果并非你本人操作，请忽略此邮件。"],
+                'zh' => ['{site_name} - 注册验证 / Sign-up verification', "注册验证码：\n{code}\n\n请在注册页面填写此验证码，10 分钟内有效，仅限使用一次。如非本人操作，请忽略此邮件。"],
                 'en' => ['{site_name} - Sign-up verification', "Sign-up code:\n{code}\n\nEnter this code on the sign-up page. It is valid for 10 minutes and can be used once. If you did not request it, please ignore this e-mail."],
                 'ja' => ['{site_name} - 登録確認', "登録確認コード：\n{code}\n\n登録ページにこのコードを入力してください。有効期限は 10 分で、1 回のみ使用できます。心当たりがない場合は、このメールを無視してください。"],
                 'fr' => ['{site_name} - Vérification d’inscription', "Code d’inscription :\n{code}\n\nSaisissez ce code sur la page d’inscription. Il est valable 10 minutes et ne peut être utilisé qu’une fois. Si vous n’êtes pas à l’origine de cette demande, ignorez cet e-mail."],
@@ -104,7 +104,7 @@ function mail_template_kinds(): array
         'password_reset' => ['switchable' => false, 'enabled' => true, 'bilingual' => false,
             'variables' => ['username' => '账号', 'link' => '重置密码链接', 'site_name' => '站点名称'], 'required' => ['link'],
             'texts' => [
-                'zh' => ['{site_name} - 密码找回', "账号：{username}\n\n请点击下面的链接设置新密码：\n{link}\n\n链接 30 分钟内有效，仅限使用一次。\n如非本人申请，请忽略此邮件，现有密码和登录不会因此改变。请勿把链接转发给他人。"],
+                'zh' => ['{site_name} - 密码找回', "账号：{username}\n\n请点击以下链接设置新密码：\n{link}\n\n链接 30 分钟内有效，仅限使用一次。\n如非本人申请，请忽略此邮件，现有密码和登录不会因此改变。请勿将链接转发给他人。"],
                 'en' => ['{site_name} - Password recovery', "Account: {username}\n\nOpen this link to set a new password:\n{link}\n\nThe link works for 30 minutes and only once.\nIf you did not request it, ignore this e-mail; your password and sign-ins stay as they are. Do not forward the link to anyone."],
                 'ja' => ['{site_name} - パスワードの再設定', "アカウント：{username}\n\n次のリンクを開いて新しいパスワードを設定してください：\n{link}\n\nリンクの有効期限は 30 分で、1 回のみ使用できます。\n心当たりがない場合は、このメールを無視してください。現在のパスワードとログインは変わりません。リンクを他人に転送しないでください。"],
                 'fr' => ['{site_name} - Récupération du mot de passe', "Compte : {username}\n\nOuvrez ce lien pour définir un nouveau mot de passe :\n{link}\n\nLe lien est valable 30 minutes et ne fonctionne qu’une fois.\nSi vous n’êtes pas à l’origine de cette demande, ignorez cet e-mail ; votre mot de passe et vos connexions restent inchangés. Ne transférez ce lien à personne."],
@@ -113,7 +113,7 @@ function mail_template_kinds(): array
         'password_changed' => ['switchable' => false, 'enabled' => true, 'bilingual' => false,
             'variables' => ['username' => '账号', 'site_name' => '站点名称'], 'required' => [],
             'texts' => [
-                'zh' => ['{site_name} - 登录密码已重置', "账号：{username}\n\n你的登录密码已通过邮箱重置，所有旧会话均已退出。请使用新密码重新登录。\n如非本人操作，请立即联系系统管理员，并检查邮箱安全。"],
+                'zh' => ['{site_name} - 登录密码已重置', "账号：{username}\n\n您的登录密码已通过邮箱重置，所有旧会话均已退出。请使用新密码重新登录。\n如非本人操作，请立即联系系统管理员，并检查邮箱安全。"],
                 'en' => ['{site_name} - Your password has been reset', "Account: {username}\n\nYour password was reset by e-mail and all earlier sessions were signed out. Please sign in with the new password.\nIf this was not you, contact the system administrator at once and check the security of your mailbox."],
                 'ja' => ['{site_name} - パスワードが再設定されました', "アカウント：{username}\n\nメールによりログインパスワードが再設定され、以前のセッションはすべてログアウトしました。新しいパスワードでログインしてください。\n心当たりがない場合は、すぐにシステム管理者に連絡し、メールボックスの安全を確認してください。"],
                 'fr' => ['{site_name} - Votre mot de passe a été réinitialisé', "Compte : {username}\n\nVotre mot de passe a été réinitialisé par e-mail et toutes les anciennes sessions ont été fermées. Connectez-vous avec le nouveau mot de passe.\nSi ce n’était pas vous, contactez immédiatement l’administrateur du système et vérifiez la sécurité de votre messagerie."],

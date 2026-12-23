@@ -53,8 +53,8 @@ const statusLine = computed(() => {
   if (error.value) return t(error.value)
   const d = data.value
   if (!d) return ''
-  if (!squares.value.length) return t('没有符合条件且带网格的 QSO。')
-  return t('{0} 个网格，{1} 条 QSO（共 {2} 条，其余没有网格）', [squares.value.length, d.located ?? 0, d.total ?? 0]) + (d.truncated ? ' · ' + t('只显示 QSO 最多的 {0} 个网格', [squares.value.length]) : '')
+  if (!squares.value.length) return t('暂无符合条件且带网格的 QSO。')
+  return t('{0} 个网格，{1} 条 QSO（共 {2} 条，其余无网格）', [squares.value.length, d.located ?? 0, d.total ?? 0]) + (d.truncated ? ' · ' + t('仅显示 QSO 最多的 {0} 个网格', [squares.value.length]) : '')
 })
 
 // ---- flat map ----

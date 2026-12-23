@@ -54,7 +54,7 @@ function account_mail_validate(array $input, ?array $current, bool $checkHost = 
         'host' => $input['host'] ?? '', 'port' => $input['port'] ?? 465, 'encryption' => $input['encryption'] ?? 'ssl', 'username' => $username,
         'password' => $input['password'] ?? '', 'from_address' => $username, 'from_name' => $input['from_name'] ?? '', 'reply_to' => '', 'timeout' => 15],
         $current ? ['transport' => 'smtp', 'auth' => true] + $current : [], $oauth);
-    if (!in_array($mail['port'], ACCOUNT_MAIL_PORTS, true)) throw new InvalidArgumentException('SMTP 端口只能是 465、587、25 或 2525。');
+    if (!in_array($mail['port'], ACCOUNT_MAIL_PORTS, true)) throw new InvalidArgumentException('SMTP 端口须为 465、587、25 或 2525。');
     if ($mail['encryption'] === 'none') throw new InvalidArgumentException('请使用 SSL/TLS 或 STARTTLS 加密连接。');
     if ($checkHost && $provider === 'custom') account_mail_check_host($mail['host']);   // the presets are the providers' own servers
     return ['provider' => $provider, 'auth_type' => $authType, 'host' => $mail['host'], 'port' => $mail['port'], 'encryption' => $mail['encryption'],
@@ -66,9 +66,9 @@ function account_mail_check_host(string $host): void
 {
     require_once __DIR__ . '/net-guard.php';
     $bare = trim($host, '[]');
-    if (strtolower(rtrim($bare, '.')) === 'localhost') throw new InvalidArgumentException('不能使用本机或私网地址作为发信服务器。');
+    if (strtolower(rtrim($bare, '.')) === 'localhost') throw new InvalidArgumentException('发信服务器不可使用本机或私网地址。');
     try { net_public_ips($bare); }
     catch (RuntimeException $error) {
-        throw new InvalidArgumentException($error->getMessage() === 'DNS unavailable' ? '找不到这个 SMTP 服务器，请检查服务器地址。' : '不能使用本机或私网地址作为发信服务器。');
+        throw new InvalidArgumentException($error->getMessage() === 'DNS unavailable' ? '未找到该 SMTP 服务器，请检查服务器地址。' : '发信服务器不可使用本机或私网地址。');
     }
 }

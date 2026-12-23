@@ -91,7 +91,7 @@ function card_scan_settings_input(array $data, array $current): array
     if (array_key_exists('key', $data)) {
         $key = is_string($data['key']) ? trim($data['key']) : '?';
         if (strlen($key) > 200 || preg_match('/[^\x21-\x7e]/', $key) || ($key !== '' && strlen($key) < 8)) throw new InvalidArgumentException('API 密钥格式不正确。');
-        if ($provider === 'mimo' && preg_match('/^t{1,2}p-/', $key)) throw new InvalidArgumentException('请填写 MiMo 按量付费的 API 密钥（sk- 开头），Token Plan 的密钥不能用在这里。');
+        if ($provider === 'mimo' && preg_match('/^t{1,2}p-/', $key)) throw new InvalidArgumentException('请填写 MiMo 按量付费的 API 密钥（sk- 开头），此处不支持 Token Plan 密钥。');
         $keys[$provider] = $key;
     }
     if ($enabled && $keys[$provider] === '') throw new InvalidArgumentException('开启拍照录卡前请填写 API 密钥。');
@@ -199,13 +199,13 @@ function card_scan_error(int $status, array $body = []): string
     return match (true) {
         $status === 0 => '识别服务暂时无法连接，请稍后重试。',
         $has('Arrearage|OUT_OF_SERVICE'), $status === 402 => '识别服务的账户欠费或余额不足，请充值后重试。',
-        $has('FreeTierOnly|Free allocated quota|free tier') => '识别服务的免费额度已用完，请在服务商控制台关闭“仅使用免费额度”或换一个型号。',
-        $has('data_?inspection|inappropriate content'), $status === 421 => '识别服务的内容审核没有通过这张图片。',
+        $has('FreeTierOnly|Free allocated quota|free tier') => '识别服务的免费额度已用完，请在服务商控制台关闭“仅使用免费额度”，或更换型号。',
+        $has('data_?inspection|inappropriate content'), $status === 421 => '该图片未通过识别服务的内容审核。',
         $status === 401, $has('invalid_?api_?key') => '识别服务拒绝访问，请检查 API 密钥。',
-        $status === 404, $has('model_?not_?(found|supported)|Model not exist|AccessDenied\.Unpurchased') => '识别服务没有为这个密钥开通所选型号，请在服务商控制台开通，或换一种识别方式。',
-        $status === 403 => '识别服务拒绝访问：这个密钥没有权限，或不允许从服务器所在地区访问。',
+        $status === 404, $has('model_?not_?(found|supported)|Model not exist|AccessDenied\.Unpurchased') => '识别服务未为该密钥开通所选型号，请在服务商控制台开通，或更换识别方式。',
+        $status === 403 => '识别服务拒绝访问：该密钥无权限，或不允许从服务器所在地区访问。',
         $status === 429 => '识别服务请求过于频繁，请稍后重试。',
-        $status === 400 => '识别服务无法处理这次请求，请换一张清晰的照片重试。',
+        $status === 400 => '识别服务无法处理本次请求，请更换清晰的照片重试。',
         default => '识别服务暂时不可用，请稍后重试。',
     };
 }
@@ -447,13 +447,13 @@ function card_scan_match(PDO $pdo, string $call, array $qsos): array
 function card_scan_run(PDO $pdo, array $jpegs, ?callable $http = null): array
 {
     $settings = card_scan_settings($pdo);
-    if (!card_scan_reserve($pdo, $settings['monthly_limit'])) throw new CardScanException('本月识别次数已达上限，可在用户设置 → 寄送中调整。', 429);
+    if (!card_scan_reserve($pdo, $settings['monthly_limit'])) throw new CardScanException('本月识别次数已达上限，可在用户设置 → 第三方接口中调整。', 429);
     try { [$card, $usage] = card_scan_read($settings, $jpegs, station_callsigns($pdo), $http); }
     catch (Throwable $error) { card_scan_refund($pdo); throw $error; }
     $pdo->prepare('UPDATE qsl_card_scan_usage SET prompt_tokens=prompt_tokens+?,completion_tokens=completion_tokens+? WHERE month=?')->execute([$usage['prompt_tokens'], $usage['completion_tokens'], gmdate('Y-m')]);
     // that photos left this site is recorded; what was on them is not
     business_audit($pdo, 'card_scan', 'qso', '', ['count' => count($jpegs), 'status' => $card === null ? 'empty' : 'read']);
-    if ($card === null) throw new CardScanException('没有读出有效内容，请换一张清晰、摆正的照片重试。', 422);
+    if ($card === null) throw new CardScanException('未识别到有效内容，请更换清晰、端正的照片重试。', 422);
     return ['card' => $card, 'matches' => card_scan_match($pdo, $card['call'], $card['qsos']), 'usage' => ['scans' => card_scan_usage($pdo)['scans'], 'limit' => $settings['monthly_limit']]];
 }
 

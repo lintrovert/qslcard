@@ -70,7 +70,7 @@ async function submit() {
     <form id="recoveryForm" :hidden="done" :aria-busy="busy ? 'true' : 'false'" @submit.prevent="submit">
       <fieldset id="recoveryFields" :disabled="busy || done" class="grid min-w-0 gap-4">
         <template v-if="mode === 'request'">
-          <p class="text-sm leading-relaxed text-muted-foreground">{{ t('填写账号或已验证邮箱，我们会把重置密码的链接发到已验证邮箱。') }}</p>
+          <p class="text-sm leading-relaxed text-muted-foreground">{{ t('填写账号或已验证邮箱，密码重置链接将发送至已验证邮箱。') }}</p>
           <Field :label="t('账号或已验证邮箱')" for="recoveryIdentifier">
             <Input id="recoveryIdentifier" v-model="identifier" autocomplete="username" autocapitalize="none" spellcheck="false" required maxlength="254" />
           </Field>

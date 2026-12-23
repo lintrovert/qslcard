@@ -66,7 +66,7 @@ async function pick(event: Event) {
 }
 function dropPending(index: number) { URL.revokeObjectURL(pending.value[index].url); pending.value.splice(index, 1) }
 async function deleteImage(image: Image) {
-  if (busy.value || !confirm(t('删除这张 QSL 图片？'))) return
+  if (busy.value || !confirm(t('删除此 QSL 图片？'))) return
   busy.value = true
   try { await api(`/card-images.php?id=${encodeURIComponent(image.id)}`, { method: 'DELETE' }); row.value!.local_receipt!.images = images.value.filter(i => i.id !== image.id) }
   catch (error) { say((error as Error).message) }

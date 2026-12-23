@@ -177,7 +177,7 @@ function audit_archive_query(string $log, array $query): array {
     };
     $from = $date($query['from'] ?? null); $to = $date($query['to'] ?? null);
     if ($from === null || $to === null) throw new InvalidArgumentException('请选择有效的开始和结束日期。');
-    if ($from > $to) throw new InvalidArgumentException('开始日期不能晚于结束日期。');
+    if ($from > $to) throw new InvalidArgumentException('开始日期不可晚于结束日期。');
     $before = $query['before'] ?? '';
     if (!is_string($before) || ($before !== '' && !preg_match('/^[1-9][0-9]{0,18}$/D', $before))) throw new InvalidArgumentException('操作记录筛选条件无效。');
     $filters = ['from' => $from . ' 00:00:00', 'to' => $to . ' 23:59:59', 'before' => $before === '' ? null : (int) $before];
@@ -207,7 +207,7 @@ function audit_archive_parts(PDO $pdo, string $log, array $filters): array {
     $s->execute(array_merge([$log, $filters['from'], $filters['to']], $filters['before'] !== null ? [$filters['before']] : []));
     $parts = $s->fetchAll(PDO::FETCH_ASSOC);
     if (array_sum(array_map(static fn(array $p): int => (int) $p['text_bytes'], $parts)) > AUDIT_ARCHIVE_READ_BYTES) {
-        throw new InvalidArgumentException('这段时间的归档记录太多，请缩短时间范围后再读取。');
+        throw new InvalidArgumentException('该时段的归档记录过多，请缩短时间范围后重试。');
     }
     return $parts;
 }

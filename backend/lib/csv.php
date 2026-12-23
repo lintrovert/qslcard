@@ -15,7 +15,7 @@ function csv_read(string $bytes, array $aliases, array $required, int $maxRows =
         if (!is_string($converted) || !mb_check_encoding($converted, 'UTF-8')) throw new InvalidArgumentException('CSV 文件编码无法识别，请另存为 UTF-8 编码的 CSV。');
         $bytes = $converted;
     }
-    if (trim($bytes) === '') throw new InvalidArgumentException('CSV 文件是空的。');
+    if (trim($bytes) === '') throw new InvalidArgumentException('CSV 文件为空。');
     $firstLine = strtok($bytes, "\n");
     $delimiter = ',';
     foreach ([';', "\t"] as $candidate) if (substr_count((string) $firstLine, $candidate) > substr_count((string) $firstLine, $delimiter)) $delimiter = $candidate;
@@ -45,7 +45,7 @@ function csv_read(string $bytes, array $aliases, array $required, int $maxRows =
         $rows[] = ['line' => $line, 'values' => $values];
     }
     fclose($stream);
-    if (!$rows) throw new InvalidArgumentException('CSV 中没有数据行。');
+    if (!$rows) throw new InvalidArgumentException('CSV 中无数据行。');
     return ['columns' => $columns, 'rows' => $rows];
 }
 

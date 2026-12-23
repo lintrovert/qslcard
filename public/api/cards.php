@@ -70,7 +70,7 @@ try {
 
         $qsoId = (int) ($data['qso_id'] ?? 0); $linkedQso = null;
         if ($qsoId > 0) {
-            if (!logbook_allowed()) json_response(['error' => '当前账号没有通联日志权限。'], 403);
+            if (!logbook_allowed()) json_response(['error' => '当前账号无通联日志权限。'], 403);
             qso_gallery_lock($pdo, qso_log_key($pdo), $qsoId);
             $linkedQso = logbook_qso($pdo, $qsoId);
             if (!$linkedQso || strtoupper($linkedQso['call_sign']) !== strtoupper(trim($data['call_sign']))) {
@@ -237,7 +237,7 @@ try {
         $managed = $pdo->prepare('SELECT plan_id FROM qsl_reply_cards WHERE card_id=?');
         $managed->execute([$id]);
         if ($managed->fetchColumn()) {
-            json_response(['error' => '此记录关联回卡申请，不能在这里删除；请在卡片寄送页处理该申请。'], 409);
+            json_response(['error' => '此记录已关联回卡申请，无法在此删除；请在卡片寄送页处理该申请。'], 409);
         }
         $pdo->beginTransaction();
         $old = $pdo->prepare('SELECT call_sign,record_no,status FROM qsl_cards WHERE id=? FOR UPDATE');

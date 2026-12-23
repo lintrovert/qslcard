@@ -85,7 +85,7 @@ onBeforeUnmount(() => { map?.remove(); map = null })
 const status = computed(() => {
   if (loadError.value) return t(loadError.value)
   if (loading.value) return t('正在读取')
-  return filtered.value.length ? '' : t(items.value.length ? '没有符合条件的卡片。' : '还没有公开的卡片。')
+  return filtered.value.length ? '' : t(items.value.length ? '暂无符合条件的卡片。' : '暂无公开的卡片。')
 })
 </script>
 

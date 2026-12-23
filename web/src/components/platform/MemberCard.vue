@@ -61,9 +61,9 @@ const caption = 'text-xs font-medium text-muted-foreground'
     <template v-if="!deleted">
       <div class="grid gap-3 md:grid-cols-2">
         <form :class="sub" @submit.prevent="act({ action: 'quota', id: user.id, mb: quota === '' ? null : Number(quota) })">
-          <span :class="[caption, 'flex items-center gap-1.5']"><HardDrive class="size-3.5" />{{ t('图片存储配额（MB，留空用默认，0 不限）') }}</span>
+          <span :class="[caption, 'flex items-center gap-1.5']"><HardDrive class="size-3.5" />{{ t('图片存储配额（MB；留空使用默认值，0 表示不限）') }}</span>
           <div class="flex gap-2">
-            <Input v-model="quota" type="number" min="0" max="1048576" step="1" :placeholder="t('默认 {0}', [defaultQuota])" :aria-label="t('图片存储配额（MB，留空用默认，0 不限）')" class="h-9" />
+            <Input v-model="quota" type="number" min="0" max="1048576" step="1" :placeholder="t('默认 {0}', [defaultQuota])" :aria-label="t('图片存储配额（MB；留空使用默认值，0 表示不限）')" class="h-9" />
             <Button type="submit" variant="outline" size="sm" class="h-9">{{ t('保存配额') }}</Button>
           </div>
           <small class="text-xs text-muted-foreground">{{ usage }}</small>

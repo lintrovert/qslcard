@@ -92,10 +92,10 @@ async function choose(remember: boolean) {
 <template>
   <AuthCard :title="t('管理员登录')" :icon="RadioTower">
     <p v-if="passwordChanged" class="login-notice mb-5 rounded-lg bg-success/10 px-3.5 py-2.5 text-sm text-success" role="status">{{ t('密码已更新，旧会话已退出，请使用新密码登录。') }}</p>
-    <p v-if="signedOutIdle && !pending" id="idleNotice" class="login-notice mb-5 rounded-lg bg-warning/12 px-3.5 py-2.5 text-sm text-warning" role="status">{{ t('一小时内没有操作，已自动退出，请重新登录。') }}</p>
+    <p v-if="signedOutIdle && !pending" id="idleNotice" class="login-notice mb-5 rounded-lg bg-warning/12 px-3.5 py-2.5 text-sm text-warning" role="status">{{ t('因一小时内无操作，已自动退出，请重新登录。') }}</p>
     <div v-if="pending" id="rememberPrompt" class="grid gap-4" role="group" aria-labelledby="rememberTitle">
       <p id="rememberTitle" class="text-base font-semibold">{{ t('保存登录信息？') }}</p>
-      <p class="text-sm leading-relaxed text-muted-foreground">{{ t('保存后，这台设备上的浏览器在 30 天内保持登录（每次使用都会顺延），直到你手动退出。不保存则一小时内没有操作就自动退出。公共或他人的设备请选择不保存。') }}</p>
+      <p class="text-sm leading-relaxed text-muted-foreground">{{ t('保存后，此设备的浏览器保持登录 30 天（每次使用后重新计算），直至手动退出；不保存时，一小时无操作即自动退出。公共设备或他人设备请选择不保存。') }}</p>
       <Button id="rememberYes" size="lg" class="w-full" :disabled="saving" @click="choose(true)">{{ t('保存，30 天内保持登录') }}</Button>
       <Button id="rememberNo" size="lg" variant="outline" class="w-full" :disabled="saving" @click="choose(false)">{{ t('不保存，一小时无操作自动退出') }}</Button>
       <p id="rememberError" role="alert" aria-live="polite" class="text-sm text-destructive empty:hidden">{{ error ? t(error) : '' }}</p>

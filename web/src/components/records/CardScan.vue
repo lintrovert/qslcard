@@ -6,6 +6,7 @@
 import { computed, nextTick, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { RouterLink } from 'vue-router'
 import { Camera, Check, Plus, RefreshCw, ScanText, X } from 'lucide-vue-next'
+import { ensureThirdParty, NOT_AUTHORIZED } from '@/lib/agreement'
 import { api } from '@/lib/api'
 import { checkNotes, loadScan, matchCard, readCard, SCAN_PHOTO_MB, SCAN_PHOTOS, type ScanMatch, type ScanState } from '@/lib/card-scan'
 import { t } from '@/lib/i18n'
@@ -75,13 +76,14 @@ function show(list: ScanMatch[]) {
 }
 async function read() {
   if (busy.value || !photos.value.length) return
-  busy.value = 'read'; seconds.value = 0; say(() => t('正在识别，已用 {0} 秒，请不要关闭窗口。', [seconds.value]))
+  if (!(await ensureThirdParty())) { say(() => t(NOT_AUTHORIZED), true); return }   // asked once per account, not per card
+  busy.value = 'read'; seconds.value = 0; say(() => t('正在识别，已用 {0} 秒，请勿关闭窗口。', [seconds.value]))
   const clock = window.setInterval(() => { seconds.value++ }, 1000)
   try {
     const result = await readCard(photos.value.map(p => p.blob))
     Object.assign(card, { call: result.card.call, grid: result.card.grid, entries: result.card.qsos.map(entry) })
     usage.value = result.usage; step.value = 'result'; show(result.matches)
-    say(card.call ? null : () => t('没有读出呼号，请填写后点“重新匹配”。'))
+    say(card.call ? null : () => t('未识别到呼号，请填写后点击“重新匹配”。'))
   } catch (error) { fail(error) }
   finally { window.clearInterval(clock); busy.value = '' }
 }
@@ -121,7 +123,7 @@ async function save() {
         const row = await api<{ local_receipt?: { type: string; id: number | null } | null }>('/qso-receipt.php', { method: 'POST', body: JSON.stringify({
           qso_id: m.qso_id, kind: 'paper', received: true, received_date: (m.received && m.received_date) || received.value, confirm_callsign: m.call_sign, ...(grid ? { incoming_grid: grid } : {}),
         }) })
-        if (!row.local_receipt?.id) throw new Error(t('收卡状态已保存，但不能保存图片。'))
+        if (!row.local_receipt?.id) throw new Error(t('收卡状态已保存，图片未能保存。'))
         p.target = { type: row.local_receipt.type, id: row.local_receipt.id }
       }
       while (p.images < photos.value.length) {
@@ -132,23 +134,23 @@ async function save() {
       p.done = true
     }
     const count = chosen.value.length
-    emit('saved'); reset(); say(() => t('已登记 {0} 的 {1} 条 QSO，可以继续拍下一张。', [calls, count]))
+    emit('saved'); reset(); say(() => t('已登记 {0} 的 {1} 条 QSO，可继续识别下一张。', [calls, count]))
   } catch (error) {
     const text = (error as Error).message
     if (started.value) emit('saved')
-    say(() => t('{0} 未完成：{1} 再点一次“登记收卡”会从这里继续。', [current, text]), true)
+    say(() => t('{0} 未完成：{1} 再次点击“登记收卡”可继续。', [current, text]), true)
   } finally { busy.value = '' }
 }
 const box = 'rounded-lg border bg-card'
 </script>
 
 <template>
-  <NativeDialog id="cardScanDialog" v-model:open="open" :title="t('拍照录卡')" :description="t('一次一张卡：正面和背面各拍一张')" size="lg" :locked="locked" persistent close-id="cardScanClose">
+  <NativeDialog id="cardScanDialog" v-model:open="open" :title="t('拍照录卡')" :description="t('每次识别一张卡片，正面和背面各一张照片')" size="lg" :locked="locked" persistent close-id="cardScanClose">
     <div class="grid gap-5" :aria-busy="!!busy">
       <!-- not set up yet -->
       <div v-if="state && !state.ready" id="cardScanSetup" class="grid justify-items-start gap-3 rounded-lg border border-dashed px-4 py-5 text-sm leading-relaxed">
-        <p>{{ t(state.site_enabled ? '拍照录卡还没有开启。先在用户设置 → 寄送中填写识别服务的 API 密钥并开启。' : '系统管理员已在站点功能中关闭拍照录卡。') }}</p>
-        <RouterLink v-if="state.site_enabled" to="/account#tab-shipping" class="font-medium text-primary hover:underline">{{ t('前往设置') }}</RouterLink>
+        <p>{{ t(state.site_enabled ? '拍照录卡尚未开启。请先在用户设置 → 第三方接口中填写识别服务的 API 密钥并开启。' : '系统管理员已在站点功能中关闭拍照录卡。') }}</p>
+        <RouterLink v-if="state.site_enabled" to="/account#tab-services" class="font-medium text-primary hover:underline">{{ t('前往设置') }}</RouterLink>
       </div>
 
       <template v-else-if="state">
@@ -163,17 +165,17 @@ const box = 'rounded-lg border bg-card'
               <button v-if="step === 'photos'" type="button" class="cardScanDrop absolute top-1.5 right-1.5 grid size-8 place-items-center rounded-full border bg-background/95 text-destructive shadow-sm" :disabled="!!busy" :aria-label="t('移除照片 {0}', [index + 1])" @click="dropPhoto(index)"><X class="size-4" /></button>
             </div>
             <label v-if="step === 'photos' && photos.length < SCAN_PHOTOS" class="grid aspect-[3/2] cursor-pointer content-center justify-items-center gap-2 rounded-lg border border-dashed px-2 text-center text-sm text-muted-foreground hover:border-primary hover:text-primary has-focus-visible:ring-[3px] has-focus-visible:ring-ring has-disabled:cursor-not-allowed has-disabled:opacity-60">
-              <Camera class="size-6" aria-hidden="true" /><span>{{ t(photos.length ? '再加一张（另一面）' : '拍照或选择图片') }}</span>
+              <Camera class="size-6" aria-hidden="true" /><span>{{ t(photos.length ? '添加另一面' : '拍照或选择图片') }}</span>
               <input id="cardScanFiles" type="file" accept="image/jpeg,image/png,image/webp" multiple class="sr-only" :disabled="!!busy" @change="pick">
             </label>
           </div>
-          <p v-if="step === 'photos'" class="text-xs leading-relaxed text-muted-foreground">{{ t('写有通联日期、时间的那一面最重要。拍清楚、摆正、避免反光，识别会更准。') }}</p>
+          <p v-if="step === 'photos'" class="text-xs leading-relaxed text-muted-foreground">{{ t('请务必拍摄写有通联日期和时间的一面。照片清晰、端正、无反光时识别更准确。') }}</p>
         </section>
 
         <!-- what was read -->
         <template v-if="step === 'result'">
           <section class="grid gap-3" aria-labelledby="cardScanReadTitle">
-            <div class="flex flex-wrap items-baseline gap-x-3"><h3 id="cardScanReadTitle" class="text-sm font-semibold">{{ t('识别结果') }}</h3><p class="text-xs text-muted-foreground">{{ t('可能有误，请对照照片修改。') }}</p></div>
+            <div class="flex flex-wrap items-baseline gap-x-3"><h3 id="cardScanReadTitle" class="text-sm font-semibold">{{ t('识别结果') }}</h3><p class="text-xs text-muted-foreground">{{ t('结果可能有误，请对照照片核对。') }}</p></div>
             <div class="grid gap-3 sm:grid-cols-2">
               <Field :label="t('对方呼号')" for="cardScanCall"><Input id="cardScanCall" v-model="card.call" maxlength="32" autocomplete="off" spellcheck="false" class="font-mono uppercase" :disabled="!!busy || started" /></Field>
               <Field :label="t('对方网格')" for="cardScanGrid"><Input id="cardScanGrid" v-model="card.grid" maxlength="8" autocomplete="off" spellcheck="false" class="font-mono uppercase" :aria-invalid="!gridOk" :disabled="!!busy || started" /></Field>
@@ -197,7 +199,7 @@ const box = 'rounded-lg border bg-card'
 
           <section class="grid gap-3" aria-labelledby="cardScanMatchTitle">
             <h3 id="cardScanMatchTitle" class="text-sm font-semibold">{{ t('日志中的 QSO') }}</h3>
-            <p v-if="edited" id="cardScanEdited" class="text-xs text-warning">{{ t('识别结果已修改，点“重新匹配”更新下面的列表。') }}</p>
+            <p v-if="edited" id="cardScanEdited" class="text-xs text-warning">{{ t('识别结果已修改，请点击“重新匹配”更新列表。') }}</p>
             <ul v-if="matches.length" id="cardScanMatches" class="grid gap-2">
               <li v-for="m in matches" :key="m.qso_id">
                 <label :class="[box, 'flex cursor-pointer items-start gap-3 px-3 py-2.5 text-sm has-checked:border-primary/60 has-checked:bg-primary/6 has-disabled:cursor-not-allowed']">
@@ -215,11 +217,11 @@ const box = 'rounded-lg border bg-card'
                 </label>
               </li>
             </ul>
-            <p v-else id="cardScanNone" class="rounded-lg border border-dashed px-4 py-5 text-sm leading-relaxed text-muted-foreground">{{ t('日志中没有找到对应的 QSO。请检查呼号和日期后重新匹配；如果日志里确实没有，请先在 LogBook 中新增这条 QSO。') }}</p>
+            <p v-else id="cardScanNone" class="rounded-lg border border-dashed px-4 py-5 text-sm leading-relaxed text-muted-foreground">{{ t('日志中未找到对应的 QSO。请核对呼号和日期后重新匹配；如日志中确无记录，请先在 LogBook 中新增。') }}</p>
             <div v-if="matches.length" class="grid gap-1.5 sm:max-w-xs">
               <DateParts v-model="received" id-prefix="cardScanReceived" required :label="t('收卡日期')" :labels="[t('收卡年份'), t('收卡月份'), t('收卡日')]" :disabled="!!busy || started" />
             </div>
-            <p v-if="chosen.length > 1" id="cardScanMany" class="text-xs text-muted-foreground">{{ t('照片会保存到选中的每一条 QSO。') }}</p>
+            <p v-if="chosen.length > 1" id="cardScanMany" class="text-xs text-muted-foreground">{{ t('照片将保存到所选的每条 QSO。') }}</p>
           </section>
         </template>
       </template>
@@ -232,7 +234,7 @@ const box = 'rounded-lg border bg-card'
       <span class="flex-1" />
       <Button v-if="step === 'photos'" id="cardScanRead" :disabled="!!busy || !photos.length" @click="read"><ScanText :class="busy === 'read' && 'animate-pulse'" />{{ t(busy === 'read' ? '正在识别' : '识别') }}</Button>
       <template v-else>
-        <Button id="cardScanAgain" variant="outline" :disabled="!!busy" @click="reset">{{ t('换一张卡') }}</Button>
+        <Button id="cardScanAgain" variant="outline" :disabled="!!busy" @click="reset">{{ t('更换卡片') }}</Button>
         <Button id="cardScanSaveReceipts" :disabled="!!busy || !chosen.length" @click="save"><Check />{{ t('登记收卡（{0} 条 QSO）', [chosen.length]) }}</Button>
       </template>
     </template>

@@ -18,7 +18,7 @@ function request_plan_for(PDO $pdo,int $id,bool $lock=false): array {
     $s=$pdo->prepare('SELECT * FROM qsl_reply_plans WHERE id=?'.($lock?' FOR UPDATE':''));$s->execute([$id]);$plan=$s->fetch();
     if(!$plan)throw new ReplyPlanConflict('申请已删除，请刷新。');
     if($plan['source']!==qso_log_key($pdo))throw new InvalidArgumentException('申请不属于本账号的日志。');
-    if(!in_array($plan['origin'],['receipt','extra'],true)&&!$permissions['requests'])throw new InvalidArgumentException('没有申请审核权限。');
+    if(!in_array($plan['origin'],['receipt','extra'],true)&&!$permissions['requests'])throw new InvalidArgumentException('无申请审核权限。');
     return $plan;
 }
 function request_bundle_members(PDO $pdo,int $leadId,bool $lock=false): array {
@@ -88,7 +88,7 @@ function request_bundle_block(array $lead,array $qso,?array $other,?array $card,
 /** Everything the details window shows for one request (members are opened through their lead). */
 function request_details(PDO $pdo,int $id): array {
     $plan=request_plan_for($pdo,$id);
-    if($plan['bundle_of'])throw new ReplyPlanConflict('该 QSO 已并入另一申请一并寄出，请打开那条申请。');
+    if($plan['bundle_of'])throw new ReplyPlanConflict('该 QSO 已并入另一申请一并寄出，请打开该申请。');
     $permissions=shipment_request_permissions();$source=$plan['source'];
     $members=request_bundle_members($pdo,(int)$plan['id']);$memberQsos=array_map('intval',array_column($members,'qso_id'));
     $qsos=[];
@@ -119,10 +119,10 @@ function request_details(PDO $pdo,int $id): array {
 function request_bundle_save(PDO $pdo,array $lead,$input): array {
     if(!is_array($input)||!in_array($input['cards']??null,['one','each'],true)||!is_array($input['qsos']??null)||!array_is_list($input['qsos'])||count($input['qsos'])>REQUEST_BUNDLE_LIMIT)throw new InvalidArgumentException('一并发卡的选择无效。');
     $ids=[];foreach($input['qsos'] as $qsoId){if(!is_int($qsoId)||$qsoId<1)throw new InvalidArgumentException('一并发卡的选择无效。');$ids[$qsoId]=$qsoId;}$ids=array_values($ids);
-    if($lead['bundle_of'])throw new ReplyPlanConflict('该 QSO 已并入另一申请一并寄出，请打开那条申请。');
-    if($lead['replied'])throw new ReplyPlanConflict('已寄出的申请不能再修改一并发卡。');
+    if($lead['bundle_of'])throw new ReplyPlanConflict('该 QSO 已并入另一申请一并寄出，请打开该申请。');
+    if($lead['replied'])throw new ReplyPlanConflict('已寄出的申请无法修改一并发卡。');
     $cards=$input['cards'];if(!$lead['qso_id'])$cards='each';
-    if($lead['qso_id']&&in_array((int)$lead['qso_id'],$ids,true))throw new InvalidArgumentException('申请本身的 QSO 不用再勾选。');
+    if($lead['qso_id']&&in_array((int)$lead['qso_id'],$ids,true))throw new InvalidArgumentException('申请本身的 QSO 无需勾选。');
     $permissions=shipment_request_permissions();$source=$lead['source'];
     $current=[];foreach(request_bundle_members($pdo,(int)$lead['id'],true) as $member)$current[(int)$member['qso_id']]=$member;
     [$rows,$names]=request_log_qsos($pdo,null,$ids);$qsos=[];foreach($rows as $row)$qsos[(int)$row['qso_id']]=$row;
@@ -130,20 +130,20 @@ function request_bundle_save(PDO $pdo,array $lead,$input): array {
     $added=0;$removed=0;
     foreach($ids as $qsoId){
         $q=$qsos[$qsoId]??null;if(!$q)throw new InvalidArgumentException('所选 QSO 不在日志中，请刷新后重新勾选。');
-        if(strcasecmp((string)$q['call_sign'],(string)$lead['call_sign'])!==0)throw new InvalidArgumentException('只能勾选同一呼号的 QSO。');
+        if(strcasecmp((string)$q['call_sign'],(string)$lead['call_sign'])!==0)throw new InvalidArgumentException('仅可勾选同一呼号的 QSO。');
         $s=$pdo->prepare('SELECT p.*,(SELECT COUNT(*) FROM qsl_reply_plans m WHERE m.bundle_of=p.id) AS members FROM qsl_reply_plans p WHERE p.source=? AND p.qso_id=? FOR UPDATE');$s->execute([$source,$qsoId]);$other=$s->fetch()?:null;
         $card=request_qso_cards($pdo,$source,[$qsoId])[$qsoId]??null;
         if($cards==='one'){
-            if($card)throw new InvalidArgumentException('已有卡片记录的 QSO 只能每个 QSO 一张卡；请改选“每个 QSO 一张卡”或取消勾选。');
+            if($card)throw new InvalidArgumentException('已有卡片记录的 QSO 仅支持每个 QSO 一张卡；请改选“每个 QSO 一张卡”或取消勾选。');
             $station=strtoupper(trim($names[(int)$q['station_id']]??''));
-            if((int)$q['station_id']!==(int)$lead['station_id']&&($station===''||$station!==$leadStation))throw new InvalidArgumentException('一张卡只能列出同一电台呼号的 QSO；其他电台的 QSO 请改选“每个 QSO 一张卡”。');
+            if((int)$q['station_id']!==(int)$lead['station_id']&&($station===''||$station!==$leadStation))throw new InvalidArgumentException('一张卡仅可列出同一电台呼号的 QSO；其他电台的 QSO 请改选“每个 QSO 一张卡”。');
         }
         if(isset($current[$qsoId]))continue;
         $block=request_bundle_block($lead,['call_sign'=>(string)$q['call_sign'],'qsl_sent'=>(string)$q['qsl_sent']],$other,$card,$permissions);
-        if($block==='sent')throw new InvalidArgumentException('所选 QSO 中有已寄出卡片的，不能再一并发卡；请刷新后重新勾选。');
+        if($block==='sent')throw new InvalidArgumentException('所选 QSO 中包含已寄出的卡片，无法一并发卡；请刷新后重新勾选。');
         if($block==='bundled')throw new InvalidArgumentException('所选 QSO 已并入另一申请一并寄出。');
-        if($block==='lead')throw new InvalidArgumentException('所选 QSO 自己的申请已带有一并发卡的 QSO，请先在那条申请中取消。');
-        if($block!=='')throw new InvalidArgumentException('没有申请审核权限。');
+        if($block==='lead')throw new InvalidArgumentException('所选 QSO 的申请已包含一并发卡的 QSO，请先在该申请中取消。');
+        if($block!=='')throw new InvalidArgumentException('无申请审核权限。');
         if($other){
             $pdo->prepare("UPDATE qsl_reply_plans SET bundle_of=?,approval=?,scheduled=?,replied=0,sync_status='none',sync_error='',notice_status=IF(notice_status='pending','none',notice_status),revision=revision+1 WHERE id=?")
                 ->execute([$lead['id'],$lead['approval'],(int)$lead['scheduled'],$other['id']]);
@@ -165,7 +165,7 @@ function request_bundle_save(PDO $pdo,array $lead,$input): array {
 
 /** Restores a declined request to review (反拒绝), with its envelope. */
 function request_restore(PDO $pdo,array $lead): void {
-    if($lead['approval']!=='declined'||$lead['replied']||!in_array($lead['origin'],['request','both','eyeball'],true))throw new ReplyPlanConflict('只有未同意的申请可以恢复待审核。');
+    if($lead['approval']!=='declined'||$lead['replied']||!in_array($lead['origin'],['request','both','eyeball'],true))throw new ReplyPlanConflict('仅未同意的申请可恢复为待审核。');
     $pdo->prepare("UPDATE qsl_reply_plans SET approval='pending',scheduled=0,replied=0,sync_status='none',sync_error='',revision=revision+1 WHERE id=?")->execute([$lead['id']]);
     request_bundle_follow($pdo,(int)$lead['id']);
 }
@@ -173,7 +173,7 @@ function request_restore(PDO $pdo,array $lead): void {
 /** Deletes a declined request. The other QSOs of its envelope: those added only for it are dropped, joined requests
  *  stand alone again. A card record already made for it stays, as an ordinary record. Runs inside the caller's transaction. */
 function request_delete(PDO $pdo,array $lead): void {
-    if($lead['approval']!=='declined'||$lead['replied']||!in_array($lead['origin'],['request','eyeball'],true))throw new ReplyPlanConflict('只有未同意的申请可以删除。');
+    if($lead['approval']!=='declined'||$lead['replied']||!in_array($lead['origin'],['request','eyeball'],true))throw new ReplyPlanConflict('仅未同意的申请可删除。');
     foreach(request_bundle_members($pdo,(int)$lead['id'],true) as $member){
         if($member['origin']==='extra')$pdo->prepare('DELETE FROM qsl_reply_plans WHERE id=?')->execute([$member['id']]);else request_bundle_release($pdo,$member);
     }

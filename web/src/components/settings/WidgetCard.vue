@@ -74,7 +74,7 @@ const select = (event: FocusEvent) => (event.target as HTMLInputElement | HTMLTe
             <Button :id="id('CopyUrl')" type="button" variant="outline" size="sm" class="h-9 shrink-0" @click="copy(url)">{{ t('复制链接') }}</Button>
           </div>
         </Field>
-        <Field :label="t('嵌入代码')" :for="id('Code')" :hint="t('粘贴到 QRZ.com 个人简介（Biography）编辑器的“源代码”模式，或任何网页的 HTML 中；请以纯文本复制。')">
+        <Field :label="t('嵌入代码')" :for="id('Code')" :hint="t('粘贴到 QRZ.com 个人简介（Biography）编辑器的“源代码”模式，或其他网页的 HTML 中；请以纯文本复制。')">
           <Textarea :id="id('Code')" :model-value="snippet" rows="3" readonly class="font-mono text-xs" @focus="select" />
         </Field>
         <div class="flex flex-wrap items-center gap-3">
@@ -92,7 +92,7 @@ const select = (event: FocusEvent) => (event.target as HTMLInputElement | HTMLTe
           </div>
         </div>
       </template>
-      <p v-else :id="id('NoStation')" class="text-sm text-muted-foreground">{{ t('还没有台站呼号，暂时不能生成控件链接。') }}</p>
+      <p v-else :id="id('NoStation')" class="text-sm text-muted-foreground">{{ t('尚未设置台站呼号，暂无法生成控件链接。') }}</p>
     </div>
   </SettingsCard>
 </template>

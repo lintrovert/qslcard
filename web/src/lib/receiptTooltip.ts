@@ -49,10 +49,10 @@ export function describe(key: string, label: string, value: unknown, problem?: R
   // the eQSL picture is the visitor's own proof, checked on the eQSL page
   if (key === 'eqsl_image') return value
     ? t('{0}：访客上传的 eQSL 已核对通过，可在“eQSL卡申请凭证”中查看；不代表已收妥。', [t(label)])
-    : t('{0}：这条 QSO 没有核对通过的 eQSL。', [t(label)])
+    : t('{0}：该 QSO 无核对通过的 eQSL。', [t(label)])
   if (key.endsWith('_image')) return value
-    ? t('{0}：本站已保存这条 QSO 的图片，可在“收卡与图片”中查看；不代表已收妥。', [t(label)])
-    : t('{0}：本站还没有这条 QSO 的QSL卡图片，可在“收卡与图片”中上传。', [t(label)])
+    ? t('{0}：本站已保存该 QSO 的图片，可在“收卡与图片”中查看；不代表已收妥。', [t(label)])
+    : t('{0}：本站尚无该 QSO 的QSL卡图片，可在“收卡与图片”中上传。', [t(label)])
   return value
     ? t(paper ? '{0}：日志已标记{1}收妥。图片状态独立显示；不代表eQSL卡也已收妥。' : '{0}：日志已标记{1}收妥。图片状态独立显示；不代表QSL卡也已收妥。', [t(label), t(kind)])
     : t('{0}：日志尚未标记{1}收妥。如已收到并核验，可在本行“收卡与图片”中更新；上传图片不会自动标记收妥。', [t(label), t(kind)])

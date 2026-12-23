@@ -26,8 +26,8 @@ export const router = createRouter({
     { path: '/system', name: 'system', component: () => import('./pages/SystemSettingsPage.vue'), meta: { title: '系统设置' } },
     { path: '/system.html', redirect: to => ({ path: '/system', query: to.query, hash: to.hash }) },
     // the mail templates are a tab of 用户设置 now (?kind= kept); old links and bookmarks open that tab
-    { path: '/notifications', redirect: to => ({ path: '/account', query: to.query, hash: '#tab-templates' }) },
-    { path: '/notifications.html', redirect: to => ({ path: '/account', query: to.query, hash: '#tab-templates' }) },
+    { path: '/notifications', redirect: to => ({ path: '/account', query: { kind: 'shipping', ...to.query }, hash: '#tab-templates' }) },
+    { path: '/notifications.html', redirect: to => ({ path: '/account', query: { kind: 'shipping', ...to.query }, hash: '#tab-templates' }) },
     // the account platform is part of 系统设置 now (the user list first); a member's invite codes are in 用户设置
     { path: '/platform', redirect: to => ({ path: '/account', query: to.query, hash: '#tab-platform' }) },
     { path: '/platform.html', redirect: to => ({ path: '/account', query: to.query, hash: '#tab-platform' }) },

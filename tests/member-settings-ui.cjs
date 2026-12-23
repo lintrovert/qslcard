@@ -40,7 +40,7 @@ const osm='https://tile.openstreetmap.org/{z}/{x}/{y}.png';
    await page.goto(base+'/account#tab-maps');await page.waitForSelector('#mapSourceChoice');
    await page.waitForFunction(()=>document.getElementById('mapUseSite')?.closest('fieldset')?.disabled===false);
    assert.equal(await page.isChecked('#mapUseSite'),true);
-   assert.match(await page.textContent('#mapSiteNote'),/天地图（墨卡托 \/ w）.*地图地址和密钥不会显示/);
+   assert.match(await page.textContent('#mapSiteNote'),/天地图（墨卡托 \/ w）.*地图地址和密钥不显示/);
    assert.equal(await page.locator('#mapSettings').isVisible(),false,'No tile fields while on the site map');
    assert.equal(await page.locator('#mapOverrides').isVisible(),false);
    const links=await page.locator('#mapKeyAdvice a').evaluateAll(as=>as.map(a=>[a.textContent.trim(),a.getAttribute('href'),a.target,a.rel]));
@@ -62,7 +62,7 @@ const osm='https://tile.openstreetmap.org/{z}/{x}/{y}.png';
    // ---- 邮件 → 发信邮箱
    await page.goto(base+'/account#tab-mail');await page.waitForSelector('#mailboxSection:not([hidden])');
    await page.waitForFunction(()=>document.getElementById('mailboxFields')?.disabled===false);
-   assert.equal(await page.isChecked('#mailboxSite'),true);assert.equal(await page.textContent('#mailboxSiteNote').then(s=>s.trim()),'邮件由本站的发信邮箱代发。');
+   assert.equal(await page.isChecked('#mailboxSite'),true);assert.equal(await page.textContent('#mailboxSiteNote').then(s=>s.trim()),'邮件由本站发信邮箱代发。');
    assert.equal(await page.locator('#mailboxTest').count(),0,'Nothing to test on the site mailbox');
    await page.click('label:has(#mailboxOwn)');await page.waitForSelector('#mailboxProvider');
    const fields=async()=>({host:await page.inputValue('#mailboxHost'),port:await page.inputValue('#mailboxPort'),enc:await page.inputValue('#mailboxEncryption'),
@@ -74,7 +74,7 @@ const osm='https://tile.openstreetmap.org/{z}/{x}/{y}.png';
    await page.selectOption('#mailboxProvider','outlook');
    assert.deepEqual([await page.inputValue('#mailboxHost'),await page.inputValue('#mailboxPort'),await page.inputValue('#mailboxEncryption')],['smtp-mail.outlook.com','587','tls'],'Outlook preset');
    assert.equal(await page.locator('#mailboxPassword').count(),0,'Outlook.com has no password box');assert.equal(await page.locator('#mailboxAuthPassword').count(),0,'Outlook.com signs in with OAuth only');
-   assert.match(await page.textContent('#mailboxGuide'),/不再接受用密码发信/);assert.match(await page.textContent('#mailboxOAuthMissing'),/系统管理员尚未开放 Microsoft 账号授权/);
+   assert.match(await page.textContent('#mailboxGuide'),/不再支持密码发信/);assert.match(await page.textContent('#mailboxOAuthMissing'),/系统管理员尚未开放 Microsoft 账号授权/);
    await page.selectOption('#mailboxProvider','office365');f=await fields();
    assert.deepEqual([f.host,f.port,f.enc,f.secret],['smtp.office365.com','587','tls','密码'],'Microsoft 365 opens on its password while no app is set up');assert.match(f.guide,/经过身份验证的 SMTP/);assert.match(f.guide,/默认关闭/);
    await page.selectOption('#mailboxProvider','gmail');f=await fields();
@@ -101,7 +101,7 @@ const osm='https://tile.openstreetmap.org/{z}/{x}/{y}.png';
 
    // ---- the system administrator: no map choice, mail pointed to 系统设置
    member=false;await page.goto(base+'/account#tab-maps');await page.reload();await page.waitForSelector('#mapSettings',{state:'visible'});
-   assert.equal(await page.locator('#mapSourceChoice').count(),0);assert.match(await page.textContent('#mapSettings'),/成员默认使用这里的地图，看不到地址和密钥/);
+   assert.equal(await page.locator('#mapSourceChoice').count(),0);assert.match(await page.textContent('#mapSettings'),/成员默认使用此地图，但无法查看地址和密钥/);
    await page.goto(base+'/account#tab-mail');await page.reload();await page.waitForSelector('#mailboxRootNote');
    assert.equal(await page.locator('#mailboxRootNote a').getAttribute('href'),'/system#tab-mail');assert.equal(await page.locator('#mailboxForm').count(),0);
    assert.deepEqual(errors,[]);await page.close();

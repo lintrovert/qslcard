@@ -166,7 +166,7 @@ PHP);
     oauth_check($site[1]['data']['oauth']['redirect_uri'] === 'http://127.0.0.1:' . $port . '/api/mail-oauth.php', 'Return address to register: ' . $site[2]);
     $refused = [
         [['action' => 'start', 'mailbox' => 'gmail', 'target' => 'site'], 'root-fixture', 422, '系统管理员尚未设置 Google 的 OAuth 应用。'],
-        [['action' => 'start', 'mailbox' => 'qq', 'target' => 'site'], 'root-fixture', 422, '这个邮箱不支持账号授权。'],
+        [['action' => 'start', 'mailbox' => 'qq', 'target' => 'site'], 'root-fixture', 422, '该邮箱不支持账号授权。'],
         [['action' => 'start', 'mailbox' => ['gmail'], 'target' => 'site'], 'root-fixture', 422, '请选择邮箱服务商。'],
         [['action' => 'start', 'mailbox' => 'gmail'], 'root-fixture', 422, '请选择要授权的发信邮箱。'],
         [['action' => 'start', 'mailbox' => 'gmail', 'target' => 'own'], 'root-fixture', 422, '系统管理员的邮件使用全站发信服务器。'],
@@ -235,11 +235,11 @@ PHP);
     $put = static fn(array $mail, string $who = 'root-fixture') => oauth_http('mail-settings.php', $mail, $who, 'PUT');
     $base = ['enabled' => true, 'transport' => 'smtp', 'from_name' => 'Site', 'reply_to' => '', 'timeout' => 15];
     $answer = $put($base + ['provider' => 'outlook', 'auth_type' => 'password', 'username' => 'me@outlook.com', 'password' => 'pw']);
-    oauth_check($answer[0] === 422 && $answer[1]['error'] === 'Outlook 邮箱只能用 Microsoft 账号授权（OAuth）发信。', 'Outlook.com only with OAuth: ' . $answer[2]);
+    oauth_check($answer[0] === 422 && $answer[1]['error'] === 'Outlook 邮箱仅支持使用 Microsoft 账号授权（OAuth）发信。', 'Outlook.com only with OAuth: ' . $answer[2]);
     $answer = $put($base + ['provider' => 'office365', 'auth_type' => 'oauth']);
-    oauth_check($answer[0] === 422 && $answer[1]['error'] === '请先用 Microsoft 账号授权。', 'OAuth of the same provider needed: ' . $answer[2]);
+    oauth_check($answer[0] === 422 && $answer[1]['error'] === '请先使用 Microsoft 账号授权。', 'OAuth of the same provider needed: ' . $answer[2]);
     $answer = $put($base + ['provider' => 'qq', 'auth_type' => 'oauth', 'username' => '1@qq.com', 'password' => 'x']);
-    oauth_check($answer[0] === 422 && $answer[1]['error'] === '这个邮箱不支持所选的登录方式。', 'QQ has no OAuth: ' . $answer[2]);
+    oauth_check($answer[0] === 422 && $answer[1]['error'] === '该邮箱不支持所选的登录方式。', 'QQ has no OAuth: ' . $answer[2]);
     $answer = $put($base + ['provider' => 'gmail', 'auth_type' => 'oauth', 'host' => 'evil.example', 'port' => 25, 'encryption' => 'none', 'username' => 'x@y.z', 'from_address' => 'spoof@else.example']);
     $data = $answer[1]['data'] ?? [];
     oauth_check($answer[0] === 200 && $data['provider'] === 'gmail' && $data['auth_type'] === 'oauth' && $data['host'] === 'smtp.gmail.com' && $data['port'] === 465 && $data['encryption'] === 'ssl', 'Gmail preset fixes the server: ' . $answer[2]);
@@ -414,7 +414,7 @@ PHP);
     $answer = oauth_http('mail-oauth.php', ['action' => 'apps', 'google' => ['client_id' => '', 'client_secret' => ''], 'microsoft' => ['client_id' => 'ms-client-id', 'client_secret' => '']], 'root-fixture', 'POST');
     oauth_check($answer[0] === 200 && $answer[1]['data']['apps']['google'] === ['client_id' => '', 'secret_set' => false] && $answer[1]['data']['available'] === ['microsoft'], 'Google app removed: ' . $answer[2]);
     $probe = oauth_http('oauth-probe.php?smtp=' . $smtpPort);
-    oauth_check(($probe[1]['data']['smtp_error'] ?? '') === '系统管理员已移除这个邮箱使用的 OAuth 应用，请改用其他发信方式。', 'Removed app reported: ' . $probe[2]);
+    oauth_check(($probe[1]['data']['smtp_error'] ?? '') === '系统管理员已移除该邮箱使用的 OAuth 应用，请改用其他发信方式。', 'Removed app reported: ' . $probe[2]);
     oauth_check(oauth_http('login-oauth.php', null, '')[1]['data']['providers'] === ['microsoft'], 'No Google sign-in without the app');
     $refused = oauth_http('login-oauth.php', ['action' => 'signin', 'provider' => 'google', 'browser' => $tabSecret()], '', 'POST');
     oauth_check($refused[0] === 422 && $refused[1]['error'] === '系统管理员尚未设置 Google 的 OAuth 应用。', 'Google sign-in refused without the app: ' . $refused[2]);

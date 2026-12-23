@@ -1,0 +1,1 @@
+import{f as e}from"./Button-DS1Ys2-g.js";var t=e(`chevron-right`,[[`path`,{d:`m9 18 6-6-6-6`,key:`mthhwq`}]]);export{t};

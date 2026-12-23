@@ -47,7 +47,7 @@ const csvOpen = ref(false)
 // a record made from a request is edited with its request
 function editPlan(planId: number | string) {
   const card = store.cards.find(item => String(item.plan?.id) === String(planId))
-  if (card) planner.value?.edit(card); else store.message = () => t('找不到对应申请，请刷新核对。')
+  if (card) planner.value?.edit(card); else store.message = () => t('未找到对应申请，请刷新核对。')
 }
 const fromField = ref<InstanceType<typeof DateParts>>(), toField = ref<InstanceType<typeof DateParts>>()
 
@@ -176,13 +176,13 @@ onMounted(async () => {
   const incomingPlan = String(route.query.incoming || '')
   if (incomingPlan) {
     const card = store.cards.find(item => String(item.plan?.id) === incomingPlan && item.plan?.origin === 'eyeball')
-    if (card) receiver.value?.edit(card, eyeballMailed(card) || ''); else store.message = () => t('找不到对应申请，请刷新核对。')
+    if (card) receiver.value?.edit(card, eyeballMailed(card) || ''); else store.message = () => t('未找到对应申请，请刷新核对。')
     return
   }
   const planId = String(route.query.edit || '')
   if (planId) {
     const card = store.cards.find(item => String(item.plan?.id) === planId)
-    if (card) planner.value?.edit(card); else store.message = () => t('找不到对应申请，请刷新核对。')
+    if (card) planner.value?.edit(card); else store.message = () => t('未找到对应申请，请刷新核对。')
     return
   }
   const id = String(route.query.card || '') || sessionStorage.getItem('qsl_print_card') || ''

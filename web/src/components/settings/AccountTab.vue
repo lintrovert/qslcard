@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// "Account & security": station grid, admin e-mail (+ verification code), password, other sign-ins and the
+// "Account & security": station grid, what the page puts after it (the stations and the return address), admin e-mail (+ verification code), password, other sign-ins and the
 // security log. Credential changes always need the current password. Rules as the old public/account.js,
 // account-verification.js and account-audit.js.
 import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
@@ -73,7 +73,7 @@ async function update(action: 'email' | 'password' | 'revoke_others' | 'revoke_s
     input.new_password = next.value; input.new_password_confirm = confirmNext.value
     if (!passwordValid(next.value)) { out.text = t(passwordMessage); return }
     if (next.value !== confirmNext.value) { out.text = t('两次新密码不一致。'); return }
-    if (next.value === current.value) { out.text = t('新密码不能与当前密码相同。'); return }
+    if (next.value === current.value) { out.text = t('新密码不可与当前密码相同。'); return }
   }
   busy.value = true; out.text = t('正在更新'); out.error = false
   if (sessions) { sessionList.generation++; sessionList.loading = false; sessionList.items = [] }
@@ -220,6 +220,8 @@ onBeforeUnmount(() => clearInterval(ticker))
       <div><Button id="accountReload" :hidden="!loadError" variant="outline" size="sm" @click="loadAccount"><RefreshCw />{{ t('重新读取') }}</Button></div>
       <p id="credentialAvailability" role="status" class="text-sm text-warning empty:hidden">{{ loaded && !editable ? t('当前为 Token 或本地开发模式，尚未安装可修改的管理员账号。') : '' }}</p>
     </SettingsCard>
+
+    <slot />
 
     <SettingsCard :title="t('管理员邮箱')" :icon="Mail">
       <form id="accountEmailForm" @submit.prevent="update('email')">

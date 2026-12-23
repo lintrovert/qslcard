@@ -9,7 +9,7 @@ require_once __DIR__.'/reply-sync.php';
 
 /** Approves an eQSL proof ($input: qso_id when the owner picks another QSO, received_date). */
 function receipt_approve(PDO $local,array $proof,array $input): array {
-    if($proof['source']!==qso_log_key($local))throw new InvalidArgumentException('这份凭证不属于本账号的日志。');
+    if($proof['source']!==qso_log_key($local))throw new InvalidArgumentException('该凭证不属于本账号的日志。');
     $id=filter_var($input['qso_id']??$proof['qso_id'],FILTER_VALIDATE_INT);if(!$id||$id<1)throw new InvalidArgumentException('请填写对应的 QSO 编号。');
     $date=$input['received_date']??gmdate('Y-m-d');if(!is_string($date))throw new InvalidArgumentException('收卡日期无效。');
     qso_gallery_lock($local,$proof['source'],$id);

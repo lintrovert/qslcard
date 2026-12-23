@@ -104,7 +104,7 @@ function mail_oauth_start(string $owner, string $mailbox): string
     if (!isset(MAIL_PROVIDERS[$mailbox])) throw new InvalidArgumentException('请选择邮箱服务商。');
     $preset = MAIL_PROVIDERS[$mailbox];
     $provider = $preset['oauth'] ?? null;
-    if ($provider === null) throw new InvalidArgumentException('这个邮箱不支持账号授权。');
+    if ($provider === null) throw new InvalidArgumentException('该邮箱不支持账号授权。');
     $app = mail_oauth_apps()[$provider] ?? null;
     if ($app === null) throw new InvalidArgumentException($provider === 'google' ? '系统管理员尚未设置 Google 的 OAuth 应用。' : '系统管理员尚未设置 Microsoft 的 OAuth 应用。');
     $settings = mail_oauth_providers()[$provider];
@@ -223,7 +223,7 @@ function mail_oauth_access_token(string $owner): array
     if ($row['status'] !== 'ok') throw new MailOAuthError('发信邮箱的授权已失效，请在设置中重新授权。');
     $settings = mail_oauth_providers()[$row['provider']] ?? null;
     $app = mail_oauth_apps()[$row['provider']] ?? null;
-    if ($settings === null || $app === null) throw new MailOAuthError('系统管理员已移除这个邮箱使用的 OAuth 应用，请改用其他发信方式。');
+    if ($settings === null || $app === null) throw new MailOAuthError('系统管理员已移除该邮箱使用的 OAuth 应用，请改用其他发信方式。');
     $refresh = vault_open('mail-oauth:' . $owner, $row['envelope'])['refresh_token'];
     $fields = ['grant_type' => 'refresh_token', 'refresh_token' => $refresh, 'client_id' => $app['client_id'], 'client_secret' => $app['client_secret']];
     if ($row['provider'] === 'microsoft') $fields['scope'] = $settings['scope'];

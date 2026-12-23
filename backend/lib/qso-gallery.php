@@ -30,7 +30,7 @@ function qso_gallery_local(PDO $pdo, array $row): array {
     $source=qso_log_key($pdo);$id=(int)$row['qso_id'];
     $s=$pdo->prepare('SELECT * FROM qsl_qso_receipts WHERE source=? AND qso_id=?');$s->execute([$source,$id]);$receipt=$s->fetch();
     if($receipt && (strcasecmp($receipt['call_sign'],$row['call_sign'])!==0 || $receipt['qso_time']!==$row['time_on'] || (int)$receipt['station_id']!==(int)$row['station_id'])) {
-        throw new InvalidArgumentException('本站收卡记录与这条 QSO 的呼号、通联时间或台站不一致，请核对后再修改，勿覆盖旧图片。');
+        throw new InvalidArgumentException('本站收卡记录与该 QSO 的呼号、通联时间或台站不一致，请核对后再修改，避免覆盖原有图片。');
     }
     $s=$pdo->prepare('SELECT c.id,c.call_sign,c.incoming_card_received,d.incoming_received_at,d.incoming_grid FROM qsl_card_qsos l JOIN qsl_cards c ON c.id=l.card_id LEFT JOIN qsl_incoming_details d ON d.card_id=c.id WHERE l.source=? AND l.qso_id=?');
     $s->execute([$source,$id]);$card=$s->fetch();

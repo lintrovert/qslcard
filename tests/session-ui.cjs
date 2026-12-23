@@ -55,7 +55,7 @@ const cookie=async context=>(await context.cookies('http://127.0.0.1:8090')).fin
   let out=false;await page.route('**/api/auth.php*',r=>{out=true;return r.fulfill({json:{data:{logged_out:true}}})});
   await page.evaluate(()=>sessionStorage.setItem('qsl_last_activity',String(Date.now()-61*60000)));await page.reload();
   await page.waitForURL(u=>new URL(u).pathname==='/login');await page.waitForSelector('#idleNotice');
-  assert.ok(out,'Server session ended too');assert.match(await page.textContent('#idleNotice'),/一小时内没有操作，已自动退出/);
+  assert.ok(out,'Server session ended too');assert.match(await page.textContent('#idleNotice'),/一小时内无操作，已自动退出/);
   assert.equal(await page.evaluate(()=>sessionStorage.getItem('qsl_admin_token')),null);
   // recent activity keeps it
   await page.evaluate(t=>{sessionStorage.setItem('qsl_admin_token',t);sessionStorage.setItem('qsl_session_mode','idle');sessionStorage.setItem('qsl_last_activity',String(Date.now()-50*60000));},TOKEN);

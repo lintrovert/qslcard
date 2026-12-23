@@ -8,7 +8,7 @@ require __DIR__ . '/../../backend/lib/logbook.php';
 handle_cors(); header('Cache-Control: no-store'); require_admin();
 if ($_SERVER['REQUEST_METHOD'] !== 'GET') json_response(['error' => '仅支持 GET。'], 405);
 try {
-    if (!logbook_allowed()) json_response(['error' => '当前账号没有通联日志权限。'], 403);
+    if (!logbook_allowed()) json_response(['error' => '当前账号无通联日志权限。'], 403);
     $resource = $_GET['resource'] ?? 'qso';
     if (!in_array($resource, ['qso', 'confirmation'], true)) json_response(['error' => '不支持的资源。'], 422);
     $query = ['page' => max(1, (int) ($_GET['page'] ?? 1)), 'per_page' => 25];

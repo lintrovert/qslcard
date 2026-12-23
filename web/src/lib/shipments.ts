@@ -300,7 +300,7 @@ function cell(value: unknown) {
 export const csv = (cards: ShipmentCard[]) =>
   '﻿' + [columns.map(([title]) => t(title)), ...cards.map(card => columns.map(([, value]) => value(card)))].map(row => row.map(cell).join(',')).join('\r\n') + '\r\n'
 export function download(cards: ShipmentCard[]) {
-  if (!cards.length) throw new Error(t('没有可导出的卡片。'))
+  if (!cards.length) throw new Error(t('暂无可导出的卡片。'))
   const href = URL.createObjectURL(new Blob([csv(cards)], { type: 'text/csv;charset=utf-8' }))
   const link = document.createElement('a'), now = new Date(), pad = (n: number) => String(n).padStart(2, '0')
   link.href = href; link.download = `QSL-${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}-${cards.length}.csv`

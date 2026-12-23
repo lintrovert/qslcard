@@ -2,8 +2,6 @@
 // LogBook: this site's log — QSO / received-confirmation rows with filters (call sign, UTC date-time range) and paging,
 // receipt marks with explanations, shortcuts to the receipt page and to shipping records, bulk shipping records for
 // selected QSOs, adding / editing / deleting QSOs, statistics, and ADIF / CSV / Excel / image tools.
-// Other pages can reuse it with their own four mark columns: `marks` (key, label) and `loadMarks` (QSO ids → one cell
-// per key). Such a page shows the QSO view only, without the tools; the `top` slot goes under the filters.
 // `embedded` (the QSO map): the QSO log only, filtered by the host page's own form (`filter`: call sign, station, band,
 // mode, UTC range) — no filter form, tools or row selection; `changed` tells the host a QSO was edited.
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
@@ -11,11 +9,10 @@ import { useRouter } from 'vue-router'
 import { DropdownMenuContent, DropdownMenuItem, DropdownMenuPortal, DropdownMenuRoot, DropdownMenuTrigger } from 'reka-ui'
 import { ArrowLeft, ArrowRight, BarChart3, Download, Ellipsis, FileSpreadsheet, FileUp, Pencil, Plus, RefreshCw, Search, Trash2, TriangleAlert } from 'lucide-vue-next'
 import { api, ApiError } from '@/lib/api'
-import { t as translate, untranslated } from '@/lib/i18n'
+import { t } from '@/lib/i18n'
 import { frequencyLabel, parseQsoDateTime } from '@/lib/qso'
 import { deleteQso, loadLog, log, type EditResult } from '@/lib/qsolog'
 import * as tooltip from '@/lib/receiptTooltip'
-import type { LoadMarks, MarkCell } from '@/lib/logMarks'
 import { site, siteLoaded } from '@/lib/site'
 import Button from '@/components/ui/Button.vue'
 import Field from '@/components/ui/Field.vue'
@@ -37,14 +34,9 @@ interface Row {
   receipt_indicators?: Record<string, unknown> & { errors?: Record<string, tooltip.ReceiptProblem> }
 }
 interface Meta { total?: number; total_pages?: number; has_more?: boolean }
-// cacheFirst: the page's own marks show from what is stored first, then refresh without a reload.
-// actionsLabel + the `actions` slot (row) replace the shipping-record column; such a page has no row selection.
-// chinese: the reusing page is not translated, so this page's own text stays in Chinese there too
 interface HostFilter { keyword?: string; station?: string; band?: string; mode?: string; since?: string; until?: string }
-const props = defineProps<{ marks?: { key: string; label: string }[]; loadMarks?: LoadMarks; cacheFirst?: boolean; actionsLabel?: string; chinese?: boolean; embedded?: boolean; filter?: HostFilter }>()
+const props = defineProps<{ embedded?: boolean; filter?: HostFilter }>()
 const emit = defineEmits<{ changed: [] }>()
-const t = (source: string, values: (string | number | null | undefined)[] = []) => (props.chinese ? untranslated(source, values) : translate(source, values))
-const custom = computed(() => !!props.marks?.length)
 
 const router = useRouter()
 const available = computed(() => !(siteLoaded.value && site.log_available === false))
@@ -56,27 +48,8 @@ const page = ref(1), loading = ref(true), error = ref('')
 const selected = ref(new Map<string, string>())
 const tool = ref<'' | 'adif' | 'csv' | 'stats' | 'export'>('')
 
-const receiptMarks = [['paper_image', 'QSL卡图片'], ['eqsl_image', 'eQSL卡图片'], ['paper_received', 'QSL卡收妥'], ['eqsl_received', 'eQSL卡收妥']] as const
-const marks = computed<(readonly [string, string])[]>(() => (custom.value ? props.marks!.map(m => [m.key, m.label] as const) : [...receiptMarks]))
-const headers = computed(() => ['呼号', '通联时间（UTC）', '频率 / 波段', '信号 / 收卡日期', ...marks.value.map(m => m[1]), props.actionsLabel || '寄送记录'])
-// custom mark columns: loaded after each page of rows ('cache' = this site's stored marks only, 'live' = read now;
-// with cacheFirst the stored ones are shown first and replaced when the live ones arrive)
-const cells = ref<Record<string, Record<string, MarkCell>>>({}), cellsError = ref('')
-async function loadCells(list: Row[], mine: number, phase: 'cache' | 'live', keep = false) {
-  if (!props.loadMarks) return
-  const ids = list.map(row => Number(row.qso_id ?? row.id)).filter(id => id > 0)
-  if (!keep) cells.value = {}
-  cellsError.value = ''
-  if (!ids.length) return
-  if (phase === 'live' && props.cacheFirst) {
-    try { const stored = await props.loadMarks(ids, true); if (mine === generation) cells.value = { ...stored, ...pick(cells.value, ids) } } catch { /* the live read below reports */ }
-  }
-  try { const data = await props.loadMarks(ids, phase === 'cache'); if (mine === generation) cells.value = { ...cells.value, ...(data || {}) } }
-  catch (err) { if (mine === generation) cellsError.value = (err as Error).message }
-}
-const pick = (from: Record<string, Record<string, MarkCell>>, ids: number[]) => Object.fromEntries(ids.filter(id => from[String(id)]).map(id => [String(id), from[String(id)]]))
-const cellOf = (row: Row, key: string) => cells.value[String(row.qso_id ?? row.id)]?.[key]
-
+const marks = [['paper_image', 'QSL卡图片'], ['eqsl_image', 'eQSL卡图片'], ['paper_received', 'QSL卡收妥'], ['eqsl_received', 'eQSL卡收妥']] as const
+const headers = ['呼号', '通联时间（UTC）', '频率 / 波段', '信号 / 收卡日期', ...marks.map(m => m[1]), '寄送记录']
 // UTC date-time filters: year / month / day hour : minute parts (DateTimeParts); a date alone also counts.
 const check = (value: string) => (value ? parseQsoDateTime(value, true) : null)
 
@@ -104,7 +77,6 @@ async function load(quiet = false): Promise<boolean> {
     if (mine !== generation) return false
     rows.value = Array.isArray(data?.rows) ? data.rows : []; meta.value = data?.meta || {}
     shownResource.value = kind; page.value = requested; displayed = requested
-    void loadCells(rows.value, mine, 'live', quiet)
     return true
   } catch (err) {
     if ((err as Error).name === 'AbortError' || mine !== generation) return false
@@ -123,7 +95,7 @@ function go(by: number) { page.value += by; void fetchPage() }
 const statusText = computed(() => {
   if (loading.value) return t('正在读取日志')
   if (error.value) return error.value
-  return rows.value.length ? t('共 {0} 条记录', [meta.value.total ?? rows.value.length]) : t('没有符合条件的记录')
+  return rows.value.length ? t('共 {0} 条记录', [meta.value.total ?? rows.value.length]) : t('暂无符合条件的记录')
 })
 const pages = computed(() => Math.max(1, meta.value.total_pages || 1))
 
@@ -138,25 +110,19 @@ function toggle(row: Row, on: boolean) {
 }
 // already received (received-card view, or a QSL / eQSL card marked received): the receipt page is for viewing
 const isReceived = (row: Row) => shownResource.value === 'confirmation' || row.receipt_indicators?.paper_received === true || row.receipt_indicators?.eqsl_received === true
-const markClass = (value: unknown) => (value === true ? 'receipt-yes' : value === false ? 'receipt-no' : value === 'note' ? 'receipt-note' : 'receipt-unknown')
-const markText = (value: unknown) => (value === true ? '✓' : value === false ? '×' : value === 'note' ? '!' : '—')
-// value and explanation of one mark: the receipt marks from the row itself, or a custom column's cell
-function markValue(row: Row, key: string): unknown {
-  return custom.value ? (cellOf(row, key)?.value ?? null) : row.receipt_indicators?.[key]
-}
+const markClass = (value: unknown) => (value === true ? 'receipt-yes' : value === false ? 'receipt-no' : 'receipt-unknown')
+const markText = (value: unknown) => (value === true ? '✓' : value === false ? '×' : '—')
+const markValue = (row: Row, key: string): unknown => row.receipt_indicators?.[key]
 function showTip(event: Event, key: string, label: string, row: Row) {
-  const text = custom.value
-    ? t(label) + t('：') + (cellOf(row, key)?.title || (cellsError.value ? t(cellsError.value) : t('正在读取')))
-    : tooltip.describe(key, label, row.receipt_indicators?.[key], row.receipt_indicators?.errors?.[key])
-  tooltip.show(event.currentTarget as HTMLElement, text)
+  tooltip.show(event.currentTarget as HTMLElement, tooltip.describe(key, label, markValue(row, key), row.receipt_indicators?.errors?.[key]))
 }
 
 // adding / editing / deleting QSOs: null = editor closed, 0 = new QSO, otherwise that QSO's number
 const editing = ref<number | null>(null), editNote = ref('')
-const editable = computed(() => log.visible && !custom.value)
+const editable = computed(() => log.visible)
 function saved(result: EditResult, callSign: string, created: boolean) {
   editing.value = null
-  editNote.value = result.state === 'unchanged' ? t('没有修改。') : t(created ? '已新增 {0}。' : '已保存 {0} 的修改。', [callSign])
+  editNote.value = result.state === 'unchanged' ? t('无修改。') : t(created ? '已新增 {0}。' : '已保存 {0} 的修改。', [callSign])
   void fetchPage(true); emit('changed')
 }
 async function remove(row: Row) {
@@ -171,10 +137,8 @@ async function remove(row: Row) {
 }
 // statistics and exports use the filter as typed (call sign, UTC range)
 const currentFilter = computed(() => ({ keyword: call.value.trim(), since: check(since.value)?.value || '', until: check(until.value)?.value || '' }))
-onMounted(() => { tooltip.mount(); void fetchPage(); if (!custom.value) void loadLog() })
-function refreshNow() { void fetchPage(); if (!custom.value) void loadLog() }
-// a page reusing this one can reload the rows (and their marks) after its own changes
-defineExpose({ reload: () => fetchPage() })
+onMounted(() => { tooltip.mount(); void fetchPage(); void loadLog() })
+function refreshNow() { void fetchPage(); void loadLog() }
 // embedded: the host page's query (applied filters) changed — back to page 1
 watch(() => JSON.stringify(props.embedded ? props.filter || {} : null), (now, before) => { if (props.embedded && now !== before) search() })
 onBeforeUnmount(() => { tooltip.unmount(); controller?.abort() })
@@ -186,12 +150,12 @@ const action = 'flex min-h-9 w-full items-center justify-center rounded-md borde
 <template>
   <div v-if="!available && !embedded" id="featureUnavailable" class="mx-auto mt-10 grid max-w-md justify-items-center gap-3 rounded-xl border bg-card p-8 text-center shadow-xs">
     <span class="grid size-12 place-items-center rounded-full bg-warning/15 text-warning"><TriangleAlert class="size-6" /></span>
-    <p class="font-medium">{{ t('当前账号没有通联日志权限。') }}</p>
+    <p class="font-medium">{{ t('当前账号无通联日志权限。') }}</p>
   </div>
   <div v-else-if="available" :id="embedded ? 'qsoMapLog' : undefined" class="mx-auto grid w-full max-w-7xl gap-5">
     <!-- filters -->
-    <form v-if="!embedded" id="wlFilter" ref="form" :class="['grid gap-3 rounded-xl border bg-card p-4 shadow-xs sm:grid-cols-2', custom ? '2xl:grid-cols-[minmax(0,1fr)_17.5rem_17.5rem_auto]' : '2xl:grid-cols-[10rem_minmax(0,1fr)_17.5rem_17.5rem_auto]']" novalidate @submit.prevent="search">
-      <Field v-if="!custom" :label="t('记录类型')" for="wlResource">
+    <form v-if="!embedded" id="wlFilter" ref="form" class="grid gap-3 rounded-xl border bg-card p-4 shadow-xs sm:grid-cols-2 2xl:grid-cols-[10rem_minmax(0,1fr)_17.5rem_17.5rem_auto]" novalidate @submit.prevent="search">
+      <Field :label="t('记录类型')" for="wlResource">
         <NativeSelect id="wlResource" v-model="resource" @change="search"><option value="qso">{{ t('QSO 日志') }}</option><option value="confirmation">{{ t('已收到QSL卡') }}</option></NativeSelect>
       </Field>
       <Field :label="t('呼号')" for="wlCall">
@@ -201,15 +165,15 @@ const action = 'flex min-h-9 w-full items-center justify-center rounded-md borde
         </div>
       </Field>
       <Field :label="t('起始通联时间（UTC）')" for="wlSinceYear">
-        <DateTimeParts id-prefix="wlSince" v-model="since" time-optional :chinese="props.chinese" />
+        <DateTimeParts id-prefix="wlSince" v-model="since" time-optional />
       </Field>
       <Field :label="t('结束通联时间（UTC）')" for="wlUntilYear">
-        <DateTimeParts id-prefix="wlUntil" v-model="until" time-optional :chinese="props.chinese" />
+        <DateTimeParts id-prefix="wlUntil" v-model="until" time-optional />
       </Field>
       <div class="flex items-end gap-2 sm:col-span-2 2xl:col-span-1">
         <Button type="submit" class="flex-1 2xl:flex-none"><Search />{{ t('查询') }}</Button>
         <Button id="wlRefresh" variant="outline" size="icon" :disabled="loading || syncing" :title="t('刷新最新日志')" :aria-label="t('刷新最新日志')" @click="refreshNow"><RefreshCw :class="(loading || syncing) && 'animate-spin'" /></Button>
-        <DropdownMenuRoot v-if="log.visible && !custom">
+        <DropdownMenuRoot v-if="log.visible">
           <DropdownMenuTrigger as-child>
             <Button id="toolsMenu" variant="outline" size="icon" :title="t('更多工具')" :aria-label="t('更多工具')"><Ellipsis /></Button>
           </DropdownMenuTrigger>
@@ -225,9 +189,8 @@ const action = 'flex min-h-9 w-full items-center justify-center rounded-md borde
       </div>
     </form>
 
-    <slot name="top" />
 
-    <BulkBar v-if="!custom && !embedded" v-model="selected" @created="fetchPage()" />
+    <BulkBar v-if="!embedded" v-model="selected" @created="fetchPage()" />
 
     <!-- log -->
     <section class="overflow-hidden rounded-xl border bg-card shadow-xs">
@@ -235,7 +198,6 @@ const action = 'flex min-h-9 w-full items-center justify-center rounded-md borde
         <h2 v-if="embedded" class="text-sm font-medium">{{ t('QSO 日志') }}</h2>
         <p id="wlStatus" role="status" :class="['text-sm', error ? 'text-destructive' : 'text-muted-foreground']">
           {{ statusText }}
-          <template v-if="cellsError"> · <span class="text-destructive">{{ t(cellsError) }}</span></template>
           <template v-if="editNote"> · <span id="logEditNote" class="text-foreground">{{ editNote }}</span></template>
         </p>
         <Button v-if="editable" id="logAdd" variant="outline" size="sm" class="ml-auto" @click="editing = 0"><Plus />{{ t('新增 QSO') }}</Button>
@@ -250,7 +212,7 @@ const action = 'flex min-h-9 w-full items-center justify-center rounded-md borde
           <tbody id="wlRows" :inert="loading" :class="['divide-y max-md:block', loading && 'opacity-60']">
             <tr v-for="(row, index) in rows" :key="row.id || index" class="transition-colors hover:bg-muted/40 max-md:flex max-md:flex-wrap max-md:items-center max-md:gap-x-3 max-md:gap-y-1.5 max-md:px-4 max-md:py-3">
               <td :class="[cell, 'font-mono text-[15px] font-semibold tracking-wide whitespace-nowrap md:pl-4 max-md:order-1']">
-                <label v-if="!custom && !embedded && shownResource === 'qso' && row.id && !row.card_id && !row.plan_id" class="wl-select mr-2 inline-flex align-[-2px]" :title="t('选择')">
+                <label v-if="!embedded && shownResource === 'qso' && row.id && !row.card_id && !row.plan_id" class="wl-select mr-2 inline-flex align-[-2px]" :title="t('选择')">
                   <input type="checkbox" class="size-4 accent-primary" :value="String(row.id)" :checked="selected.has(String(row.id))" :aria-label="t('选择 {0}', [row.call])" @change="toggle(row, ($event.target as HTMLInputElement).checked)">
                 </label>{{ row.call || row.callsign }}</td>
               <td :class="[cell, 'text-xs whitespace-nowrap text-muted-foreground tabular-nums max-md:order-2']">{{ row.qso_date }}</td>
@@ -261,7 +223,7 @@ const action = 'flex min-h-9 w-full items-center justify-center rounded-md borde
                   <span :class="[caption, 'text-[11px]']">{{ t(label) }}</span>
                   <span
                     :class="['receipt-mark', markClass(markValue(row, key))]" tabindex="0" role="img" :data-mark="key"
-                    :aria-label="t(label) + t('：') + (custom && cellOf(row, key)?.title ? cellOf(row, key)!.title : t(markValue(row, key) === true ? '是' : markValue(row, key) === false ? '否' : '未知'))"
+                    :aria-label="t(label) + t('：') + t(markValue(row, key) === true ? '是' : markValue(row, key) === false ? '否' : '未知')"
                     @mouseenter="showTip($event, key, label, row)" @focus="showTip($event, key, label, row)" @click="showTip($event, key, label, row)"
                     @mouseleave="tooltip.delayHide" @blur="tooltip.delayHide"
                   >{{ markText(markValue(row, key)) }}</span>
@@ -270,8 +232,7 @@ const action = 'flex min-h-9 w-full items-center justify-center rounded-md borde
               <td :class="[cell, 'max-md:order-6 max-md:basis-full']">
                 <!-- both views: the QSO's receipt page (card photos, receipt status) and its shipping record -->
                 <div class="flex justify-center max-md:justify-start">
-                  <slot v-if="$slots.actions" name="actions" :row="row" />
-                  <div v-else class="wl-row-actions grid w-36 max-w-full auto-rows-fr gap-1.5 max-md:w-44">
+                  <div class="wl-row-actions grid w-36 max-w-full auto-rows-fr gap-1.5 max-md:w-44">
                     <template v-if="row.id || row.qso_id">
                       <a :href="`/qso-receipt?qso_id=${encodeURIComponent(String(row.qso_id ?? row.id))}`" :class="[action, isReceived(row) && 'border-success/40 text-success']">{{ t(isReceived(row) ? '查看收卡信息' : '收卡与图片') }}</a>
                       <a v-if="row.card_id" :href="`/shipments?record=${encodeURIComponent(row.card_id)}`" :class="[action, 'text-primary']">{{ t('修改寄送记录 #{0}', [row.card_id]) }}</a>

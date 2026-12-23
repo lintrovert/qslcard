@@ -124,7 +124,7 @@ const badge = 'grid size-7 shrink-0 place-items-center rounded-md [&_svg]:size-4
         <Textarea id="returnAddress" v-model="form.return_address" rows="2" maxlength="2000" :placeholder="t('留空使用默认地址')" />
         <template #hint>
           <span id="returnAddressPreview" class="block whitespace-pre-line">{{ returnPreview }}</span>
-          <a href="/account#tab-shipping" class="text-primary hover:underline">{{ t('在设置中修改默认回邮地址') }}</a>
+          <a href="/account#tab-address" class="text-primary hover:underline">{{ t('在设置中修改默认回邮地址') }}</a>
         </template>
       </Field>
       <Field :label="t('留言')" for="visitorMessage">

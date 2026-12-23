@@ -31,7 +31,7 @@ function receipt_bulk_csv(PDO $local, string $bytes, bool $commit, bool $gallery
     $csv = csv_read($bytes, RECEIPT_BULK_CSV_ALIASES, ['call_sign', 'qso_date']);
     $report = ['parsed' => count($csv['rows']), 'new' => 0, 'duplicates' => 0, 'invalid' => 0, 'problems' => [], 'committed' => false];
     $source = qso_log_key($local);
-    if (logbook_status($local)['total'] === 0) throw new InvalidArgumentException('日志中还没有 QSO，请先导入 ADIF 或新增 QSO。');
+    if (logbook_status($local)['total'] === 0) throw new InvalidArgumentException('日志中暂无 QSO，请先导入 ADIF 或新增 QSO。');
     $rows = []; $problem = static function (array &$report, int $line, string $call, string $reason, bool $dup = false): void { $dup ? $report['duplicates']++ : $report['invalid']++; $report['problems'][] = ['record' => $line, 'call' => mb_substr($call, 0, 32), 'reason' => $reason]; };
     foreach ($csv['rows'] as $r) {
         $v = $r['values'];

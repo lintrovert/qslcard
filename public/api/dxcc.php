@@ -9,7 +9,7 @@ require __DIR__ . '/../../backend/lib/map-settings.php';
 handle_cors(); header('Cache-Control: no-store'); require_admin();
 try {
     if ($_SERVER['REQUEST_METHOD'] !== 'GET') json_response(['error' => '仅支持 GET。'], 405);
-    if (!logbook_allowed()) json_response(['error' => '当前账号没有通联日志权限。'], 403);
+    if (!logbook_allowed()) json_response(['error' => '当前账号无通联日志权限。'], 403);
     $map = qsl_map_settings_for('dxcc');
     json_response(['data' => ['configured' => true, 'map' => $map, 'origin_grid' => $map['origin_grid']] + dxcc_map_data(db())]);
 } catch (InvalidArgumentException $error) {

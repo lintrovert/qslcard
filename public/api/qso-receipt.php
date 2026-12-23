@@ -14,7 +14,7 @@ $view=static function(array $q): array {
         'eqsl_rcvd'=>$q['eqsl_rcvd'],'eqsl_rcvd_date'=>$q['eqsl_rcvd_date']];
 };
 try {
-    if(!logbook_allowed())json_response(['error'=>'当前账号没有通联日志权限。'],403);
+    if(!logbook_allowed())json_response(['error'=>'当前账号无通联日志权限。'],403);
     $method=$_SERVER['REQUEST_METHOD'];
     if(!in_array($method,['GET','POST'],true))json_response(['error'=>'不支持的请求方法。'],405);
     $input=$method==='GET'?$_GET:read_json();

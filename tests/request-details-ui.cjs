@@ -97,8 +97,8 @@ function fixture() {
       assert.equal(await box(405).isDisabled(), true, 'a QSO with a card record cannot share one card');
       assert.match(await page.locator('#requestDetailRelated li[data-qso-id="404"]').textContent(), /已寄出/);
       assert.match(await page.locator('#requestDetailRelated li[data-qso-id="405"]').textContent(), /另有申请（待审核）/);
-      assert.match(await page.locator('#requestDetailRelated li[data-qso-id="405"]').textContent(), /已有卡片记录，只能每个 QSO 一张卡/, 'an unticked QSO says why it cannot share one card');
-      assert.match(await page.locator('#requestDetailRelated li[data-qso-id="403"]').textContent(), /其他电台呼号，只能每个 QSO 一张卡/);
+      assert.match(await page.locator('#requestDetailRelated li[data-qso-id="405"]').textContent(), /已有卡片记录，仅支持每个 QSO 一张卡/, 'an unticked QSO says why it cannot share one card');
+      assert.match(await page.locator('#requestDetailRelated li[data-qso-id="403"]').textContent(), /其他电台呼号，仅支持每个 QSO 一张卡/);
       assert.equal(await page.locator('#requestDetailSave').count(), 0);
       assert.ok(await page.locator('#requestDetailApprove').isVisible() && await page.locator('#requestDetailDecline').isVisible());
       assert.equal(await page.locator('#requestDetailDelete').count(), 0);
@@ -139,7 +139,7 @@ function fixture() {
       await rowOf('JA6DEL').locator('.request-detail').click();
       await page.waitForFunction(() => document.getElementById('requestDetailDialog').open && document.getElementById('requestDetailRestore'));
       assert.ok(await page.locator('#requestDetailDelete').isVisible() && await page.locator('#requestDetailApprove').textContent().then(s => s.includes('改为同意')));
-      assert.match(await dialog.textContent(), /该呼号没有其他 QSO。/);
+      assert.match(await dialog.textContent(), /该呼号无其他 QSO。/);
       assert.match(await page.locator('#requestDetailMessage').textContent(), /无留言/);
       await page.locator('#requestDetailRestore').click();
       await page.waitForFunction(() => document.getElementById('requestDetailStatus').textContent.includes('已恢复待审核'));
@@ -150,7 +150,7 @@ function fixture() {
       await page.locator('#requestDetailDelete').click();
       await page.waitForFunction(() => !document.getElementById('requestDetailDialog').open);
       assert.equal(posts.at(-1)[0], 'delete');
-      assert.ok(dialogs.some(m => m === '删除 JA6DEL 的这条申请？删除后无法恢复。'));
+      assert.ok(dialogs.some(m => m === '删除 JA6DEL 的申请？删除后无法恢复。'));
       await page.waitForFunction(() => document.getElementById('countAll').textContent === '2');
 
       // an envelope with a card each prints a QR label per card and one address label

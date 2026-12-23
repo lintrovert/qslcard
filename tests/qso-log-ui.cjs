@@ -44,8 +44,8 @@ const row={id:1,call:'JA1AAA',qso_date:'2026-01-01 10:00:00',band:'20m',mode:'SS
  {const page=await browser.newPage({locale:'zh-CN'});await page.addInitScript(()=>sessionStorage.setItem('qsl_admin_token','fixture'));
   await page.route('**/api/**',r=>{const name=new URL(r.request().url()).pathname.split('/').pop();
    if(name==='site.php')return r.fulfill({json:{data:{site_name:'T',account_login:true,log_available:false,requests_available:false}}});
-   return ['logbook.php','qso-log.php'].includes(name)?r.fulfill({status:403,json:{error:'当前账号没有通联日志权限。'}}):r.fulfill({json:{data:{}}});});
-  await page.goto('http://127.0.0.1:8090/logbook');await page.locator('#featureUnavailable').waitFor();assert.match(await page.textContent('#featureUnavailable'),/没有通联日志权限/);
+   return ['logbook.php','qso-log.php'].includes(name)?r.fulfill({status:403,json:{error:'当前账号无通联日志权限。'}}):r.fulfill({json:{data:{}}});});
+  await page.goto('http://127.0.0.1:8090/logbook');await page.locator('#featureUnavailable').waitFor();assert.match(await page.textContent('#featureUnavailable'),/无通联日志权限/);
   assert.equal(await page.locator('#wlFilter, #toolsMenu').count(),0);assert.equal(await page.locator('#siteNavigation a[href="/logbook"], #siteNavigation a[href^="/request"]').count(),0);await page.close();}
  console.log('PASS: LogBook tools — ADIF import (stations, preview, commit, problems) and export, no log access, light/dark, desktop/phone. Mock APIs only.');
 }finally{await browser.close();}})().catch(e=>{console.error(e);process.exitCode=1;});

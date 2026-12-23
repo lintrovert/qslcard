@@ -18,9 +18,9 @@ try {
         if (!$file || !is_int($file['error'] ?? null) || $file['error'] !== UPLOAD_ERR_OK || !is_uploaded_file($file['tmp_name'])) throw new InvalidArgumentException('请选择 CSV 文件。');
         if ($file['size'] > 2 * 1024 * 1024) throw new InvalidArgumentException('CSV 文件不能超过 2MB。');
         $items = card_bulk_csv_items((string) file_get_contents($file['tmp_name']));
-        if (!$logAllowed) foreach ($items as $item) if (trim((string) ($item['qso_id'] ?? '')) !== '') throw new InvalidArgumentException('当前账号没有通联日志权限，CSV 中不能包含 QSO 编号。');
+        if (!$logAllowed) foreach ($items as $item) if (trim((string) ($item['qso_id'] ?? '')) !== '') throw new InvalidArgumentException('当前账号无通联日志权限，CSV 中不可包含 QSO 编号。');
     } elseif ($action === 'qsos') {
-        if (!$logAllowed) json_response(['error' => '当前账号没有通联日志权限。'], 403);
+        if (!$logAllowed) json_response(['error' => '当前账号无通联日志权限。'], 403);
         $ids = $input['qso_ids'] ?? null;
         if (!is_array($ids) || !$ids || count($ids) > 500) throw new InvalidArgumentException('请选择 1～500 条 QSO。');
         foreach (['sent_date', 'address', 'return_address'] as $key) if (isset($input[$key]) && !is_string($input[$key])) throw new InvalidArgumentException('参数格式不正确。');

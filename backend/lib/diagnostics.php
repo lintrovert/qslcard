@@ -64,7 +64,7 @@ function diagnostics_site(PDO $pdo, string $root): array
     foreach (['backend/lib/*.php', 'public/api/*.php', 'public/assets/*', 'public/*.html'] as $pattern) foreach (glob($root . '/' . $pattern) ?: [] as $file) $newest = max($newest, (int) @filemtime($file));
     $items = [diagnostics_item('程序文件更新时间', '', 'info', ['time' => diagnostics_iso($newest)])];
     $pending = qsl_schema_pending($pdo);
-    $items[] = $pending ? diagnostics_item('数据库结构', '还有 {0} 项待更新', 'warn', ['args' => [count($pending)], 'hint' => '下次打开网页时会自动补齐；一直不变时请查看服务器错误日志。'])
+    $items[] = $pending ? diagnostics_item('数据库结构', '还有 {0} 项待更新', 'warn', ['args' => [count($pending)], 'hint' => '将在下次打开网页时自动补齐；如状态持续不变，请查看服务器错误日志。'])
         : diagnostics_item('数据库结构', '已是最新');
     $items[] = diagnostics_item('QSO', '{0} 条', 'info', ['args' => [$one('SELECT COUNT(*) FROM qsl_log_qsos')]]);
     $items[] = diagnostics_item('卡片', '{0} 张', 'info', ['args' => [$one('SELECT COUNT(*) FROM qsl_cards')]]);
@@ -82,14 +82,14 @@ function diagnostics_server(PDO $pdo, string $root): array
     for ($i = 0; $i < 5; $i++) { $t = hrtime(true); $pdo->query('SELECT 1')->fetchColumn(); $times[] = (hrtime(true) - $t) / 1e6; }
     sort($times); $ms = $times[2];
     $items[] = diagnostics_item('数据库延迟', '{0} 毫秒', $ms > 150 ? 'error' : ($ms > 20 ? 'warn' : 'ok'), ['args' => [$ms < 10 ? number_format($ms, 1) : (string) round($ms)]]
-        + ($ms > 20 ? ['hint' => '每次查询都要等这么久。数据库和网站放在同一台服务器上时通常不到 1 毫秒。'] : []));
+        + ($ms > 20 ? ['hint' => '每次查询均产生该延迟。数据库与网站位于同一服务器时，通常低于 1 毫秒。'] : []));
     $clock = (int) $pdo->query('SELECT UNIX_TIMESTAMP()')->fetchColumn(); $drift = abs($clock - time());
     $items[] = diagnostics_item('服务器时间', '', $drift > 5 ? 'warn' : 'ok', ['time' => diagnostics_iso(time())] + ($drift > 5 ? ['hint' => '与数据库的时间相差 {0} 秒，请校准两边的时间。', 'hint_args' => [$drift]] : []));
     $items[] = diagnostics_item('OpenSSL', OPENSSL_VERSION_TEXT, 'info');
     $free = @disk_free_space($root);
     if ($free !== false) $items[] = diagnostics_item('磁盘剩余空间', diagnostics_size($free), $free < 200 * 1048576 ? 'error' : ($free < 1073741824 ? 'warn' : 'ok'));
     $cache = function_exists('opcache_get_status') && (bool) ini_get('opcache.enable');
-    $items[] = diagnostics_item('OPcache', $cache ? '已开启' : '未开启', $cache ? 'ok' : 'info', $cache ? [] : ['hint' => '开启后 PHP 页面会更快。']);
+    $items[] = diagnostics_item('OPcache', $cache ? '已开启' : '未开启', $cache ? 'ok' : 'info', $cache ? [] : ['hint' => '开启后可提升 PHP 页面的响应速度。']);
     return $items;
 }
 
@@ -126,21 +126,21 @@ function diagnostics_files(PDO $pdo, string $root): array
     $files = glob($cache . '/*.cache') ?: [];
     $items[] = is_dir($cache) && is_writable($cache)
         ? diagnostics_item('缓存目录', '可写入，{0} 个文件，共 {1}', 'ok', ['args' => [count($files), diagnostics_size(array_sum(array_map(static fn(string $f): int => (int) @filesize($f), $files)))]])
-        : diagnostics_item('缓存目录', '不能写入', 'warn', ['hint' => '页面会变慢，后台任务无法启动。请让 PHP 可以写入 backend/cache。']);
+        : diagnostics_item('缓存目录', '无法写入', 'warn', ['hint' => '页面响应将变慢，后台任务无法启动。请为 PHP 授予 backend/cache 的写入权限。']);
     $key = $root . '/backend/tenant-config/.vault-runtime.php';
-    $items[] = is_file($key) && is_readable($key) ? diagnostics_item('加密密钥', '已就绪') : diagnostics_item('加密密钥', '缺少', 'error', ['hint' => '保存过的密码和密钥都打不开。请从备份恢复 backend/tenant-config。']);
-    $items[] = is_file($root . '/backend/install.lock') ? diagnostics_item('安装入口', '已锁定') : diagnostics_item('安装入口', '未锁定', 'error', ['hint' => '缺少 backend/install.lock，任何人都可能重新运行安装。']);
+    $items[] = is_file($key) && is_readable($key) ? diagnostics_item('加密密钥', '已就绪') : diagnostics_item('加密密钥', '缺少', 'error', ['hint' => '已保存的密码和密钥无法解密。请从备份恢复 backend/tenant-config。']);
+    $items[] = is_file($root . '/backend/install.lock') ? diagnostics_item('安装入口', '已锁定') : diagnostics_item('安装入口', '未锁定', 'error', ['hint' => '缺少 backend/install.lock，安装程序可能被他人重新运行。']);
     require_once __DIR__ . '/dxcc-lookup.php';
     $cty = (int) @filemtime(DXCC_CTY_FILE);
     if ($cty) {
         $stale = $cty < time() - DIAGNOSTICS_CTY_DAYS * 86400;
         $items[] = diagnostics_item('DXCC 国家文件', '{0} 个实体', $stale ? 'warn' : 'ok', ['args' => [count(dxcc_entity_list())], 'time' => diagnostics_iso($cty),
-            'hint' => $stale ? '文件已超过一年，可能缺少新的前缀。可从 country-files.com 下载新的 cty.csv，替换 backend/data/cty.csv。' : '来自 country-files.com，保存在 backend/data/cty.csv。']);
-    } else $items[] = diagnostics_item('DXCC 国家文件', '缺少', 'error', ['hint' => '请把 cty.csv 放回 backend/data。']);
+            'hint' => $stale ? '文件已超过一年未更新，可能缺少新增前缀。可从 country-files.com 下载最新的 cty.csv，并替换 backend/data/cty.csv。' : '来自 country-files.com，保存在 backend/data/cty.csv。']);
+    } else $items[] = diagnostics_item('DXCC 国家文件', '缺少', 'error', ['hint' => '请将 cty.csv 恢复到 backend/data。']);
     require_once __DIR__ . '/web-backup.php';
     $backup = web_backup_status($root); $last = $backup['items'][0] ?? null;
-    if (!$backup['directory_ready']) $items[] = diagnostics_item('数据备份', '备份目录尚未就绪', 'warn', ['hint' => '在“数据备份”里查看说明。']);
-    elseif (!$last) $items[] = diagnostics_item('数据备份', '还没有备份', 'warn', ['hint' => '在“数据备份”里创建第一份备份。']);
+    if (!$backup['directory_ready']) $items[] = diagnostics_item('数据备份', '备份目录尚未就绪', 'warn', ['hint' => '请在“数据备份”中查看说明。']);
+    elseif (!$last) $items[] = diagnostics_item('数据备份', '暂无备份', 'warn', ['hint' => '请在“数据备份”中创建首份备份。']);
     else {
         $failed = $last['verify_ok'] === false; $old = strtotime($last['created_at']) < time() - DIAGNOSTICS_BACKUP_DAYS * 86400;
         $items[] = diagnostics_item('最近一次备份', $failed ? '校验失败，勿依赖' : ($last['verify_ok'] ? '校验通过' : '未校验'), $failed ? 'error' : ($old || !$last['verify_ok'] ? 'warn' : 'ok'),
@@ -157,9 +157,9 @@ function diagnostics_worker(PDO $pdo, string $root): array
     $can = qsl_cli_binary() !== null && function_exists('proc_open');
     $items = [];
     if ($status['running']) $items[] = diagnostics_item('后台进程', '运行中', 'ok', ['time' => $status['beat']]);
-    elseif ($status['state'] === 'off') $items[] = diagnostics_item('后台进程', '没有要做的事，已停止', 'info', ['hint' => '有定时任务时会自动启动。']);
-    elseif (!$can) $items[] = diagnostics_item('后台进程', '无法启动', 'warn', ['hint' => '服务器没有可用的 PHP 命令行，或禁用了 proc_open。定时任务改为在有人打开网页时进行。']);
-    else $items[] = diagnostics_item('后台进程', '未运行', 'warn', ($status['beat'] ? ['time' => $status['beat']] : []) + ['hint' => '下一次有人打开网页时会自动启动，也可以点“启动后台进程”。']);
+    elseif ($status['state'] === 'off') $items[] = diagnostics_item('后台进程', '无待处理任务，已停止', 'info', ['hint' => '存在定时任务时自动启动。']);
+    elseif (!$can) $items[] = diagnostics_item('后台进程', '无法启动', 'warn', ['hint' => '服务器无可用的 PHP 命令行，或已禁用 proc_open。定时任务改为在网页被访问时执行。']);
+    else $items[] = diagnostics_item('后台进程', '未运行', 'warn', ($status['beat'] ? ['time' => $status['beat']] : []) + ['hint' => '将在下次网页被访问时自动启动，也可点击“启动后台进程”。']);
     // the latest result of every job (kept across restarts), failed ones by name
     $jobs = json_decode((string) @file_get_contents(qsl_worker_dir() . '/worker-jobs.json'), true);
     $jobs = array_filter(is_array($jobs) ? $jobs : [], static fn($job): bool => is_array($job) && (int) ($job['at'] ?? 0) > time() - 7 * 86400);
@@ -173,7 +173,7 @@ function diagnostics_worker(PDO $pdo, string $root): array
 function diagnostics_mail(PDO $pdo, string $root): array
 {
     $enabled = !empty($GLOBALS['platform_root_config']['mail']['enabled'] ?? app_config()['mail']['enabled'] ?? false);
-    $items = [$enabled ? diagnostics_item('发信服务器', '已开启') : diagnostics_item('发信服务器', '未开启', 'info', ['hint' => '注册验证、找回密码和通知邮件都需要它。'])];
+    $items = [$enabled ? diagnostics_item('发信服务器', '已开启') : diagnostics_item('发信服务器', '未开启', 'info', ['hint' => '注册验证、密码找回和通知邮件均依赖此项。'])];
     $jobs = $pdo->query('SELECT status,COUNT(*) FROM qsl_mail_jobs GROUP BY status')->fetchAll(PDO::FETCH_KEY_PAIR);
     $late = (int) $pdo->query("SELECT COUNT(*) FROM qsl_mail_jobs WHERE status='pending' AND due_at<UTC_TIMESTAMP()-INTERVAL 1 HOUR")->fetchColumn();
     $items[] = diagnostics_item('等待发送的访客邮件', '{0} 封', $late ? 'warn' : 'ok', ['args' => [(int) ($jobs['pending'] ?? 0)]] + ($late ? ['hint' => '其中 {0} 封已超过预定时间一小时，请检查发信服务器和后台进程。', 'hint_args' => [$late]] : []));
@@ -188,9 +188,9 @@ function diagnostics_log(PDO $pdo, string $root): array
     $source = qso_log_key($pdo);
     $count = static function (string $sql, array $params) use ($pdo): int { $s = $pdo->prepare($sql); $s->execute($params); return (int) $s->fetchColumn(); };
     $stations = $count('SELECT COUNT(*) FROM qsl_stations', []);
-    $items = [diagnostics_item('台站', '{0} 个', $stations ? 'ok' : 'warn', ['args' => [$stations]] + ($stations ? [] : ['hint' => '还没有台站。请在 用户设置 → 台站 添加。']))];
+    $items = [diagnostics_item('台站', '{0} 个', $stations ? 'ok' : 'warn', ['args' => [$stations]] + ($stations ? [] : ['hint' => '尚未添加台站。请在“用户设置 → 账号与安全”中添加。']))];
     $orphans = $count('SELECT COUNT(*) FROM qsl_log_qsos q LEFT JOIN qsl_stations s ON s.id=q.station_id WHERE q.source=? AND s.id IS NULL', [$source]);
-    $items[] = diagnostics_item('没有台站的 QSO', '{0} 条', $orphans ? 'warn' : 'ok', ['args' => [$orphans]] + ($orphans ? ['hint' => '这些 QSO 的台站已不存在，按台站筛选时看不到它们。'] : []));
+    $items[] = diagnostics_item('未归属台站的 QSO', '{0} 条', $orphans ? 'warn' : 'ok', ['args' => [$orphans]] + ($orphans ? ['hint' => '这些 QSO 所属的台站已不存在，按台站筛选时不显示。'] : []));
     // cards, receipts and requests that name a QSO no longer in the log
     $gone = $count('SELECT COUNT(*) FROM (SELECT DISTINCT qso_id FROM qsl_card_qsos WHERE source=?) c LEFT JOIN qsl_log_qsos q ON q.source=? AND q.qso_id=c.qso_id WHERE q.qso_id IS NULL', [$source, $source]);
     $items[] = diagnostics_item('卡片关联的 QSO 已不在日志中', '{0} 条', $gone ? 'info' : 'ok', ['args' => [$gone]] + ($gone ? ['hint' => '卡片仍保留当时的 QSO 内容，不影响寄送。'] : []));

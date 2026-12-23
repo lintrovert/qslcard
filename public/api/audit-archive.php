@@ -46,7 +46,7 @@ try {
 catch (RuntimeException $error) {
     if (preg_match('/^AUDIT_ARCHIVE_CORRUPT (\d{4}-\d{2})/', $error->getMessage(), $m)) {
         error_log('Audit archive check failed: ' . $log . ' ' . $m[1]);
-        json_response(['error' => '有一个月的归档校验没有通过，已停止读取和整理；操作记录中尚未移入的记录不受影响。请从加密备份恢复归档。'], 500);
+        json_response(['error' => '某月归档未通过校验，已停止读取和整理；尚未归档的操作记录不受影响。请从加密备份恢复归档。'], 500);
     }
     error_log('Audit archive error: ' . get_class($error));
     json_response(['error' => '操作记录归档读写失败，请检查本站数据库连接和读写权限。'], 500);

@@ -78,7 +78,7 @@ function field(string $key, string $default = ''): string {
 <h2>台站</h2>
 <label>电台呼号<input name="station_callsign" value="<?= field('station_callsign') ?>" placeholder="例：BA1TEST" required autocomplete="off" style="text-transform:uppercase"></label>
 <label>网格（可选）<input name="station_grid" value="<?= field('station_grid') ?>" placeholder="例：OM89" autocomplete="off" style="text-transform:uppercase"></label>
-<p style="margin:0;color:#667085;font-size:.9em">安装后可在「用户设置 → 台站」补充 DXCC、分区或新增更多台站。</p>
+<p style="margin:0;color:#667085;font-size:.9em">安装后可在「用户设置 → 账号与安全」补充 DXCC、分区或新增更多台站。</p>
 <details><summary>高级地址配置</summary><div class="form">
 <label>本站后端 API 地址<input name="api_base" value="<?= field('api_base', '/api') ?>" required></label>
 <label>本站访客确认页地址<input name="public_page" value="<?= field('public_page', '/confirm') ?>" required></label>

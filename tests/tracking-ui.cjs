@@ -44,7 +44,7 @@ const meta={carriers,default:'cn_letter',statuses:['in_transit','delivered','ret
   assert.equal(await page.locator('#trackingRefresh').count(),0,'No lookup button while automatic lookup is off');
   await page.screenshot({path:path.join(os.tmpdir(),`qsl-tracking-record-${scheme}-${width}.png`)});
   // settings panel (Settings page, Shipping tab): keys write-only
-  await page.goto('http://127.0.0.1:8090/account#tab-shipping');await page.waitForFunction(()=>document.getElementById('trackingSettingsFields')?.disabled===false);
+  await page.goto('http://127.0.0.1:8090/account#tab-services');await page.waitForFunction(()=>document.getElementById('trackingSettingsFields')?.disabled===false);
   assert.match(await page.textContent('#trackingSettingsStatus'),/未启用查询服务/);assert.equal(await page.isDisabled('#trackingMode'),true,'No service: mode not selectable');
   assert.equal(await page.locator('#tracking17Key, #trackingK100Key, #tracking51Key').count(),0,'No service: no key fields');
   await page.selectOption('#trackingProvider','51tracking');assert.equal(await page.locator('#tracking51Key').count(),1);assert.equal(await page.locator('#tracking17Key, #trackingK100Key').count(),0,'Only the chosen service\'s key');

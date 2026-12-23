@@ -43,7 +43,7 @@ async function runExport() {
   <div class="grid gap-6">
     <section class="grid gap-4">
       <h3 class="flex items-center gap-2 text-sm font-semibold"><FileUp class="size-4 text-primary" />{{ t('导入') }}</h3>
-      <p class="text-xs leading-relaxed text-muted-foreground">{{ t('与已有记录在同一台站、同呼号、同波段、同模式且时间相差 50 分钟以内的视为重复，不会重复导入。文件里没有 DXCC 时按呼号判断。') }}</p>
+      <p class="text-xs leading-relaxed text-muted-foreground">{{ t('台站、呼号、波段和模式与已有记录相同，且时间相差 50 分钟以内的记录视为重复，不再导入。文件未包含 DXCC 时按呼号判断。') }}</p>
       <div class="grid gap-4 sm:grid-cols-2">
         <Field :label="t('导入到台站')" for="adifStation">
           <NativeSelect id="adifStation" v-model="station" @change="reset">

@@ -1,23 +1,6 @@
 <script setup lang="ts">
 // Home: a framed banner (the site name, today's date and UTC time; a greeting with the account's call sign in large type;
-// a short amateur-radio line; the main shortcuts) with
-// under the greeting: a short amateur-radio line, a different one picked on each visit
-const mottos = [
-  '每一张 QSL 卡，都是一次通联的回忆。',
-  'CQ CQ CQ——频率的另一端，总有人在聆听。',
-  '73，愿电波把友谊带到远方。',
-  '电离层从不说话，却把世界连在了一起。',
-  '一根天线，一台电台，就能与世界相遇。',
-  '耐心守候，DX 总会从噪声里浮现。',
-  '卡片寄出的那一刻，通联才算真正完成。',
-  '太阳黑子起起落落，热爱从不停歇。',
-  '收到一张远方的卡片，是业余无线电最朴素的快乐。',
-  '先聆听，再呼叫。',
-  '无论 QRP 还是大功率，每一次通联都值得珍藏。',
-  '好的信号报告，是给对方最好的问候。',
-]
-const motto = mottos[Math.floor(Math.random() * mottos.length)]
-
+// a short operating note; the main shortcuts) with
 // the card shipping stages along its bottom; below it what came in (received QSL, the local log, eQSL proofs waiting)
 // and the latest business actions. Everything comes from one small request (api/home.php reads only this site's
 // database). The last answer is kept for the browser tab, so coming back shows it at once while fresh numbers load.
@@ -28,6 +11,19 @@ import { api, token } from '@/lib/api'
 import { language, t } from '@/lib/i18n'
 import { site, siteName } from '@/lib/site'
 import Button from '@/components/ui/Button.vue'
+
+// under the greeting: a short operating note, a different one on each visit
+const notes = [
+  '祝通联愉快，73。',
+  '呼叫前请先守听，确认频率空闲。',
+  '日志时间统一使用 UTC。',
+  '收到卡片后请及时登记，便于核对确认状态。',
+  '寄卡前请核对呼号、日期和地址。',
+  '信号报告请按实际接收情况填写。',
+  '请使用完成通联所需的最低功率。',
+  '请定期备份日志和卡片数据。',
+]
+const note = notes[Math.floor(Math.random() * notes.length)]
 
 interface Recent { id: string; action: string; label: string; call_sign: string; count: number | null; created_at: string }
 interface Home {
@@ -129,7 +125,7 @@ const tile = `group grid gap-1 rounded-xl border bg-card transition-[border-colo
 
         <div class="grid gap-3">
           <h2 id="homeTitle" class="text-2xl font-bold tracking-tight [overflow-wrap:anywhere] sm:text-3xl lg:text-4xl">{{ greeting }}</h2>
-          <p id="homeMotto" class="max-w-2xl text-base text-muted-foreground sm:text-lg">{{ t(motto) }}</p>
+          <p id="homeMotto" class="max-w-2xl text-base text-muted-foreground sm:text-lg">{{ t(note) }}</p>
         </div>
 
         <div id="homeActions" class="flex flex-wrap gap-2" role="group" :aria-label="t('快捷操作')">
@@ -158,6 +154,7 @@ const tile = `group grid gap-1 rounded-xl border bg-card transition-[border-colo
       </section>
     </section>
 
+
     <div class="grid gap-8 lg:grid-cols-5">
       <!-- what came in -->
       <section id="homeOverview" class="grid content-start gap-3 lg:col-span-2" aria-labelledby="homeOverviewTitle">
@@ -175,7 +172,7 @@ const tile = `group grid gap-1 rounded-xl border bg-card transition-[border-colo
             <span class="grid min-w-0">
               <span class="text-sm text-muted-foreground">{{ t('LogBook QSO') }}</span>
               <strong class="text-2xl font-semibold tracking-tight tabular-nums">{{ number(data.log.qsos) }}</strong>
-              <span class="text-xs text-muted-foreground">{{ data.log.latest ? t('最近通联 {0} UTC', [data.log.latest.slice(0, 16)]) : t('还没有 QSO') }}</span>
+              <span class="text-xs text-muted-foreground">{{ data.log.latest ? t('最近通联 {0} UTC', [data.log.latest.slice(0, 16)]) : t('暂无 QSO') }}</span>
             </span>
           </RouterLink>
           <RouterLink v-if="data?.eqsl_waiting !== null && data?.eqsl_waiting !== undefined" to="/eqsl" data-stat="eqsl" :class="[tile, 'grid-cols-[auto_1fr] items-center gap-x-4 p-4']">

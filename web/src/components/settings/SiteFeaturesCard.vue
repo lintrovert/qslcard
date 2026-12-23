@@ -40,7 +40,7 @@ async function send(body: Record<string, unknown>, done: string) {
 const label = (key: SiteFeature) => t(siteFeatureLabels[key] || key)
 const set = (key: SiteFeature, enabled: boolean) => send({ action: 'set', key, enabled }, t(enabled ? '已开启“{0}”。' : '已关闭“{0}”。', [label(key)]))
 const reset = (key: SiteFeature) => send({ action: 'reset', key }, t('“{0}”已恢复默认。', [label(key)]))
-function resetAll() { if (confirm(t('把所有站点功能恢复为默认设置？'))) void send({ action: 'reset', key: 'all' }, t('所有站点功能已恢复默认。')) }
+function resetAll() { if (confirm(t('将所有站点功能恢复为默认设置？'))) void send({ action: 'reset', key: 'all' }, t('所有站点功能已恢复默认。')) }
 const changed = (key: SiteFeature) => !!rows.value[key] && rows.value[key]!.enabled !== rows.value[key]!.default
 const changedCount = computed(() => Object.values(rows.value).filter(row => row && row.enabled !== row.default).length)
 onMounted(load)
@@ -52,7 +52,7 @@ onMounted(load)
       <ToggleRight class="size-4.5 shrink-0 text-muted-foreground" aria-hidden="true" />
       <div class="min-w-0 flex-1 basis-60">
         <h2 class="text-sm font-semibold">{{ t('站点功能') }}</h2>
-        <p class="mt-0.5 text-xs leading-relaxed text-muted-foreground">{{ t('这些开关对整个站点生效，包括系统管理员自己的站点和所有成员。功能关闭后，各账号自己的设置也打不开它；改动立即生效。') }}</p>
+        <p class="mt-0.5 text-xs leading-relaxed text-muted-foreground">{{ t('以下开关对整个站点生效，包括系统管理员的站点和所有成员。功能关闭后，各账号无法单独开启；修改立即生效。') }}</p>
       </div>
       <Button id="siteFeaturesResetAll" variant="outline" :disabled="busy || !loaded || !changedCount" @click="resetAll"><RotateCcw />{{ t('全部恢复默认') }}</Button>
     </div>

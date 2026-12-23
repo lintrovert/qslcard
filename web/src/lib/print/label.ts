@@ -113,7 +113,7 @@ export function createAddress(card: LabelCard, options: Partial<LabelSettings> &
     content.style.fontSize = `${font}pt`
     if (fits()) { fitted = true; label.dataset.fontPt = String(font); break }
   }
-  if (!fitted) { label.remove(); throw new Error(t(returning ? '{0}：当前尺寸放不下完整回邮地址，请增大标签尺寸。' : '{0}：当前尺寸放不下完整收件地址，请增大标签尺寸。', [identity])) }
+  if (!fitted) { label.remove(); throw new Error(t(returning ? '{0}：当前尺寸无法容纳完整回邮地址，请增大标签尺寸。' : '{0}：当前尺寸无法容纳完整收件地址，请增大标签尺寸。', [identity])) }
   content.style.transform = `translate(${offsetX}mm, ${offsetY}mm)`
   const bounds = label.getBoundingClientRect()
   if (textRects(content).filter(rect => rect.width && rect.height).some(rect => !inside(rect, bounds))) {

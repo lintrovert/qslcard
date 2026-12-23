@@ -4,7 +4,7 @@
 // switches with their defaults), 注册与邀请, 系统功能 (default image quota, the site-wide footer), 发信服务器 (site-wide SMTP), 数据备份 (encrypted whole-site backups), the
 // platform 操作记录 and 诊断 (state of the server, files, database and background work). The chosen tab is remembered in the address (#tab-users …). The four platform tabs share one
 // PlatformTab, so drafts survive switching between them. Members get a short notice; every API checks again.
-import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue'
+import { computed, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { Archive, ClipboardList, Server, SlidersHorizontal, Stethoscope, Ticket, ToggleRight, Users } from 'lucide-vue-next'
 import { t } from '@/lib/i18n'
@@ -16,6 +16,7 @@ import BackupCard from '@/components/settings/BackupCard.vue'
 import FooterCard from '@/components/settings/FooterCard.vue'
 import SiteFeaturesCard from '@/components/settings/SiteFeaturesCard.vue'
 import DiagnosticsTab from '@/components/settings/DiagnosticsTab.vue'
+import SettingsTabs from '@/components/settings/SettingsTabs.vue'
 
 const tabs = [
   { id: 'tab-users', label: '账户管理', icon: Users, platform: 'users' },
@@ -37,17 +38,8 @@ const visited = reactive(new Set<string>())
 watch(active, id => visited.add(id), { immediate: true })
 const current = computed(() => tabs.find(tab => tab.id === active.value)!)
 const platformSection = computed(() => ('platform' in current.value ? current.value.platform : null) as PlatformSection | null)
-const reveal = () => nextTick(() => document.getElementById(active.value + '-button')?.scrollIntoView({ block: 'nearest', inline: 'nearest' }))
-watch(active, reveal); onMounted(reveal)
-function show(id: TabId) { active.value = id; void router.replace({ hash: '#' + id }) }
-function onKey(event: KeyboardEvent) {
-  const index = tabs.findIndex(tab => tab.id === active.value)
-  const next = event.key === 'ArrowRight' ? index + 1 : event.key === 'ArrowLeft' ? index - 1 : null
-  if (next === null) return
-  event.preventDefault()
-  const tab = tabs[(next + tabs.length) % tabs.length]
-  show(tab.id); document.getElementById(tab.id + '-button')?.focus()
-}
+function show(id: string) { active.value = id as TabId; void router.replace({ hash: '#' + id }) }
+const bar = tabs.map(tab => ({ id: tab.id, label: tab.label, icon: tab.icon, panel: 'platform' in tab ? 'systemPlatformPanel' : tab.id }))
 </script>
 
 <template>
@@ -56,17 +48,7 @@ function onKey(event: KeyboardEvent) {
       {{ t('仅系统管理员可以查看系统设置。') }}
     </p>
     <template v-else>
-      <div class="@container">
-        <div role="tablist" :aria-label="t('系统设置')" class="ui-tabs relative flex gap-1 overflow-x-auto rounded-xl border bg-card p-1 shadow-xs" @keydown="onKey">
-          <button
-            v-for="tab in tabs" :id="tab.id + '-button'" :key="tab.id" type="button" role="tab" :aria-selected="active === tab.id" :aria-controls="'platform' in tab ? 'systemPlatformPanel' : tab.id" :tabindex="active === tab.id ? 0 : -1"
-            class="ui-tab inline-flex flex-1 shrink-0 items-center justify-center gap-2 rounded-lg px-3 py-2 text-sm font-medium whitespace-nowrap text-muted-foreground transition-colors hover:text-foreground aria-selected:bg-primary aria-selected:text-primary-foreground aria-selected:shadow-sm"
-            :title="active === tab.id ? undefined : t(tab.label)" @click="show(tab.id)"
-          >
-            <component :is="tab.icon" class="size-4" aria-hidden="true" /><span :class="active !== tab.id && '@max-3xl:sr-only'">{{ t(tab.label) }}</span>
-          </button>
-        </div>
-      </div>
+      <SettingsTabs :tabs="bar" :active="active" :label="t('系统设置')" @select="show" />
 
       <section v-show="platformSection" id="systemPlatformPanel" role="tabpanel" :aria-labelledby="active + '-button'">
         <PlatformTab :active="!!platformSection" :section="platformSection || 'users'" />

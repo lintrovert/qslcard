@@ -97,13 +97,13 @@ async function save(name: Name) {
 
 <template>
   <div class="grid gap-5">
-    <p class="text-sm leading-relaxed text-muted-foreground">{{ t('这些控件可以嵌入 QRZ.com 个人简介或任何网站：复制嵌入代码，粘贴到网页的 HTML 中即可。控件不运行脚本，在 QRZ 中也能正常显示。') }}</p>
+    <p class="text-sm leading-relaxed text-muted-foreground">{{ t('控件可嵌入 QRZ.com 个人简介或其他网站：复制嵌入代码并粘贴到网页 HTML 中。控件不运行脚本，可在 QRZ 中正常显示。') }}</p>
     <SiteFeatureNote feature="widgets" />
     <StatusLine id="widgetsStatus" :text="ui.status" :error="ui.error" />
     <template v-if="info && form.qcr && form.log">
       <WidgetCard
         v-if="!(siteLoaded && site.requests_available === false)" v-model:enabled="form.qcr.enabled" name="Qcr" :title="t('QSL 卡片申请')" :icon="Inbox"
-        :description="t('访客输入呼号后会在新标签页打开本站的来卡申请，并自动列出与你的 QSO；可选 QSO 卡或 Eyeball 卡。')"
+        :description="t('访客输入呼号后，在新标签页打开本站的来卡申请，并自动列出双方的 QSO；可选择 QSO 卡或 Eyeball 卡。')"
         :embed="form.qcr.embed" :width="effective('qcr').width" :height="effective('qcr').height" :suggested="suggested('qcr')"
         :url="url('qcr')" :snippet="snippet('qcr')" :preview="ui.preview" :disabled="ui.busy !== ''"
         :status="cards.qcr.text" :error="cards.qcr.error" @save="save('qcr')"
@@ -111,14 +111,14 @@ async function save(name: Name) {
 
       <WidgetCard
         v-if="site.log_available !== false" v-model:enabled="form.log.enabled" name="Log" :title="t('QSO 日志')" :icon="BookOpenText"
-        :description="t('统计、最近 QSO 和呼号查询，翻页和查询都在框内完成；不会显示对方姓名、QTH、备注等个人信息。')"
+        :description="t('显示统计、最近 QSO 和呼号查询，翻页和查询均在框内完成；不显示对方姓名、QTH、备注等个人信息。')"
         :embed="form.log.embed" :width="effective('log').width" :height="effective('log').height" :suggested="suggested('log')"
         :url="url('log')" :snippet="snippet('log')" :preview="ui.preview" :disabled="ui.busy !== ''" :switch-disabled="!info.log_allowed && !form.log.enabled"
         :status="cards.log.text" :error="cards.log.error" @save="save('log')"
       >
-        <p v-if="!info.log_allowed" id="widgetLogNotAllowed" class="rounded-lg border border-dashed px-3 py-2 text-sm text-muted-foreground">{{ t('系统管理员尚未允许公开日志，暂时不能开启。') }}</p>
+        <p v-if="!info.log_allowed" id="widgetLogNotAllowed" class="rounded-lg border border-dashed px-3 py-2 text-sm text-muted-foreground">{{ t('系统管理员尚未允许公开日志，暂无法开启。') }}</p>
         <p class="text-xs leading-relaxed text-muted-foreground">
-          {{ t('显示内容（通联时间、呼号查询）沿用“站点 → 公开日志”的设置；公开日志页面有自己的开关，与这个控件互不影响。') }}
+          {{ t('显示内容（通联时间、呼号查询）沿用“个性化 → 公开日志”的设置；公开日志页面的开关与此控件相互独立。') }}
           <span id="widgetLogPage">{{ info.public_log.enabled ? t('公开日志页面：已开放') : t('公开日志页面：未开放') }}</span>
         </p>
         <template #size>

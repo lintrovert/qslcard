@@ -65,7 +65,7 @@ const band = (row: Proof) => (row.frequency ? `${row.frequency} MHz` : row.band 
 <template>
   <div v-if="siteLoaded && site.requests_available === false" id="featureUnavailable" class="mx-auto mt-10 grid max-w-md justify-items-center gap-3 rounded-xl border bg-card p-8 text-center shadow-xs">
     <span class="grid size-12 place-items-center rounded-full bg-warning/15 text-warning"><Inbox class="size-6" /></span>
-    <p class="font-medium">{{ t('当前账号没有访客来卡申请权限。') }}</p>
+    <p class="font-medium">{{ t('当前账号无访客来卡申请权限。') }}</p>
   </div>
   <div v-else class="mx-auto grid max-w-5xl gap-5">
     <p id="receiptStatus" role="status" class="text-sm text-destructive empty:hidden">{{ error }}</p>
@@ -74,7 +74,7 @@ const band = (row: Proof) => (row.frequency ? `${row.frequency} MHz` : row.band 
       <div class="grid max-w-md justify-items-center gap-4 text-center">
         <span class="grid size-16 place-items-center rounded-full bg-pink-500/12 text-pink-600 dark:text-pink-400"><Inbox class="size-8" /></span>
         <p class="text-xl font-semibold sm:text-2xl">{{ t('暂无eQSL卡申请') }}</p>
-        <p class="text-sm leading-relaxed text-muted-foreground">{{ t('访客在来卡申请中上传 eQSL卡凭证后，会显示在这里等待核对。') }}</p>
+        <p class="text-sm leading-relaxed text-muted-foreground">{{ t('访客在来卡申请中上传的 eQSL卡凭证在此显示，等待核对。') }}</p>
       </div>
     </div>
 

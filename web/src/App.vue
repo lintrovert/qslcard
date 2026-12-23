@@ -12,6 +12,7 @@ import Button from '@/components/ui/Button.vue'
 import LanguageMenu from '@/components/LanguageMenu.vue'
 import ThemeToggle from '@/components/ThemeToggle.vue'
 import SiteFooter from '@/components/SiteFooter.vue'
+import AgreementDialog from '@/components/AgreementDialog.vue'
 
 const logo = '/assets/qsl-logo.svg' // served by the site, not part of the build
 const route = useRoute()
@@ -144,6 +145,7 @@ onBeforeUnmount(() => stopWatch())
 
       <SiteFooter />
     </div>
+    <AgreementDialog />
     <Toaster position="top-center" :theme="theme" rich-colors close-button />
   </div>
 </template>

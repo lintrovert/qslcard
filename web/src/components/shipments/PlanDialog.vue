@@ -46,7 +46,7 @@ async function save() {
         </div>
         <Field :label="t('地址（选填）')" for="shipmentPlanAddress"><Textarea id="shipmentPlanAddress" v-model="form.address" rows="4" maxlength="2000" /></Field>
         <DateParts v-model="form.planned_date" id-prefix="shipmentPlan" :label="t('计划寄出日期（选填）')" :labels="[t('计划年份'), t('计划月份'), t('计划日期')]" />
-        <p v-if="locked" class="text-sm text-muted-foreground">{{ t('已寄出的申请不能再修改回卡资料。') }}</p>
+        <p v-if="locked" class="text-sm text-muted-foreground">{{ t('已寄出的申请无法修改回卡资料。') }}</p>
         <p id="shipmentPlanError" role="status" class="text-sm text-destructive empty:hidden">{{ error }}</p>
         <div class="flex justify-end gap-2">
           <Button variant="outline" @click="open = false">{{ t('取消') }}</Button>

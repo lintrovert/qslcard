@@ -20,7 +20,7 @@
 
 列表逐项标出呼号、日期、时间、波段、模式是否一致；只有明确对得上的 QSO 会预先勾选。以下情况会单独提示：呼号只差一个容易认错的字符、日月可能写反（如 05/03/2026）、时间差整小时（对方可能写了当地时间）、日期差一天。
 
-设置在“用户设置 → 寄送 → 拍照录卡”，每个账号各自填写：
+设置在“用户设置 → 第三方接口 → 拍照录卡”，每个账号各自填写：
 
 | 识别服务 | 快速 | 准确（默认） | 最强 |
 | --- | --- | --- | --- |
@@ -60,7 +60,7 @@
 - 天地图 `_w`：Web Mercator，按原级别请求。支持影像 img、矢量 vec、地形 ter 及对应 cia/cva/cta 地名注记。
 - 自定义 XYZ：Web Mercator 地址模板必须含 `{z}`、`{x}`、`{y}`，可选 `{s}`、`{r}`。其他 WMTS 投影需新增适配，不能仅替换 URL。
 
-地图地址中的 HTTP 会自动升级为 HTTPS，避免混合内容问题。使用天地图时，需要在天地图控制台为本站域名授权，否则会出现 `301007 域名不匹配`；本地开发地址和正式域名需要分别授权。不会移除来源或通过代理绕过域名限制。来源：[天地图](https://www.tianditu.gov.cn/)、[WMTS GetCapabilities](https://t0.tianditu.gov.cn/img_c/wmts?SERVICE=WMTS&REQUEST=GetCapabilities)。地图服务异常时保留列表，并显示错误提示，不偷偷换用其他地图源。，避免云端混合内容问题。曾遇到 `301007 域名不匹配`；用户完成授权后，2026-10-31 本地桌面与手机浏览器均通过真实瓦片加载测试。云端部署域名也需在天地图控制台授权。不会移除来源或通过代理绕过域名限制。来源：[天地图](https://www.tianditu.gov.cn/)、[WMTS GetCapabilities](https://t0.tianditu.gov.cn/img_c/wmts?SERVICE=WMTS&REQUEST=GetCapabilities)。地图服务异常时保留列表，并显示错误提示，不偷偷换用其他地图源。
+地图地址中的 HTTP 会自动升级为 HTTPS，避免混合内容问题。使用天地图时，需要在天地图控制台为本站域名授权，否则会出现 `301007 域名不匹配`；本地开发地址和正式域名需要分别授权。不会移除来源或通过代理绕过域名限制。来源：[天地图](https://www.tianditu.gov.cn/)、[WMTS GetCapabilities](https://t0.tianditu.gov.cn/img_c/wmts?SERVICE=WMTS&REQUEST=GetCapabilities)。地图服务异常时保留列表，并显示错误提示，不自动换用其他地图源。
 
 ## 存储与部署
 

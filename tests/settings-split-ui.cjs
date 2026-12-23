@@ -1,8 +1,10 @@
 // 用户设置 / 系统设置 (mocked APIs): the sidebar section 设置 lists 用户设置 for everyone and 系统设置 only for the system
 // administrator; /system shows a notice to members; old addresses (/notifications?kind=…, /platform, #tab-platform)
-// land on the right tab; the mail templates load only when their tab is first opened and widen the page; the mail
+// land on the right tab and scroll to the part they name; the mail templates share the tab 邮件 with the mailbox, load only when
+// it is first opened and widen the page; the mail
 // server and backups are 系统设置 tabs, not 用户设置 cards; a draft in 用户管理 survives switching tabs; arrow keys move
-// between tabs; 台站 is a 用户设置 tab, 诊断 a 系统设置 tab, and 站点 is called 个性化; the
+// between tabs; 账号与安全 also holds the stations and the return address, 第三方接口 the outside services; 诊断 is a 系统设置
+// tab, and 站点 is called 个性化; every tab name is visible without sideways scrolling; the
 // footer is a 系统设置 → 系统功能 card; 1280 / 390 px without sideways scrolling, light and dark.
 const assert=require('node:assert/strict'),path=require('node:path'),os=require('node:os');
 const {chromium}=require('./playwright.cjs');
@@ -36,25 +38,36 @@ const template={enabled:true};for(const l of ['zh','en','ja','fr','ru'])Object.a
    assert.equal(await page.locator('#siteNavigation [data-nav-section="system"] p').textContent(),'设置');
    assert.deepEqual(await page.locator('#siteNavigation [data-nav-section="system"] a').allTextContents(),['用户设置','系统设置']);
    if(width<1024)await page.keyboard.press('Escape');
-   assert.deepEqual(await page.locator('[role=tablist] [role=tab]').evaluateAll(tabs=>tabs.map(t=>t.id)),['tab-account-button','tab-stations-button','tab-site-button','tab-widgets-button','tab-shipping-button','tab-maps-button','tab-mail-button','tab-templates-button','tab-data-button']);
+   assert.deepEqual(await page.locator('[role=tablist] [role=tab]').evaluateAll(tabs=>tabs.map(t=>t.id)),['tab-account-button','tab-site-button','tab-widgets-button','tab-maps-button','tab-services-button','tab-mail-button','tab-data-button']);
    assert.equal(await page.locator('#tab-site-button').textContent().then(s=>s.trim()),'个性化');
    assert.equal(await page.locator('#mailServerSection, #backupDetails, #platformAdmin, #tab-platform, #appearanceForm').count(),0);
    assert.equal(reads.includes('notification-settings.php'),false,'templates not loaded before their tab opens');
    assert.equal(await page.title(),'QSL Test · 用户设置');
 
-   // 台站: a tab with its own address
-   await page.goto(base+'/account#tab-stations');await page.waitForFunction(()=>document.getElementById('tab-stations-button')?.getAttribute('aria-selected')==='true');
+   assert.deepEqual(await page.evaluate(()=>{const bar=document.querySelector('[role=tablist]'),b=bar.getBoundingClientRect();return [bar.scrollWidth-bar.clientWidth,[...bar.children].filter(tab=>{const r=tab.getBoundingClientRect(),s=tab.querySelector('span'),w=s.getBoundingClientRect();return r.left<b.left||r.right>b.right+1||w.width<8||s.scrollWidth>s.clientWidth+1;}).length];}),[0,0],'every tab name fits');
+
+   // parts with an address of their own open their tab and come into view; the old addresses still work
+   const selected=id=>page.waitForFunction(id=>document.getElementById(id)?.getAttribute('aria-selected')==='true',id);
+   const inView=id=>page.waitForFunction(id=>{const top=document.getElementById(id)?.getBoundingClientRect().top;return top!==undefined&&top>=-2&&top<innerHeight-40;},id);
+   for(const [hash,tab,card] of [['tab-stations','tab-account','stationsSettings'],['tab-address','tab-account','ownerSettings'],['tab-shipping','tab-services','trackingSettings']]){
+    await page.goto(base+'/account#'+hash);await selected(tab+'-button');await page.waitForSelector('#'+card);await inView(card);
+   }
    assert.equal(await page.title(),'QSL Test · 用户设置');
 
    // old template link: the templates tab with that kind, page widened
    await page.goto(base+'/notifications?kind=receipt');await page.waitForURL(base+'/account?kind=receipt#tab-templates');
    await page.waitForFunction(()=>document.getElementById('notificationSettingsFields')?.disabled===false);
    assert.equal(await page.locator('#receiptTemplateTab').getAttribute('aria-selected'),'true');
-   assert.equal(await page.locator('#tab-templates-button').getAttribute('aria-selected'),'true');
+   assert.equal(await page.locator('#tab-mail-button').getAttribute('aria-selected'),'true');assert.equal(await page.locator('#tab-mail #receiptAlertSection').count(),1,'mailbox, alerts and templates in one tab');
+   await inView('tab-templates');
    assert.match(await page.locator('main > div').getAttribute('class'),/max-w-6xl/);
+   // every part of 用户设置 on one page: no id twice
+   for(const tab of await page.locator('[role=tablist][aria-label="用户设置"] [role=tab]').all())await tab.click();
+   await page.waitForTimeout(300);assert.deepEqual(await page.evaluate(()=>{const seen={};for(const e of document.querySelectorAll('[id]'))seen[e.id]=(seen[e.id]||0)+1;return Object.keys(seen).filter(id=>seen[id]>1);}),[],'ids are unique');
+   await page.goto(base+'/account?kind=receipt#tab-templates');await page.waitForFunction(()=>document.getElementById('notificationSettingsFields')?.disabled===false);
    // switching the kind keeps the tab (the address keeps #tab-templates)
    await page.click('#shippingTemplateTab');await page.waitForURL(base+'/account?kind=shipping#tab-templates');
-   assert.equal(await page.locator('#tab-templates-button').getAttribute('aria-selected'),'true');
+   assert.equal(await page.locator('#tab-mail-button').getAttribute('aria-selected'),'true');
    assert.equal(await page.locator('#notificationMailServer').getAttribute('href'),'/system#tab-mail');
    if(width>=1024)await page.screenshot({path:path.join(os.tmpdir(),`qsl-settings-templates-${theme}.png`),fullPage:true});
 

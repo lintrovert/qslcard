@@ -30,8 +30,8 @@ const kindName = (value: Kind) => kindNames[value] || ''
 const languages = [['zh', '中文模板'], ['en', 'English'], ['ja', '日本語'], ['fr', 'Français'], ['ru', 'Русский']] as const
 const keys = languages.flatMap(([code]) => [`subject_${code}`, `body_${code}`])
 const localVariables: Partial<Record<Kind, [string, string][]>> = {
-  shipping: [['callsign', '对方呼号'], ['card_id', '卡片 ID'], ['station', '本站呼号'], ['site_name', '站点名称'], ['created_date', '通知日期'], ['dispatch_by', '预计寄出截止日期'], ['sent_date', '寄出日期（未寄出时为预计日期）'], ['tracking', '物流信息整句（无单号时为空）'], ['carrier', '承运商'], ['tracking_no', '运单号'], ['tracking_url', '物流查询链接'], ['owner_email', '台站主人邮箱（访客的回复会送达这里）']],
-  receipt: [['callsign', '对方呼号'], ['station', '本站呼号'], ['site_name', '站点名称'], ['schedule', '回卡排期说明'], ['planned_date', '计划寄出日期'], ['qso_date', '通联时间'], ['owner_email', '台站主人邮箱（访客的回复会送达这里）']],
+  shipping: [['callsign', '对方呼号'], ['card_id', '卡片 ID'], ['station', '本站呼号'], ['site_name', '站点名称'], ['created_date', '通知日期'], ['dispatch_by', '预计寄出截止日期'], ['sent_date', '寄出日期（未寄出时为预计日期）'], ['tracking', '物流信息整句（无单号时为空）'], ['carrier', '承运商'], ['tracking_no', '运单号'], ['tracking_url', '物流查询链接'], ['owner_email', '台站所有者邮箱（接收访客回复）']],
+  receipt: [['callsign', '对方呼号'], ['station', '本站呼号'], ['site_name', '站点名称'], ['schedule', '回卡排期说明'], ['planned_date', '计划寄出日期'], ['qso_date', '通联时间'], ['owner_email', '台站所有者邮箱（接收访客回复）']],
 }
 const serverVariables = ref<[string, string][]>([])
 const variableList = computed(() => localVariables[kind.value] || serverVariables.value)
@@ -82,11 +82,16 @@ function switchKind(next: Kind) {
   if (busy.value || next === kind.value) return
   if (dirty.value && !confirm(t('当前模板尚未保存，确认切换并放弃修改？'))) return
   kind.value = next
-  void router.replace({ query: { ...route.query, kind: next }, hash: route.hash })   // keep #tab-templates (the page is a Settings tab)
+  void router.replace({ query: { ...route.query, kind: next }, hash: route.hash })   // keep the tab (the page is part of 用户设置 → 邮件)
   void load()
 }
 // on phones the types are one row to swipe: keep the chosen one in view
-watch(kind, value => { void nextTick(() => document.getElementById(value + 'TemplateTab')?.scrollIntoView({ block: 'nearest', inline: 'nearest' })) }, { immediate: true })
+watch(kind, value => { void nextTick(() => {
+  const chosen = document.getElementById(value + 'TemplateTab'), row = chosen?.closest('[role=tablist]')
+  if (!chosen || !row || row.scrollWidth <= row.clientWidth) return   // only sideways: the page itself stays where it is
+  const a = chosen.getBoundingClientRect(), b = row.getBoundingClientRect()
+  row.scrollLeft += a.left < b.left ? a.left - b.left - 8 : a.right > b.right ? a.right - b.right + 8 : 0
+}) }, { immediate: true })
 function onTabKey(event: KeyboardEvent) {
   if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End'].includes(event.key)) return
   event.preventDefault()
@@ -132,7 +137,7 @@ async function sendTest() {
   finally { testBusy.value = false }
 }
 
-onMounted(() => { if (route.query.kind !== kind.value) void router.replace({ query: { ...route.query, kind: kind.value }, hash: route.hash }); void load() })
+onMounted(load)
 const tab = 'inline-flex flex-1 items-center justify-center gap-2 rounded-lg px-3 py-2 text-sm font-medium whitespace-nowrap max-sm:gap-1.5 max-sm:px-2 max-sm:text-[13px] text-muted-foreground transition-colors hover:text-foreground aria-selected:bg-primary aria-selected:text-primary-foreground aria-selected:shadow-sm disabled:opacity-60'
 </script>
 
@@ -163,7 +168,7 @@ const tab = 'inline-flex flex-1 items-center justify-center gap-2 rounded-lg px-
           <Field :label="t('正文')" :for="`body_${code}`"><Textarea :id="`body_${code}`" v-model="values[`body_${code}`]" rows="9" maxlength="6000" required class="font-mono text-[13px]" @focus="remember" /></Field>
           <!-- the same ending on every mail: the automatic-mail line above, then this signature -->
           <p v-if="signatures[code]" class="mail-signature text-xs text-muted-foreground [overflow-wrap:anywhere]">
-            {{ t('每封邮件末尾会自动加上：') }}
+            {{ t('每封邮件末尾自动附加：') }}
             <span class="font-mono">{{ signatureLine(code) }}</span><a href="https://www.npcteam.com" target="_blank" rel="noopener" class="font-mono font-medium text-primary hover:underline">NPCTeam</a>
             <span v-if="signatureStation" class="block">{{ t('{station} 为发信账号的台站呼号，本账号当前为 {0}。', [signatureStation]) }}</span>
           </p>
@@ -182,10 +187,10 @@ const tab = 'inline-flex flex-1 items-center justify-center gap-2 rounded-lg px-
             <Field :label="t(kind === 'receipt_reminder' ? '寄出后第几天提醒' : '延迟发送（天）')" for="notificationDelay">
               <Input id="notificationDelay" v-model="delay" type="number" :min="kind === 'receipt_reminder' ? 1 : 0" max="365" step="1" required class="w-28" :disabled="!ready || busy" />
             </Field>
-            <p class="text-xs leading-relaxed text-muted-foreground">{{ t(kind === 'receipt_reminder' ? '从实际寄出日期算起；对方已扫码签收则不发送。每张卡只提醒一次，不会重复。' : '0 表示到达发送时机时立即发送。每封邮件只发送一次，不会重复。') }}</p>
+            <p class="text-xs leading-relaxed text-muted-foreground">{{ t(kind === 'receipt_reminder' ? '自实际寄出日期起算；对方已扫码签收时不发送。每张卡片仅提醒一次。' : '0 表示到达发送时机后立即发送。每封邮件仅发送一次。') }}</p>
             <p class="text-xs leading-relaxed text-muted-foreground">{{ t('对方邮件默认关闭；关闭时仍可在卡片寄送页手动发送。') }}</p>
           </div>
-          <p v-if="!switchable" id="notificationAlwaysSent" class="text-xs leading-relaxed text-muted-foreground">{{ t('用于登录与账号安全，始终发送，不能关闭。') }}</p>
+          <p v-if="!switchable" id="notificationAlwaysSent" class="text-xs leading-relaxed text-muted-foreground">{{ t('用于登录与账号安全，始终发送，无法关闭。') }}</p>
           <label class="flex items-center gap-2.5 text-sm"><input id="notificationBilingual" v-model="bilingual" type="checkbox" role="switch" class="size-4 accent-primary" :disabled="!ready || busy">{{ t('附上双语') }}</label>
           <div class="grid gap-2 pt-1">
             <Button id="notificationSave" type="submit" :disabled="!ready || busy">{{ kind === 'shipping' ? t('保存寄卡通知模板') : receipt ? t('保存回卡邮件模板') : t('保存邮件模板') }}</Button>
@@ -195,7 +200,7 @@ const tab = 'inline-flex flex-1 items-center justify-center gap-2 rounded-lg px-
 
         <section class="notification-template-tools grid gap-3 rounded-xl border bg-card p-4 shadow-xs">
           <h3 class="flex items-center gap-2 text-sm font-semibold"><Braces class="size-4 text-muted-foreground" />{{ t('插入变量') }}</h3>
-          <p class="text-xs leading-relaxed text-muted-foreground">{{ t('先点一下要插入的主题或正文位置，再选择变量。') }}</p>
+          <p class="text-xs leading-relaxed text-muted-foreground">{{ t('请先将光标置于主题或正文的插入位置，再选择变量。') }}</p>
           <NativeSelect id="notificationVariable" v-model="variable" :aria-label="t('插入变量')" :disabled="!ready || busy">
             <option v-for="[value, label] in variableList" :key="value" :value="value">{{ t(label) }}</option>
           </NativeSelect>

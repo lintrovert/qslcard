@@ -17,7 +17,7 @@ function reply_sync(PDO $pdo,int $id): void {
         if(!$plan['replied']&&(!$plan['scheduled']||$plan['approval']!=='approved'||(!$plan['received']&&$plan['origin']==='receipt'))){$pdo->prepare("UPDATE qsl_reply_plans SET sync_status='none' WHERE id=?")->execute([$id]);return;}
         $pdo->beginTransaction();
         $qso=logbook_qso($pdo,(int)$plan['qso_id'],true);
-        if(!$qso)throw new InvalidArgumentException('日志中已找不到这条 QSO，请核对后重试。');
+        if(!$qso)throw new InvalidArgumentException('日志中未找到该 QSO，请核对后重试。');
         if(strcasecmp($qso['call_sign'],$plan['call_sign'])!==0||$qso['time_on']!==$plan['qso_time']||$qso['station_id']!==(int)$plan['station_id'])throw new InvalidArgumentException('QSO 呼号、时间或台站与回卡安排不一致，请核对日志。');
         $fields=$qso['adif'];
         if($plan['replied']){

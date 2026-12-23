@@ -78,7 +78,7 @@ try {
     }
     $pdo->beginTransaction();
     $stmt = $pdo->prepare('SELECT *, attempted_at < DATE_SUB(UTC_TIMESTAMP(), INTERVAL 5 MINUTE) AS stale FROM qsl_card_notifications WHERE card_id=? FOR UPDATE'); $stmt->execute([$id]); $row = $stmt->fetch();
-    if (!$row || !in_array($row['status'], ['failed','unknown','sending'], true)) { $pdo->rollBack(); json_response(['error' => '此通知不是失败或待核查状态，不能重试。'], 409); }
+    if (!$row || !in_array($row['status'], ['failed','unknown','sending'], true)) { $pdo->rollBack(); json_response(['error' => '此通知不处于失败或待核查状态，无法重试。'], 409); }
     if ($row['status'] === 'sending' && !$row['stale']) { $pdo->rollBack(); json_response(['error' => '通知正在发送，请稍后刷新。'], 409); }
     if (in_array($row['status'], ['sending', 'unknown'], true) && ($input['confirm_unknown'] ?? false) !== true) { $pdo->rollBack(); json_response(['error' => '发送结果不确定，须先核查收件箱或服务日志，确认后才能重试。'], 409); }
     $pdo->prepare("UPDATE qsl_card_notifications SET status='pending' WHERE card_id=?")->execute([$id]);

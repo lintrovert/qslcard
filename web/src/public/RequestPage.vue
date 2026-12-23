@@ -216,7 +216,7 @@ async function submit() {
     const match = await publicApi<Match>('oqrs.php', { method: 'POST', body: JSON.stringify(data), tenant: true, query: { action: 'match' }, fallback: '申请失败，请稍后重试。' })
     if (match.timezone === 'UTC+8') {
       const description = t(match.matched ? '已找到匹配的通联记录。' : '未找到匹配记录，将提交人工核查。')
-      if (!window.confirm(description + '\n' + t('你填写的是 UTC+8 时间，将换算为 {0} UTC 保存。确认继续？', [match.utc]))) return say('已取消，尚未提交申请。')
+      if (!window.confirm(description + '\n' + t('填写的时间为 UTC+8，将换算为 {0} UTC 保存。确认继续？', [match.utc]))) return say('已取消，尚未提交申请。')
       data.confirmed_utc = match.utc
     } else if (!match.matched && !window.confirm(t('前后 50 分钟内未找到匹配记录，是否提交人工核查？'))) return say('已取消，尚未提交申请。')
     data.timezone = match.timezone
@@ -268,7 +268,7 @@ const radio = 'flex cursor-pointer items-center gap-2 rounded-md px-2.5 py-1 tex
         </div>
       </form>
       <template v-if="found">
-        <p v-if="!shownFound.length" id="oqrsNoQso" class="text-sm text-muted-foreground">{{ t('日志中没有找到 {0} 的 QSO。', [lookupCall]) }}</p>
+        <p v-if="!shownFound.length" id="oqrsNoQso" class="text-sm text-muted-foreground">{{ t('日志中未找到 {0} 的 QSO。', [lookupCall]) }}</p>
         <div v-else class="grid gap-2">
           <p class="text-sm text-muted-foreground">{{ t('找到 {0} 条 QSO，请勾选要申请 QSL卡的一条或多条：', [shownFound.length]) }}</p>
           <ul id="oqrsQsoList" class="grid gap-2 sm:grid-cols-2">
@@ -285,7 +285,7 @@ const radio = 'flex cursor-pointer items-center gap-2 rounded-md px-2.5 py-1 tex
       </template>
       <div class="flex flex-wrap items-center gap-3">
         <Button v-if="found?.length" id="oqrsPickConfirm" :disabled="!chosen.length" @click="confirmPicked">{{ t('确定，填写申请（已选 {0} 条）', [chosen.length]) }}</Button>
-        <button id="oqrsManual" type="button" class="text-sm font-medium text-primary hover:underline disabled:opacity-50" :disabled="!ready" @click="manual">{{ t('日志里找不到？手动填写') }}</button>
+        <button id="oqrsManual" type="button" class="text-sm font-medium text-primary hover:underline disabled:opacity-50" :disabled="!ready" @click="manual">{{ t('日志中未找到？手动填写') }}</button>
         <button id="oqrsEyeball" type="button" class="text-sm font-medium text-primary hover:underline disabled:opacity-50" :disabled="!ready" @click="eyeball">{{ t('申请 Eyeball 卡') }}</button>
       </div>
     </section>
@@ -325,7 +325,7 @@ const radio = 'flex cursor-pointer items-center gap-2 rounded-md px-2.5 py-1 tex
         </div>
         <!-- EYEBALL: a physical card exchanged without a QSO; the visitor mails theirs first; direct mail only -->
         <div v-if="step === 'eyeball'" id="oqrsEyeballFields" class="grid gap-5">
-          <p v-if="requiresCard" id="oqrsEyeballNotice" class="rounded-lg border border-primary/20 bg-primary/5 px-4 py-3 text-sm leading-relaxed">{{ t('本站互换 Eyeball 卡片：请先向本台寄出你的卡片，本站收到后才会安排寄出。') }}</p>
+          <p v-if="requiresCard" id="oqrsEyeballNotice" class="rounded-lg border border-primary/20 bg-primary/5 px-4 py-3 text-sm leading-relaxed">{{ t('本站接受 Eyeball 卡片互换。请先寄出你的卡片，本台收到后安排寄出。') }}</p>
           <div class="grid gap-5 sm:grid-cols-2">
             <Field :label="t('台站呼号')" for="oqrsEyeballStation">
               <NativeSelect id="oqrsEyeballStation" v-model="form.station" required>

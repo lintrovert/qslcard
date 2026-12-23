@@ -9,7 +9,7 @@ require __DIR__ . '/../../backend/lib/qso-map.php';
 handle_cors(); header('Cache-Control: no-store'); require_admin();
 try {
     if ($_SERVER['REQUEST_METHOD'] !== 'GET') json_response(['error' => '不支持的请求方法。'], 405);
-    if (!logbook_allowed()) json_response(['error' => '当前账号没有通联日志权限。'], 403);
+    if (!logbook_allowed()) json_response(['error' => '当前账号无通联日志权限。'], 403);
     $map = qsl_map_settings_for('qso');
     [$query, $keyword] = qso_report_query($_GET);
     json_response(['data' => ['configured' => true, 'map' => $map, 'origin_grid' => $map['origin_grid']] + qso_map_data(db(), $query, $keyword)]);

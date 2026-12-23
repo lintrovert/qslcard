@@ -33,7 +33,7 @@ async function save() {
 </script>
 
 <template>
-  <SettingsCard id="footerSettings" :title="t('页脚信息')" :description="t('所有页面底部显示的版权声明和备案号，全站共用（成员的页面也显示这里的内容）。')" :icon="PanelBottom">
+  <SettingsCard id="footerSettings" :title="t('页脚信息')" :description="t('显示在所有页面底部的版权声明和备案号，全站共用，成员页面同样显示。')" :icon="PanelBottom">
     <form id="appearanceForm" @submit.prevent="save">
       <fieldset id="appearanceFields" :disabled="!footer.ready || footer.busy" class="grid gap-4 sm:grid-cols-2">
         <Field :label="t('版权声明')" for="copyrightText" class="sm:col-span-2"><Input id="copyrightText" v-model="footer.copyright_text" maxlength="200" /></Field>
