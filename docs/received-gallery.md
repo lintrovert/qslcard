@@ -20,6 +20,33 @@
 
 列表逐项标出呼号、日期、时间、波段、模式是否一致；只有明确对得上的 QSO 会预先勾选。以下情况会单独提示：呼号只差一个容易认错的字符、日月可能写反（如 05/03/2026）、时间差整小时（对方可能写了当地时间）、日期差一天。
 
+### 识别说明
+
+发送给识别服务的说明由部署者自行编写，填写在 `backend/config.php` 中，对全站所有账号生效；留空时拍照录卡不能开启。
+
+```php
+'card_scan' => ['instructions' => '……'],
+```
+
+- `{stations}` 会替换为当前账号的本台呼号（用逗号分隔）。
+- 说明随照片一起发送，并要求服务以 JSON 返回；千问要求说明中出现“JSON”一词。
+- 本站只读取下列字段，其余内容忽略；无法识别的字段应为 `null`。
+
+| 字段 | 内容 | 示例 |
+| --- | --- | --- |
+| `call` | 发卡台站的呼号 | `"JA1ABC"` |
+| `grid` | 对方网格，4、6 或 8 位 | `"PM95"` |
+| `qsos` | 卡片上的 QSO，最多 8 条 | `[…]` |
+| `qsos[].date` | 日期，年-月-日 | `"2026-03-05"` |
+| `qsos[].date_text` | 卡片上的日期原文，用于判断日月是否写反 | `"05/03/2026"` |
+| `qsos[].time` | 时间，24 小时制，按卡片原样 | `"13:45"` |
+| `qsos[].band` | 波段 | `"20m"` |
+| `qsos[].freq_mhz` | 频率（MHz） | `14.074` |
+| `qsos[].mode` | 模式 | `"FT8"` |
+| `qsos[].rst` | 信号报告 | `"-05"` |
+
+### 账号设置
+
 设置在“用户设置 → 第三方接口 → 拍照录卡”，每个账号各自填写：
 
 | 识别服务 | 快速 | 准确（默认） | 最强 |
@@ -34,7 +61,7 @@
 - 只有点“识别”时才会发送照片。发送前由本站重新编码并去掉 EXIF（拍摄地点、设备等）；卡面上的姓名和地址会随照片一起发送。照片在登记收卡前不保存。
 - 系统管理员可以在“系统设置 → 站点功能 → 拍照录卡”关闭整个功能。需要通联日志和收卡图片权限。
 
-代码：`backend/lib/card-scan.php`（服务、识别要求、结果检查、匹配）、`public/api/card-scan.php`、`database/card-scan.sql`、`web/src/components/records/CardScan.vue`、`web/src/components/settings/CardScanCard.vue`。更换型号只改 `CARD_SCAN_PROVIDERS`。
+代码：`backend/lib/card-scan.php`（服务、结果检查、匹配）、`public/api/card-scan.php`、`database/card-scan.sql`、`web/src/components/records/CardScan.vue`、`web/src/components/settings/CardScanCard.vue`。更换型号只改 `CARD_SCAN_PROVIDERS`。
 
 测试：`tests/card-scan-smoke.php`、`tests/card-scan-ui.cjs`，都使用模拟的服务，不需要密钥，也不产生费用。真实卡片的识别准确率需要填写自己的密钥后核对。
 

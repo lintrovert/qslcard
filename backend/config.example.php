@@ -18,6 +18,7 @@ return [
         'admin_token' => '',
     ],
     'notifications' => ['enabled' => false],
+    'card_scan' => ['instructions' => ''], // what the card reading service is asked to do, see docs/received-gallery.md; empty = off
     'mail' => [
         'enabled' => false,
         'transport' => 'smtp',

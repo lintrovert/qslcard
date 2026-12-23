@@ -1,7 +1,7 @@
 <?php
 declare(strict_types=1);
 // 拍照录卡 over HTTP with a stand-in for the image services (its address replaces the real ones in the sandbox copy):
-// permissions, settings (keys sealed, per service, never returned), what is sent (model, photos re-encoded without camera
+// permissions, off until the site has its own instructions, settings (keys sealed, per service, never returned), what is sent (model, photos re-encoded without camera
 // data, own call signs, no address), what comes back is checked field by field and matched against the log, refusals
 // say why and don't count, JSON mode is given up where a model has none, the monthly limit, one scan at a time; then the
 // readers (date, time, band, call sign) and the matching rules on their own.
@@ -51,8 +51,10 @@ try {
     $swap = ["return 'https://' . (" => "return 'http://' . (", "'host' => 'dashscope.aliyuncs.com'" => "'host' => '127.0.0.1:$servicePort'", "'host' => 'api.xiaomimimo.com'" => "'host' => '127.0.0.1:$servicePort'", 'CURLPROTO_HTTPS' => 'CURLPROTO_HTTP'];
     foreach ($swap as $from => $to) { check(substr_count($lib, $from) === 1, 'Fixed address in the code: ' . $from); $lib = str_replace($from, $to, $lib); }
     file_put_contents($root . '/backend/lib/card-scan.php', $lib);
-    file_put_contents($root . '/backend/config.php', '<?php return ' . var_export(['db' => ['host' => '127.0.0.1', 'port' => 3306, 'database' => $name, 'username' => $user, 'password' => $pass],
-        'app' => ['admin_token' => ROOT_TOKEN, 'admin_username' => 'rootadmin', 'timezone' => 'UTC'], 'mail' => ['enabled' => false]], true) . ';');
+    $config = ['db' => ['host' => '127.0.0.1', 'port' => 3306, 'database' => $name, 'username' => $user, 'password' => $pass],
+        'app' => ['admin_token' => ROOT_TOKEN, 'admin_username' => 'rootadmin', 'timezone' => 'UTC'], 'mail' => ['enabled' => false]];
+    $configure = static function (string $instructions) use ($root, $config): void { file_put_contents($root . '/backend/config.php', '<?php return ' . var_export($config + ($instructions !== '' ? ['card_scan' => ['instructions' => $instructions]] : []), true) . ';'); };
+    $configure('');
     file_put_contents($root . '/backend/cache/worker.json', json_encode(['pid' => 1, 'beat' => time() + 3600, 'state' => 'running']));
     $pipes = []; $log = [['pipe', 'r'], ['file', $base . '/server.log', 'a'], ['file', $base . '/server.log', 'a']];
     $service = proc_open([PHP_BINARY, '-S', '127.0.0.1:' . $servicePort, $far . '/index.php'], $log, $pipes, $far);
@@ -73,6 +75,11 @@ try {
     check(http('card-scan.php', null, '')[0] === 401 && $first['ready'] === false && $first['site_enabled'] === true && $first['settings']['provider'] === 'qwen' && $first['settings']['mode'] === 'careful' && $first['settings']['enabled'] === false
         && $first['settings']['monthly_limit'] === 300 && $first['settings']['providers']['qwen'] === ['key' => false, 'models' => ['fast' => 'qwen3.7-flash', 'careful' => 'qwen3.7-plus', 'pro' => 'qwen4-max']], 'Off, Qwen chosen: ' . json_encode($first));
     check(scan()[0] === 422 && http('card-scan.php', ['action' => 'match', 'call' => 'JA1ABC'])[0] === 422, 'Nothing works before it is set up');
+    // without this site's own instructions it cannot be switched on, not even by a member
+    $without = put(['enabled' => true, 'key' => QWEN_KEY]);
+    check($first['configured'] === false && $without[0] === 422 && str_contains($without[1]['error'], '识别说明') && str_contains(scan()[1]['error'], '识别说明') && http('card-scan.php', null, $member)[1]['data']['configured'] === false, 'Off without instructions: ' . $without[2]);
+    $configure(' Fixture instructions as json for {stations}. ');
+    check(http('card-scan.php')[1]['data']['configured'] === true && http('card-scan.php', null, $member)[1]['data']['configured'] === true, 'Set up for every account');
     foreach ([['enabled' => true], ['enabled' => 1], ['provider' => 'other'], ['mode' => 'max'], ['monthly_limit' => 0], ['monthly_limit' => 5001], ['workspace' => 'evil.example/'], ['workspace' => 'a.b'], ['workspace' => 'x@y'], ['key' => "sk-line\nbreak"], ['key' => 'short'], ['provider' => 'mimo', 'key' => 'tp-0123456789']] as $bad)
         check(put($bad)[0] === 422, 'Refused: ' . json_encode($bad));
     check((int) $pdo->query('SELECT COUNT(*) FROM qsl_card_scan_settings')->fetchColumn() === 0, 'Nothing saved by refusals');
@@ -99,10 +106,10 @@ try {
     check($scan[0] === 200 && $data['card'] === ['call' => 'JA1ABC', 'grid' => 'PM95', 'qsos' => [['date' => '2026-03-05', 'swapped' => '', 'time' => '13:45', 'band' => '20m', 'mode' => 'FT8', 'rst' => '-05']]], 'Read: ' . $scan[2]);
     check(array_column($data['matches'], 'suggested', 'qso_id') === [1 => true, 2 => false, 3 => false] && $data['matches'][0]['checks'] === ['call' => 'exact', 'date' => 'same', 'time' => 'same', 'band' => 'same', 'mode' => 'same'] && $data['matches'][0]['station_callsign'] === 'BA1TEST', 'Matched: ' . json_encode($data['matches']));
     check($data['usage'] === ['scans' => 1, 'limit' => 300] && $pdo->query('SELECT CONCAT(prompt_tokens,":",completion_tokens) FROM qsl_card_scan_usage')->fetchColumn() === '5200:180', 'Counted');
-    $content = $sent['messages'][1]['content'];
-    check($sent['model'] === 'qwen3.7-plus' && $sent['enable_thinking'] === false && $sent['response_format'] === ['type' => 'json_object'] && !isset($sent['max_completion_tokens']) && array_column($content, 'type') === ['image_url', 'image_url', 'text'], 'Request to Qwen');
+    $content = $sent['messages'][0]['content'];
+    check(count($sent['messages']) === 1 && $sent['messages'][0]['role'] === 'user' && $sent['model'] === 'qwen3.7-plus' && $sent['enable_thinking'] === false && $sent['response_format'] === ['type' => 'json_object'] && !isset($sent['max_completion_tokens']) && array_column($content, 'type') === ['image_url', 'image_url', 'text'], 'Request to Qwen');
     $image = base64_decode(substr($content[0]['image_url']['url'], strlen('data:image/jpeg;base64,')), true);
-    check(str_starts_with($content[0]['image_url']['url'], 'data:image/jpeg;base64,') && getimagesizefromstring($image)[0] === 1200 && stripos($sent['messages'][0]['content'] . $content[2]['text'], 'json') !== false && str_contains($content[2]['text'], 'BA1TEST') && !str_contains(json_encode($sent), 'IMG_0001'), 'Photos re-encoded, the station named, no file name');
+    check(str_starts_with($content[0]['image_url']['url'], 'data:image/jpeg;base64,') && getimagesizefromstring($image)[0] === 1200 && $content[2]['text'] === 'Fixture instructions as json for BA1TEST.' && !str_contains(json_encode($sent), 'IMG_0001'), 'Photos re-encoded, this site\'s instructions with the station named, no file name');
     check((int) $pdo->query("SELECT (SELECT COUNT(*) FROM qsl_card_images)+(SELECT COUNT(*) FROM qsl_qso_images)+(SELECT COUNT(*) FROM qsl_qso_receipts)+(SELECT COUNT(*) FROM qsl_log_qsos WHERE qsl_rcvd='Y')")->fetchColumn() === 0, 'A scan stores nothing');
     $audit = $pdo->query("SELECT action,details FROM qsl_business_audit WHERE action='card_scan'")->fetchAll(); check(count($audit) === 1 && $audit[0]['details'] === '{"count":2,"status":"read"}', 'Logged without what was read');
 

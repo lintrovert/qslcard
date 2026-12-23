@@ -8,7 +8,7 @@ import { RouterLink } from 'vue-router'
 import { Camera, Check, Plus, RefreshCw, ScanText, X } from 'lucide-vue-next'
 import { ensureThirdParty, NOT_AUTHORIZED } from '@/lib/agreement'
 import { api } from '@/lib/api'
-import { checkNotes, loadScan, matchCard, readCard, SCAN_PHOTO_MB, SCAN_PHOTOS, type ScanMatch, type ScanState } from '@/lib/card-scan'
+import { checkNotes, loadScan, matchCard, NOT_CONFIGURED, readCard, SCAN_PHOTO_MB, SCAN_PHOTOS, type ScanMatch, type ScanState } from '@/lib/card-scan'
 import { t } from '@/lib/i18n'
 import { frequencyLabel } from '@/lib/qso'
 import { prepareImage, today } from '@/lib/records'
@@ -149,8 +149,8 @@ const box = 'rounded-lg border bg-card'
     <div class="grid gap-5" :aria-busy="!!busy">
       <!-- not set up yet -->
       <div v-if="state && !state.ready" id="cardScanSetup" class="grid justify-items-start gap-3 rounded-lg border border-dashed px-4 py-5 text-sm leading-relaxed">
-        <p>{{ t(state.site_enabled ? '拍照录卡尚未开启。请先在用户设置 → 第三方接口中填写识别服务的 API 密钥并开启。' : '系统管理员已在站点功能中关闭拍照录卡。') }}</p>
-        <RouterLink v-if="state.site_enabled" to="/account#tab-services" class="font-medium text-primary hover:underline">{{ t('前往设置') }}</RouterLink>
+        <p>{{ t(!state.site_enabled ? '系统管理员已在站点功能中关闭拍照录卡。' : state.configured ? '拍照录卡尚未开启。请先在用户设置 → 第三方接口中填写识别服务的 API 密钥并开启。' : NOT_CONFIGURED) }}</p>
+        <RouterLink v-if="state.site_enabled && state.configured" to="/account#tab-services" class="font-medium text-primary hover:underline">{{ t('前往设置') }}</RouterLink>
       </div>
 
       <template v-else-if="state">

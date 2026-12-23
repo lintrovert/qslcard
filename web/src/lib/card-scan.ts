@@ -8,7 +8,9 @@ export interface ScanSettings {
   providers: Record<Provider, { key: boolean; models: Record<ScanMode, string> }>   // key: whether one is saved
   usage: { month: string; scans: number; prompt_tokens: number; completion_tokens: number }; updated_at: string | null
 }
-export interface ScanState { ready: boolean; site_enabled: boolean; settings: ScanSettings }
+// configured: the site has its reading instructions (backend/config.php)
+export interface ScanState { ready: boolean; configured: boolean; site_enabled: boolean; settings: ScanSettings }
+export const NOT_CONFIGURED = '尚未配置识别说明，无法使用拍照录卡。请由系统管理员在 backend/config.php 中填写。'
 // swapped: the date with day and month exchanged, when the card does not tell which is which
 export interface ScanQso { date: string; swapped: string; time: string; band: string; mode: string; rst: string }
 export interface ScanMatch {

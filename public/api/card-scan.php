@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-// 拍照录卡 (收到的 QSL → 拍照录卡; settings in 用户设置 → 第三方接口). GET: whether it is ready here, and the settings (keys are
+// 拍照录卡 (收到的 QSL → 拍照录卡; settings in 用户设置 → 第三方接口). GET: whether it is set up and ready here, and the settings (keys are
 // never returned). PUT: the settings. POST with photos (images[], front and back): has them read and looks up the QSOs —
 // nothing is stored. POST {action:'match', call, qsos}: looks up again after the owner corrected what was read.
 // POST {action:'test', …settings as typed}: whether the key works.
@@ -11,7 +11,7 @@ handle_cors(); header('Cache-Control: no-store'); require_admin();
 try {
     if (!card_scan_allowed()) json_response(['error' => '当前账号无通联日志或收卡图片权限，无法使用拍照录卡。'], 403);
     $pdo = db(); $method = $_SERVER['REQUEST_METHOD'];
-    $answer = static fn(): array => ['ready' => card_scan_ready($pdo), 'site_enabled' => site_feature('card_scan'), 'settings' => card_scan_settings_public($pdo)];
+    $answer = static fn(): array => ['ready' => card_scan_ready($pdo), 'configured' => card_scan_instructions() !== '', 'site_enabled' => site_feature('card_scan'), 'settings' => card_scan_settings_public($pdo)];
     if ($method === 'GET') json_response(['data' => $answer()]);
     if ($method === 'PUT') { $input = read_json(); if (($input['enabled'] ?? null) === true) agreement_require_third_party($pdo); card_scan_settings_save($pdo, $input); json_response(['data' => $answer()]); }
     if ($method !== 'POST') json_response(['error' => '不支持的请求方法。'], 405);
@@ -24,7 +24,7 @@ try {
             json_response(['data' => ['ok' => true, 'ms' => (int) round((microtime(true) - $started) * 1000)]]);
         }
         if ($action !== 'match') throw new InvalidArgumentException('不支持的操作。');
-        if (!card_scan_ready($pdo)) throw new InvalidArgumentException('拍照录卡尚未开启，请先在用户设置 → 第三方接口中填写 API 密钥并开启。');
+        if (!card_scan_ready($pdo)) throw new InvalidArgumentException(card_scan_instructions() === '' ? CARD_SCAN_NO_INSTRUCTIONS : '拍照录卡尚未开启，请先在用户设置 → 第三方接口中填写 API 密钥并开启。');
         $call = card_scan_call($input['call'] ?? null);
         if ($call === '') throw new InvalidArgumentException('请填写正确的呼号。');
         $qsos = [];
@@ -32,7 +32,7 @@ try {
         json_response(['data' => ['matches' => card_scan_match($pdo, $call, $qsos)]]);
     }
 
-    if (!card_scan_ready($pdo)) throw new InvalidArgumentException('拍照录卡尚未开启，请先在用户设置 → 第三方接口中填写 API 密钥并开启。');
+    if (!card_scan_ready($pdo)) throw new InvalidArgumentException(card_scan_instructions() === '' ? CARD_SCAN_NO_INSTRUCTIONS : '拍照录卡尚未开启，请先在用户设置 → 第三方接口中填写 API 密钥并开启。');
     agreement_require_third_party($pdo);
     $files = $_FILES['images'] ?? null; $jpegs = [];
     if (!$files || !is_array($files['error'] ?? null) || !$files['error']) throw new InvalidArgumentException('请选择卡片照片。');

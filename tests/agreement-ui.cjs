@@ -9,12 +9,12 @@ const one=(a,b,c)=>({fast:a,careful:b,pro:c}),shown=page=>page.waitForFunction((
 async function site(browser,{width=1280,scheme='light',language='zh',agreement={version,terms:false,terms_at:null,third_party:'none',third_party_at:null},signedIn=true}={}){
  const page=await browser.newPage({locale:'zh-CN',viewport:{width,height:900},colorScheme:scheme}),log={errors:[],agreement:[],scan:[],tracking:[],auth:[]};page.on('pageerror',e=>log.errors.push(e.message));page.on('dialog',d=>d.accept());
  await page.addInitScript(([l,s])=>{if(s)sessionStorage.setItem('qsl_admin_token','fixture');if(!localStorage.getItem('qsl_language'))localStorage.setItem('qsl_language',l);},[language,signedIn]);
- const state={agreement,status:200},scan={enabled:false,provider:'qwen',mode:'careful',model:'',workspace:'',monthly_limit:300,providers:{qwen:{key:true,models:one('a','b','c')},mimo:{key:false,models:one('d','e','f')}},usage:{month:'2026-12',scans:0,prompt_tokens:0,completion_tokens:0},updated_at:null};
+ const state={agreement,status:200},scan={enabled:false,provider:'qwen',mode:'careful',workspace:'',monthly_limit:300,providers:{qwen:{key:true,models:one('a','b','c')},mimo:{key:false,models:one('d','e','f')}},usage:{month:'2026-12',scans:0,prompt_tokens:0,completion_tokens:0},updated_at:null};
  await page.route('**/api/**',route=>{const r=route.request(),name=new URL(r.url()).pathname.split('/').pop(),json=data=>route.fulfill({json:{data}});
   if(name==='site.php')return json({site_name:'QSL Test',account_login:true,authenticated:signedIn,log_available:true,requests_available:true,gallery_available:true,site_features:{card_scan:true},...(state.agreement?{agreement:state.agreement}:{})});
   if(name==='agreement.php'){const b=r.postDataJSON();log.agreement.push(b);if(state.status!==200)return route.fulfill({status:state.status,json:{error:'协议内容已更新，请刷新页面后重新确认。'}});
    const agreed=b.action==='accept'?b.third_party:b.agreed;state.agreement={version,terms:true,terms_at:at,third_party:agreed?'agreed':'declined',third_party_at:at};return json(state.agreement);}
-  if(name==='card-scan.php'){if(r.method()!=='GET')log.scan.push([r.method(),r.postDataJSON()]);if(r.method()==='PUT')Object.assign(scan,{enabled:r.postDataJSON().enabled});return json(r.method()==='POST'?{ok:true,ms:5}:{settings:scan});}
+  if(name==='card-scan.php'){if(r.method()!=='GET')log.scan.push([r.method(),r.postDataJSON()]);if(r.method()==='PUT')Object.assign(scan,{enabled:r.postDataJSON().enabled});return json(r.method()==='POST'?{ok:true,ms:5}:{configured:true,settings:scan});}
   if(name==='tracking.php'){if(r.method()!=='GET')log.tracking.push(r.postDataJSON());return json({provider:'none',interval_hours:12,has_17track:true,has_kuaidi100:false,has_51tracking:false,visitor_live:false});}
   if(name==='auth.php'){log.auth.push(r.method());return json({ok:true});}
   return json({});});

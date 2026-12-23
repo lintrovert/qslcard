@@ -11,9 +11,9 @@ const match=(id,call,time,extra={})=>({qso_id:id,call_sign:call,time_on:time,ban
   const page=await browser.newPage({locale:'zh-CN',viewport:{width,height:900},colorScheme:scheme});
   const errors=[],asked=[];page.on('pageerror',e=>errors.push(e.message));page.on('dialog',d=>{asked.push(d.message());void d.accept();});
   await page.addInitScript(()=>sessionStorage.setItem('qsl_admin_token','fixture'));
-  let conf=settings(),siteOn=true,denied=false,refuseRead='',failImage=0;const puts=[],tests=[],reads=[],matchAsks=[],receipts=[],images=[];let list=0;
+  let conf=settings(),siteOn=true,configured=true,denied=false,refuseRead='',failImage=0;const puts=[],tests=[],reads=[],matchAsks=[],receipts=[],images=[];let list=0;
   let matches=[match(7,'JA1TEST','2026-10-01 03:04:05'),match(8,'JA1TEST','2026-10-01 05:00:00',{band:'40m',freq_hz:7100000,received:true,received_date:'2026-11-02',has_image:true,suggested:false,checks:{call:'exact',date:'same',time:'offset',band:'differ',mode:'unknown'}})];
-  const state=()=>({ready:siteOn&&conf.enabled&&conf.providers[conf.provider].key,site_enabled:siteOn,settings:conf});
+  const state=()=>({ready:siteOn&&configured&&conf.enabled&&conf.providers[conf.provider].key,configured,site_enabled:siteOn,settings:conf});
   await page.route('**/api/**',async r=>{const u=new URL(r.request().url()),name=u.pathname.split('/').pop(),m=r.request().method(),json=(data,status=200)=>r.fulfill({status,json:status<400?{data}:{error:data}});
    if(name==='site.php')return json({site_name:'QSL Test',account_login:true,authenticated:true,log_available:true,requests_available:true,gallery_available:true,site_features:{card_scan:siteOn}});
    if(name==='received.php'){list++;return json({cards:[],origin_grid:'OM89XP',map:{},public_gallery:null});}
@@ -90,10 +90,14 @@ const match=(id,call,time,extra={})=>({qso_id:id,call_sign:call,time_on:time,ban
   assert.match(asked.at(-1),/删除已保存的 API 密钥/);assert.deepEqual(puts.at(-1),{enabled:false,provider:'qwen',key:''});
   await page.goto(base+'/received');await page.click('#cardScanOpen');await page.waitForSelector('#cardScanSetup');assert.match(await page.textContent('#cardScanSetup'),/尚未开启/);assert.equal(await page.getAttribute('#cardScanSetup a','href'),'/account#tab-services');assert.equal(await page.locator('#cardScanFiles').count(),0);
 
+  // a site without its own reading instructions: said in both places, and it cannot be switched on
+  configured=false;await page.goto(base+'/account#tab-services');await page.waitForSelector('#cardScanUnconfigured');await page.waitForFunction(()=>document.getElementById('cardScanFields')?.disabled===false);assert.ok(await page.locator('#cardScanEnabled').isDisabled());
+  await page.goto(base+'/received');await page.click('#cardScanOpen');await page.waitForSelector('#cardScanSetup');assert.match(await page.textContent('#cardScanSetup'),/尚未配置识别说明/);assert.equal(await page.locator('#cardScanSetup a').count(),0);configured=true;
+
   // an account without the log or card images gets no settings; a site that switched it off gets no button
   denied=true;await page.goto(base+'/account#tab-services');await page.waitForSelector('#trackingSettings');await page.waitForFunction(()=>!document.getElementById('cardScanSettings'));denied=false;
   siteOn=false;await page.goto(base+'/received');await page.waitForSelector('#receivedSearch, input[type="search"]',{state:'attached'});assert.equal(await page.locator('#cardScanOpen').count(),0);
   assert.deepEqual(errors,[]);await page.close();
  }
- console.log('PASS: card scanning settings (Qwen default, write-only key, test, per-service key, limit), photos, reading, correcting, matching, confirming, continuing after a failed image, no match, key removal, denied and switched-off accounts, light/dark, desktop/phone.');
+ console.log('PASS: card scanning settings (Qwen default, write-only key, test, per-service key, limit), photos, reading, correcting, matching, confirming, continuing after a failed image, no match, key removal, a site without instructions, denied and switched-off accounts, light/dark, desktop/phone.');
 }finally{await browser.close();}})().catch(e=>{console.error(e);process.exitCode=1;});

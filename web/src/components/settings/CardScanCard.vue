@@ -4,7 +4,7 @@
 import { computed, reactive, ref, watch } from 'vue'
 import { Camera, ExternalLink, PlugZap, Save } from 'lucide-vue-next'
 import { ApiError } from '@/lib/api'
-import { keyPages, loadScan, saveScan, testScan, type Provider, type ScanMode, type ScanState } from '@/lib/card-scan'
+import { keyPages, loadScan, NOT_CONFIGURED, saveScan, testScan, type Provider, type ScanMode, type ScanState } from '@/lib/card-scan'
 import { ensureThirdParty, NOT_AUTHORIZED } from '@/lib/agreement'
 import { t } from '@/lib/i18n'
 import Button from '@/components/ui/Button.vue'
@@ -53,9 +53,10 @@ watch(() => props.active, active => { if (active && !state.value && !refused.val
 <template>
   <SettingsCard v-if="!refused" id="cardScanSettings" collapsible open :title="t('拍照录卡')" :description="t('拍摄收到的 QSL 卡，自动识别卡面内容并匹配日志中的 QSO，经你确认后登记收卡。')" :icon="Camera">
     <SiteFeatureNote feature="card_scan" />
+    <p v-if="state && !state.configured" id="cardScanUnconfigured" class="rounded-lg border border-dashed px-3 py-2.5 text-sm leading-relaxed text-muted-foreground">{{ t(NOT_CONFIGURED) }}</p>
     <form id="cardScanForm" class="grid gap-4" @submit.prevent="save">
       <fieldset id="cardScanFields" :disabled="!state || !!busy" class="grid gap-4 sm:grid-cols-2">
-        <label class="flex items-center gap-3 text-sm font-medium sm:col-span-2"><Switch id="cardScanEnabled" v-model="form.enabled" :disabled="!state || !!busy" />{{ t('开启拍照录卡') }}</label>
+        <label class="flex items-center gap-3 text-sm font-medium sm:col-span-2"><Switch id="cardScanEnabled" v-model="form.enabled" :disabled="!state || !!busy || (!state.configured && !form.enabled)" />{{ t('开启拍照录卡') }}</label>
         <Field :label="t('识别服务')" for="cardScanProvider">
           <NativeSelect id="cardScanProvider" v-model="form.provider" @change="form.key = ''">
             <option value="qwen">{{ t('千问（阿里云百炼，北京）') }}</option><option value="mimo">{{ t('小米 MiMo') }}</option>

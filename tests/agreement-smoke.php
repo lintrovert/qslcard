@@ -36,7 +36,7 @@ try {
     file_put_contents($root . '/backend/tenant-config/.vault-runtime.php', '<?php return ' . var_export(base64_encode(random_bytes(32)), true) . ';');
     foreach (['public/api', 'backend/lib', 'database'] as $dir) foreach (glob($project . '/' . $dir . '/*') as $file) if (is_file($file)) copy($file, $root . '/' . $dir . '/' . basename($file));
     file_put_contents($root . '/backend/config.php', '<?php return ' . var_export(['db' => ['host' => '127.0.0.1', 'port' => 3306, 'database' => $name, 'username' => $user, 'password' => $pass],
-        'app' => ['admin_token' => ROOT_TOKEN, 'admin_username' => 'rootadmin', 'timezone' => 'UTC'], 'mail' => ['enabled' => false]], true) . ';');
+        'app' => ['admin_token' => ROOT_TOKEN, 'admin_username' => 'rootadmin', 'timezone' => 'UTC'], 'card_scan' => ['instructions' => 'Fixture instructions'], 'mail' => ['enabled' => false]], true) . ';');
     file_put_contents($root . '/backend/cache/worker.json', json_encode(['pid' => 1, 'beat' => time() + 3600, 'state' => 'running']));
     $port = free_port(); $pipes = []; $log = [['pipe', 'r'], ['file', $base . '/server.log', 'a'], ['file', $base . '/server.log', 'a']];
     $server = proc_open([PHP_BINARY, '-S', '127.0.0.1:' . $port, '-t', $root], $log, $pipes, $root);

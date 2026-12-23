@@ -6,6 +6,8 @@ declare(strict_types=1);
 // stored until the owner confirms (the page then uses qso-receipt.php and card-images.php like the receipt page does).
 // Off until an account enters its own API key (sealed in its database) and switches it on; 站点功能 can switch it off
 // for the whole site. Photos leave this site only when the owner presses 识别. Only counts are kept (qsl_card_scan_usage).
+// What the model is asked to do is this site's own text (backend/config.php, see docs/received-gallery.md); without it
+// the feature stays off.
 require_once __DIR__ . '/logbook.php';
 require_once __DIR__ . '/received.php';
 require_once __DIR__ . '/qso-gallery.php';
@@ -35,6 +37,8 @@ const CARD_SCAN_PROVIDERS = [
         'pro' => ['mimo-v2.6-pro', true, 12000, 100],
     ]],
 ];
+
+const CARD_SCAN_NO_INSTRUCTIONS = '尚未配置识别说明，无法使用拍照录卡。请由系统管理员在 backend/config.php 中填写。';
 
 /** The service refused or failed; the message is for the owner. */
 class CardScanException extends RuntimeException {}
@@ -94,6 +98,7 @@ function card_scan_settings_input(array $data, array $current): array
         if ($provider === 'mimo' && preg_match('/^t{1,2}p-/', $key)) throw new InvalidArgumentException('请填写 MiMo 按量付费的 API 密钥（sk- 开头），此处不支持 Token Plan 密钥。');
         $keys[$provider] = $key;
     }
+    if ($enabled && card_scan_instructions() === '') throw new InvalidArgumentException(CARD_SCAN_NO_INSTRUCTIONS);
     if ($enabled && $keys[$provider] === '') throw new InvalidArgumentException('开启拍照录卡前请填写 API 密钥。');
     return ['enabled' => $enabled, 'provider' => $provider, 'mode' => $mode, 'workspace' => $workspace, 'monthly_limit' => $limit, 'keys' => $keys, 'key' => $keys[$provider]];
 }
@@ -115,12 +120,12 @@ function card_scan_allowed(): bool
     return logbook_allowed() && qso_gallery_allowed();
 }
 
-/** Whether 拍照录卡 is ready to use here: switched on with a key, and not switched off for the whole site. */
+/** Whether 拍照录卡 is ready to use here: set up on this site, switched on with a key, and not switched off for the whole site. */
 function card_scan_ready(PDO $pdo): bool
 {
     if (!card_scan_allowed()) return false;
     $settings = card_scan_settings($pdo);
-    return $settings['enabled'] && $settings['key'] !== '' && site_feature('card_scan');
+    return $settings['enabled'] && $settings['key'] !== '' && card_scan_instructions() !== '' && site_feature('card_scan');
 }
 
 /** Counts one scan before it is sent; false when this month's limit is reached. */
