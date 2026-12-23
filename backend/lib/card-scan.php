@@ -156,6 +156,7 @@ function card_scan_instructions(): string
 function card_scan_request(array $settings, array $jpegs, array $stations): array
 {
     $own = implode(', ', array_slice(array_values(array_filter($stations, static fn($c) => is_string($c) && preg_match('/^[A-Z0-9\/]{3,32}$/D', $c))), 0, 10));
+
     $content = [];
     foreach ($jpegs as $jpeg) $content[] = ['type' => 'image_url', 'image_url' => ['url' => 'data:image/jpeg;base64,' . base64_encode($jpeg)]];
     $content[] = ['type' => 'text', 'text' => str_replace('{stations}', $own, card_scan_instructions())];
@@ -230,15 +231,16 @@ function card_scan_call_service(array $settings, array $body, int $timeout, ?cal
     throw new CardScanException(card_scan_error($status, $answer), $status);
 }
 
-/** Has the photos read. Returns [card (card_scan_parse), usage]; CardScanException when the service refuses. */
+/** Has the photos read. Returns [card (card_scan_parse), usage, photos (card_scan_photos)]; CardScanException when the service refuses. */
 function card_scan_read(array $settings, array $jpegs, array $stations, ?callable $http = null): array
 {
     $body = card_scan_call_service($settings, card_scan_request($settings, $jpegs, $stations), CARD_SCAN_PROVIDERS[$settings['provider']]['modes'][$settings['mode']][3], $http);
     $usage = ['prompt_tokens' => max(0, (int) ($body['usage']['prompt_tokens'] ?? 0)), 'completion_tokens' => max(0, (int) ($body['usage']['completion_tokens'] ?? 0))];
     $choice = $body['choices'][0] ?? [];
-    if (($choice['finish_reason'] ?? '') === 'content_filter') return [null, $usage];
+    if (($choice['finish_reason'] ?? '') === 'content_filter') return [null, $usage, []];
     $content = $choice['message']['content'] ?? '';
-    return [is_string($content) ? card_scan_parse($content) : null, $usage];
+    if (!is_string($content)) return [null, $usage, []];
+    return [card_scan_parse($content), $usage, card_scan_photos($content, array_map(static fn(string $jpeg): array => array_slice(getimagesizefromstring($jpeg) ?: [1, 1], 0, 2), $jpegs))];
 }
 
 /** A tiny text request that shows whether the key works for the chosen model (nothing about this site is sent). */
@@ -307,13 +309,19 @@ function card_scan_qso(array $q): array
         'mode' => preg_match('/^[A-Z0-9][A-Z0-9 \/-]{1,19}$/D', $mode) ? $mode : '', 'rst' => preg_match('/^[+-]?[0-9A-Z+-]{1,9}$/D', $rst) ? $rst : ''];
 }
 
+/** The object in the model's answer, whatever is written around it (code fences, a sentence before). */
+function card_scan_json(string $content): ?array
+{
+    $from = strpos($content, '{'); $to = strrpos($content, '}');
+    $data = $from !== false && $to !== false && $to > $from ? json_decode(substr($content, $from, $to - $from + 1), true) : null;
+    return is_array($data) ? $data : null;
+}
+
 /** The model's answer as checked fields: ['call', 'grid', 'qsos']; null when nothing usable came back. */
 function card_scan_parse(string $content): ?array
 {
-    // the object itself, whatever is written around it (code fences, a sentence before)
-    $from = strpos($content, '{'); $to = strrpos($content, '}');
-    $data = $from !== false && $to !== false && $to > $from ? json_decode(substr($content, $from, $to - $from + 1), true) : null;
-    if (!is_array($data)) return null;
+    $data = card_scan_json($content);
+    if ($data === null) return null;
     $grid = is_string($data['grid'] ?? null) ? strtoupper(preg_replace('/\s+/', '', $data['grid'])) : '';
     if (!preg_match('/^[A-R]{2}[0-9]{2}(?:[A-X]{2}(?:[0-9]{2})?)?$/D', $grid)) $grid = '';
     $qsos = [];
@@ -324,6 +332,27 @@ function card_scan_parse(string $content): ?array
     }
     $card = ['call' => card_scan_call($data['call'] ?? null), 'grid' => $grid, 'qsos' => $qsos];
     return $card['call'] === '' && !$qsos ? null : $card;
+}
+
+/**
+ * Which side each photo shows and roughly where the card lies in it, one entry per photo sent: ['side' => 'picture' |
+ * 'data' | 'both' | '', 'box' => [left, top, right, bottom] from 0 to 1, or null]. $sizes: [width, height] of the photos.
+ * The page looks for the exact edges itself.
+ */
+function card_scan_photos(string $content, array $sizes): array
+{
+    $data = card_scan_json($content)['photos'] ?? null;
+    $data = is_array($data) ? array_values($data) : [];
+    return array_map(static function (array $size, int $i) use ($data): array {
+        $photo = is_array($data[$i] ?? null) ? $data[$i] : [];
+        $side = in_array($photo['side'] ?? null, ['picture', 'data', 'both'], true) ? $photo['side'] : '';
+        $box = is_array($photo['box'] ?? null) ? array_values($photo['box']) : [];
+        if (count($box) !== 4 || count(array_filter($box, static fn($v): bool => is_int($v) || is_float($v))) !== 4) return ['side' => $side, 'box' => null];
+        // 0 to 1000 is expected; larger numbers can only be pixels
+        $of = max($box) > 1000 ? $size : [1000, 1000];
+        $box = array_map(static fn($v, int $k): float => round(min(1, max(0, $v / $of[$k % 2])), 4), $box, array_keys($box));
+        return ['side' => $side, 'box' => $box[2] - $box[0] >= 0.15 && $box[3] - $box[1] >= 0.15 ? $box : null];
+    }, $sizes, array_keys($sizes));
 }
 
 // ---------- finding the QSO ----------
@@ -453,13 +482,13 @@ function card_scan_run(PDO $pdo, array $jpegs, ?callable $http = null): array
 {
     $settings = card_scan_settings($pdo);
     if (!card_scan_reserve($pdo, $settings['monthly_limit'])) throw new CardScanException('本月识别次数已达上限，可在用户设置 → 第三方接口中调整。', 429);
-    try { [$card, $usage] = card_scan_read($settings, $jpegs, station_callsigns($pdo), $http); }
+    try { [$card, $usage, $photos] = card_scan_read($settings, $jpegs, station_callsigns($pdo), $http); }
     catch (Throwable $error) { card_scan_refund($pdo); throw $error; }
     $pdo->prepare('UPDATE qsl_card_scan_usage SET prompt_tokens=prompt_tokens+?,completion_tokens=completion_tokens+? WHERE month=?')->execute([$usage['prompt_tokens'], $usage['completion_tokens'], gmdate('Y-m')]);
     // that photos left this site is recorded; what was on them is not
     business_audit($pdo, 'card_scan', 'qso', '', ['count' => count($jpegs), 'status' => $card === null ? 'empty' : 'read']);
     if ($card === null) throw new CardScanException('未识别到有效内容，请更换清晰、端正的照片重试。', 422);
-    return ['card' => $card, 'matches' => card_scan_match($pdo, $card['call'], $card['qsos']), 'usage' => ['scans' => card_scan_usage($pdo)['scans'], 'limit' => $settings['monthly_limit']]];
+    return ['card' => $card, 'photos' => $photos, 'matches' => card_scan_match($pdo, $card['call'], $card['qsos']), 'usage' => ['scans' => card_scan_usage($pdo)['scans'], 'limit' => $settings['monthly_limit']]];
 }
 
 /** One scan at a time on this server: each holds a PHP worker for as long as the model takes. Null when one is running. */

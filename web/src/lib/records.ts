@@ -82,6 +82,15 @@ export function photo(id: number | string, size: 'thumb' | 'full'): Promise<stri
 }
 window.addEventListener('pagehide', () => { for (const task of photos.values()) task.then(URL.revokeObjectURL).catch(() => {}); photos.clear() })
 
+/** ≤ 1.8 MB, whatever quality that takes. */
+export async function canvasJpeg(canvas: HTMLCanvasElement): Promise<Blob> {
+  let quality = 0.9, result: Blob | null
+  do { result = await new Promise<Blob | null>(resolve => canvas.toBlob(resolve, 'image/jpeg', quality)); quality -= 0.1 }
+  while (result && result.size > 1800000 && quality > 0.35)
+  if (!result || result.size > 1800000) throw new Error(t('图片过大，请降低分辨率后重试。'))
+  return result
+}
+
 // Uploads are re-encoded as JPEG (max 2400 px, ≤ 1.8 MB) before they leave the browser.
 export async function prepareImage(file: File, maxMb = 8): Promise<Blob> {
   if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type) || file.size > maxMb * 1024 * 1024) throw new Error(t('请选择不超过 {0}MB 的 JPEG、PNG 或 WebP 图片。', [maxMb]))
@@ -92,11 +101,7 @@ export async function prepareImage(file: File, maxMb = 8): Promise<Blob> {
     canvas.width = Math.max(1, Math.round(bitmap.width * ratio)); canvas.height = Math.max(1, Math.round(bitmap.height * ratio))
     const ctx = canvas.getContext('2d')!
     ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, canvas.width, canvas.height); ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height)
-    let quality = 0.9, result: Blob | null
-    do { result = await new Promise<Blob | null>(resolve => canvas.toBlob(resolve, 'image/jpeg', quality)); quality -= 0.1 }
-    while (result && result.size > 1800000 && quality > 0.35)
-    if (!result || result.size > 1800000) throw new Error(t('图片过大，请降低分辨率后重试。'))
-    return result
+    return await canvasJpeg(canvas)
   } finally { bitmap.close() }
 }
 

@@ -1,14 +1,16 @@
 <script setup lang="ts">
 // 拍照录卡 dialog (收到的 QSL): photos of one received card (front and back) → what the service read, to be corrected here
-// → the QSOs of this log it may confirm, with what agrees and what does not; the clear ones come ticked. Nothing is
-// stored until 登记收卡: each ticked QSO is then marked received and gets the photos, like on its receipt page. A failed
+// → the QSOs of this log it may confirm, with what agrees and what does not; the clear ones come ticked. The photos are
+// cut to the card, and only the picture side is ticked to be kept; both can be changed per photo. Nothing is
+// stored until 登记收卡: each ticked QSO is then marked received and gets the kept photos, like on its receipt page. A failed
 // step can be repeated without doing the finished ones again, or that QSO unticked to go on with the others. Afterwards the dialog is ready for the next card.
 import { computed, nextTick, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { RouterLink } from 'vue-router'
 import { Camera, Check, Plus, RefreshCw, ScanText, X } from 'lucide-vue-next'
 import { ensureThirdParty, NOT_AUTHORIZED } from '@/lib/agreement'
 import { api } from '@/lib/api'
-import { checkNotes, loadScan, matchCard, NOT_CONFIGURED, readCard, SCAN_PHOTO_MB, SCAN_PHOTOS, type ScanMatch, type ScanState } from '@/lib/card-scan'
+import { cropCard } from '@/lib/card-crop'
+import { checkNotes, loadScan, matchCard, NOT_CONFIGURED, readCard, SCAN_PHOTO_MB, SCAN_PHOTOS, type ScanMatch, type ScanPhoto, type ScanState } from '@/lib/card-scan'
 import { t } from '@/lib/i18n'
 import { frequencyLabel } from '@/lib/qso'
 import { prepareImage, today } from '@/lib/records'
@@ -21,13 +23,15 @@ import DateParts from '@/components/DateParts.vue'
 import DateTimeParts from '@/components/DateTimeParts.vue'
 
 interface Entry { key: number; when: string; invalid: boolean; band: string; mode: string; rst: string; date: string; swapped: string }
+// cut: the card cut out of the photo, 'full' when there is nothing to cut, null when its edges are not clear
+interface Photo { file: File; blob: Blob; url: string; side: ScanPhoto['side']; cut: { blob: Blob; url: string } | 'full' | null; whole: boolean; keep: boolean }
 interface Progress { target: { type: string; id: number } | null; images: number; done: boolean }
 const open = defineModel<boolean>('open', { default: false })
 const emit = defineEmits<{ saved: [] }>()
 
 const state = ref<ScanState | null>(null), step = ref<'photos' | 'result'>('photos'), busy = ref<'' | 'load' | 'pick' | 'read' | 'match' | 'save'>('')
 const message = ref<(() => string) | null>(null), failed = ref(false), seconds = ref(0)
-const photos = ref<{ blob: Blob; url: string }[]>([])
+const photos = ref<Photo[]>([])
 const card = reactive({ call: '', grid: '', entries: [] as Entry[] }), matched = ref('')   // matched: the fields the list below was made for
 const matches = ref<ScanMatch[]>([]), picked = ref(new Set<number>()), progress = ref<Record<number, Progress>>({})
 const received = ref(today()), usage = ref<{ scans: number; limit: number } | null>(null)
@@ -38,6 +42,9 @@ const say = (text: (() => string) | null, error = false) => {
   if (text) void nextTick(() => document.getElementById('cardScanMessage')?.scrollIntoView({ block: 'nearest' }))   // it is below a long list
 }
 const fail = (error: unknown) => { const text = (error as Error).message; say(() => text, true) }
+const shown = (p: Photo) => p.cut && p.cut !== 'full' && !p.whole ? p.cut : p   // as it will be stored
+const kept = computed(() => photos.value.filter(p => p.keep))
+const pictured = computed(() => photos.value.some(p => p.side === 'picture' || p.side === 'both'))
 const locked = computed(() => !!busy.value && busy.value !== 'load')   // no closing in the middle of a step
 const chosen = computed(() => matches.value.filter(m => picked.value.has(m.qso_id)))
 const started = computed(() => Object.values(progress.value).some(p => p.target || p.done))   // part of the card is saved
@@ -50,7 +57,8 @@ async function start() {
   try { state.value = await loadScan() } catch (error) { state.value = null; fail(error) }
   finally { busy.value = '' }
 }
-function dropPhotos() { photos.value.forEach(p => URL.revokeObjectURL(p.url)); photos.value = [] }
+const release = (p: Photo) => { URL.revokeObjectURL(p.url); if (p.cut && p.cut !== 'full') URL.revokeObjectURL(p.cut.url) }
+function dropPhotos() { photos.value.forEach(release); photos.value = [] }
 function reset() {
   dropPhotos(); step.value = 'photos'; say(null)
   Object.assign(card, { call: '', grid: '', entries: [] }); matches.value = []; picked.value = new Set(); progress.value = {}; received.value = today()
@@ -63,11 +71,21 @@ async function pick(event: Event) {
   if (!files.length) return
   if (files.length + photos.value.length > SCAN_PHOTOS) { say(() => t('一次最多识别 2 张照片（正面和背面）。'), true); return }
   busy.value = 'pick'; say(null)
-  try { for (const file of files) { const blob = await prepareImage(file, SCAN_PHOTO_MB); photos.value.push({ blob, url: URL.createObjectURL(blob) }) } }
+  try { for (const file of files) { const blob = await prepareImage(file, SCAN_PHOTO_MB); photos.value.push({ file, blob, url: URL.createObjectURL(blob), side: '', cut: null, whole: false, keep: false }) } }
   catch (error) { fail(error) }
   finally { busy.value = '' }
 }
-function dropPhoto(index: number) { URL.revokeObjectURL(photos.value[index].url); photos.value.splice(index, 1) }
+function dropPhoto(index: number) { release(photos.value[index]); photos.value.splice(index, 1) }
+// kept by default: the picture side; a side with the picture and the contact on it only when there is no other
+async function sortOut(told: ScanPhoto[]) {
+  const main = told.some(p => p.side === 'picture') ? 'picture' : 'both'
+  for (const [index, p] of photos.value.entries()) {
+    p.side = told[index]?.side || ''; p.keep = p.side === main
+    // a photo that cannot be cut is used whole
+    const cut = await cropCard(p.file, told[index]?.box || null).catch(() => null)
+    p.cut = cut instanceof Blob ? { blob: cut, url: URL.createObjectURL(cut) } : cut
+  }
+}
 
 const entry = (q: Partial<Entry> & { time?: string }): Entry => ({ key: nextKey++, invalid: false, when: q.date ? q.date + (q.time ? ' ' + q.time : '') : '', band: q.band || '', mode: q.mode || '', rst: q.rst || '', date: q.date || '', swapped: q.swapped || '' })
 function show(list: ScanMatch[]) {
@@ -82,6 +100,7 @@ async function read() {
   try {
     const result = await readCard(photos.value.map(p => p.blob))
     Object.assign(card, { call: result.card.call, grid: result.card.grid, entries: result.card.qsos.map(entry) })
+    await sortOut(result.photos)
     usage.value = result.usage; step.value = 'result'; show(result.matches)
     say(card.call ? null : () => t('未识别到呼号，请填写后点击“重新匹配”。'))
   } catch (error) { fail(error) }
@@ -126,8 +145,8 @@ async function save() {
         if (!row.local_receipt?.id) throw new Error(t('收卡状态已保存，图片未能保存。'))
         p.target = { type: row.local_receipt.type, id: row.local_receipt.id }
       }
-      while (p.images < photos.value.length) {
-        const form = new FormData(); form.append('image', photos.value[p.images].blob, 'qsl.jpg')
+      while (p.images < kept.value.length) {
+        const form = new FormData(); form.append('image', shown(kept.value[p.images]).blob, 'qsl.jpg')
         await api(`/card-images.php?${p.target.type === 'card' ? 'card_id' : 'receipt_id'}=${p.target.id}`, { method: 'POST', body: form })
         p.images++
       }
@@ -159,10 +178,15 @@ const box = 'rounded-lg border bg-card'
           <h3 id="cardScanPhotosTitle" class="text-sm font-semibold">{{ t('卡片照片') }}</h3>
           <div id="cardScanPhotos" class="grid grid-cols-2 gap-3">
             <div v-for="(item, index) in photos" :key="item.url" class="relative">
-              <a :href="item.url" target="_blank" rel="noopener" class="cardScanZoom block cursor-zoom-in rounded-lg outline-none focus-visible:ring-[3px] focus-visible:ring-ring" :title="t('在新标签页查看大图')">
-                <img :src="item.url" :alt="t('卡片照片 {0}', [index + 1])" class="aspect-[3/2] w-full rounded-lg border bg-muted object-contain">
+              <a :href="shown(item).url" target="_blank" rel="noopener" class="cardScanZoom block cursor-zoom-in rounded-lg outline-none focus-visible:ring-[3px] focus-visible:ring-ring" :title="t('在新标签页查看大图')">
+                <img :src="shown(item).url" :alt="t('卡片照片 {0}', [index + 1])" class="aspect-[3/2] w-full rounded-lg border bg-muted object-contain">
               </a>
               <button v-if="step === 'photos'" type="button" class="cardScanDrop absolute top-1.5 right-1.5 grid size-8 place-items-center rounded-full border bg-background/95 text-destructive shadow-sm" :disabled="!!busy" :aria-label="t('移除照片 {0}', [index + 1])" @click="dropPhoto(index)"><X class="size-4" /></button>
+              <div v-if="step === 'result'" class="cardScanKeep mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
+                <label class="flex cursor-pointer items-center gap-2 has-disabled:cursor-not-allowed has-disabled:opacity-60"><input v-model="item.keep" type="checkbox" class="size-4 accent-primary" :disabled="!!busy || started">{{ t(item.side === 'data' ? '保存信息面' : item.side ? '保存图案面' : '保存照片') }}</label>
+                <button v-if="item.cut && item.cut !== 'full'" type="button" class="cardScanWhole text-xs font-medium text-primary hover:underline disabled:opacity-60" :disabled="!!busy || started" @click="item.whole = !item.whole">{{ t(item.whole ? '使用裁切图' : '使用原图') }}</button>
+                <span v-else-if="!item.cut" class="text-xs text-muted-foreground">{{ t('未能确定卡片边缘，保留原图') }}</span>
+              </div>
             </div>
             <label v-if="step === 'photos' && photos.length < SCAN_PHOTOS" class="grid aspect-[3/2] cursor-pointer content-center justify-items-center gap-2 rounded-lg border border-dashed px-2 text-center text-sm text-muted-foreground hover:border-primary hover:text-primary has-focus-visible:ring-[3px] has-focus-visible:ring-ring has-disabled:cursor-not-allowed has-disabled:opacity-60">
               <Camera class="size-6" aria-hidden="true" /><span>{{ t(photos.length ? '添加另一面' : '拍照或选择图片') }}</span>
@@ -170,6 +194,7 @@ const box = 'rounded-lg border bg-card'
             </label>
           </div>
           <p v-if="step === 'photos'" class="text-xs leading-relaxed text-muted-foreground">{{ t('请务必拍摄写有通联日期和时间的一面。照片清晰、端正、无反光时识别更准确。') }}</p>
+          <p v-else id="cardScanKept" class="text-xs leading-relaxed text-muted-foreground">{{ t(kept.length ? '仅保存勾选的照片，默认只保存图案面。' : pictured ? '未勾选照片，登记时不保存图片。' : '未识别到图案面，登记时不保存图片。如需保存，请勾选照片。') }}</p>
         </section>
 
         <!-- what was read -->
@@ -221,7 +246,7 @@ const box = 'rounded-lg border bg-card'
             <div v-if="matches.length" class="grid gap-1.5 sm:max-w-xs">
               <DateParts v-model="received" id-prefix="cardScanReceived" required :label="t('收卡日期')" :labels="[t('收卡年份'), t('收卡月份'), t('收卡日')]" :disabled="!!busy || started" />
             </div>
-            <p v-if="chosen.length > 1" id="cardScanMany" class="text-xs text-muted-foreground">{{ t('照片将保存到所选的每条 QSO。') }}</p>
+            <p v-if="chosen.length > 1 && kept.length" id="cardScanMany" class="text-xs text-muted-foreground">{{ t('勾选的照片将保存到所选的每条 QSO。') }}</p>
           </section>
         </template>
       </template>

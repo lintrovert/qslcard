@@ -18,7 +18,9 @@ export interface ScanMatch {
   gridsquare: string; station_callsign: string; received: boolean; received_date: string | null; has_image: boolean
   entry: number | null; checks: { call: string; date: string; time: string; band: string; mode: string }; suggested: boolean
 }
-export interface ScanResult { card: { call: string; grid: string; qsos: ScanQso[] }; matches: ScanMatch[]; usage: { scans: number; limit: number } }
+// one per photo sent. side '': not told; box: roughly where the card is (left, top, right, bottom, 0–1)
+export interface ScanPhoto { side: 'picture' | 'data' | 'both' | ''; box: [number, number, number, number] | null }
+export interface ScanResult { card: { call: string; grid: string; qsos: ScanQso[] }; photos: ScanPhoto[]; matches: ScanMatch[]; usage: { scans: number; limit: number } }
 
 export const SCAN_PHOTOS = 2        // front and back
 export const SCAN_PHOTO_MB = 30     // as picked; the page scales them down before they are sent

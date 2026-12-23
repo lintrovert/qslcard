@@ -101,9 +101,11 @@ try {
     check($sent['path'] === '/v1/chat/completions' && $sent['key'] === MIMO_KEY && $sent['bearer'] === '' && $sent['body']['model'] === 'mimo-v2.6-pro' && $sent['body']['thinking'] === ['type' => 'disabled'], 'MiMo has its own address and header: ' . json_encode($sent));
 
     // ---- a scan
-    $card = ['call' => 'ja1abc', 'grid' => 'pm95', 'qsos' => [['date' => '2026-03-05', 'date_text' => '05 Mar 2026', 'time' => '13:45', 'band' => '14 MHz', 'freq_mhz' => null, 'mode' => 'FT8', 'rst' => '-05']], 'address' => 'should be ignored'];
+    $card = ['call' => 'ja1abc', 'grid' => 'pm95', 'qsos' => [['date' => '2026-03-05', 'date_text' => '05 Mar 2026', 'time' => '13:45', 'band' => '14 MHz', 'freq_mhz' => null, 'mode' => 'FT8', 'rst' => '-05']], 'address' => 'should be ignored',
+        'photos' => [['side' => 'picture', 'box' => [52, 88, 947, 905]], ['side' => 'data', 'box' => [120, 90, 1080, 720]]]];
     service_says(reading($card)); $scan = scan(ROOT_TOKEN, 2); $data = $scan[1]['data'] ?? []; $sent = service_heard()[0]['body'];
     check($scan[0] === 200 && $data['card'] === ['call' => 'JA1ABC', 'grid' => 'PM95', 'qsos' => [['date' => '2026-03-05', 'swapped' => '', 'time' => '13:45', 'band' => '20m', 'mode' => 'FT8', 'rst' => '-05']]], 'Read: ' . $scan[2]);
+    check(array_column($data['photos'], 'side') === ['picture', 'data'] && $data['photos'][0]['box'] === [0.052, 0.088, 0.947, 0.905] && $data['photos'][1]['box'] === [0.1, 0.1125, 0.9, 0.9], 'Sides and places, in pixels too: ' . json_encode($data['photos']));
     check(array_column($data['matches'], 'suggested', 'qso_id') === [1 => true, 2 => false, 3 => false] && $data['matches'][0]['checks'] === ['call' => 'exact', 'date' => 'same', 'time' => 'same', 'band' => 'same', 'mode' => 'same'] && $data['matches'][0]['station_callsign'] === 'BA1TEST', 'Matched: ' . json_encode($data['matches']));
     check($data['usage'] === ['scans' => 1, 'limit' => 300] && $pdo->query('SELECT CONCAT(prompt_tokens,":",completion_tokens) FROM qsl_card_scan_usage')->fetchColumn() === '5200:180', 'Counted');
     $content = $sent['messages'][0]['content'];
@@ -160,6 +162,12 @@ try {
     foreach (['jø1abc' => '', 'JA1ABC /P' => 'JA1ABC/P', 'Ja1Øbc' => 'JA10BC', 'HELLO' => '', "JA1ABC'--" => ''] as $text => $call) check(card_scan_call($text) === $call || $text === 'jø1abc', "Call $text: " . card_scan_call($text));
     check(card_scan_qso(['date' => '2026-05-03', 'date_text' => '05/03/2026'])['swapped'] === '2026-03-05', 'Day and month may be the other way round');
     check(card_scan_parse('[]') === null && card_scan_parse('{"call":null,"qsos":[]}') === null && card_scan_parse('{"call":["x"],"grid":7,"qsos":[1,{"date":{}},{"mode":"FT8"}]}') === ['call' => '', 'grid' => '', 'qsos' => [['date' => '', 'swapped' => '', 'time' => '', 'band' => '', 'mode' => 'FT8', 'rst' => '']]], 'Wrong types are dropped');
+
+    $photos = static fn($value, int $count = 1): array => card_scan_photos(json_encode(['call' => 'JA1ABC', 'photos' => $value]), array_fill(0, $count, [1200, 800]));
+    $none = ['side' => '', 'box' => null];
+    check($photos(null, 2) === [$none, $none] && $photos('x') === [$none] && $photos([['side' => 'front', 'box' => [1, 2, 3]], 'x', []], 2) === [$none, $none] && card_scan_photos('no json', [[1, 1]]) === [$none], 'Nothing usable about the photos');
+    foreach ([[0, 0, 1000, 1000], [-5, 0, 1000, 1000]] as $box) check($photos([['side' => 'both', 'box' => $box]]) == [['side' => 'both', 'box' => [0, 0, 1, 1]]], 'The card fills the photo');
+    foreach ([[900, 100, 100, 900], [100, 100, 200, 900], ['1', 2, 3, 4], [0, 0, null, 1000]] as $box) check($photos([['side' => 'picture', 'box' => $box]]) === [['side' => 'picture', 'box' => null]], 'Not a place: ' . json_encode($box));
 
     // ---- the matching rules
     $match = static fn(string $call, array ...$qsos): array => array_map(static fn(array $m): array => [$m['qso_id'], $m['suggested'], $m['checks']], card_scan_match($pdo, $call, array_map('card_scan_qso', $qsos)));
