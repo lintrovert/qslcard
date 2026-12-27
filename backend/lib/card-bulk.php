@@ -113,17 +113,7 @@ function card_bulk_create(PDO $pdo, array $items, bool $commit): array {
 
     $pdo->beginTransaction();
     try {
-        // Record numbers and public tokens: generated in PHP, collisions checked with one query per chunk.
-        $prefix = 'QSL-' . date('Ymd') . '-';
-        $numbers = [];
-        while (count($numbers) < count($accepted)) {
-            $batch = [];
-            while (count($batch) + count($numbers) < count($accepted)) { $n = $prefix . strtoupper(bin2hex(random_bytes(4))); if (!isset($numbers[$n])) $batch[$n] = true; }
-            $s = $pdo->prepare('SELECT record_no FROM qsl_cards WHERE record_no IN (' . implode(',', array_fill(0, count($batch), '?')) . ')');
-            $s->execute(array_keys($batch)); foreach ($s->fetchAll(PDO::FETCH_COLUMN) as $taken) unset($batch[$taken]);
-            $numbers += $batch;
-        }
-        $numbers = array_keys($numbers);
+        $numbers = card_numbers($pdo, count($accepted));
         foreach ($accepted as $i => &$row) { $row['record_no'] = $numbers[$i]; $row['token'] = bin2hex(random_bytes(16)); }
         unset($row);
         foreach (array_chunk($accepted, 200) as $chunk) {

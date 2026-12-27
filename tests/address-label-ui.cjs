@@ -31,7 +31,7 @@ let pdfCases=0;
    const issues=await page.locator('#labelPreview .qsl-print-label').evaluateAll(labels=>labels.flatMap(label=>{
     const box=label.getBoundingClientRect(),range=document.createRange();range.selectNodeContents(label.querySelector('.address-label-content'));
     const bad=[...range.getClientRects()].filter(r=>r.width&&r.height&&(r.left<box.left-1||r.right>box.right+1||r.top<box.top-1||r.bottom>box.bottom+1));
-    if(Number(label.dataset.fontPt)<8)bad.push('font');return bad;
+    if(label.classList.contains('qsl-address-label')&&Number(label.dataset.fontPt)<8)bad.push('font');return bad;
    }));assert.deepEqual(issues,[]);
    assert.equal(await page.locator('#labelPrintRoot svg, #labelPrintRoot img, #labelPrintRoot [data-url]').count(),0);
   }
@@ -67,10 +67,19 @@ let pdfCases=0;
    await page.locator('#labelWidth').fill(String(w));await page.locator('#labelHeight').fill(String(h));await pdf(`${w}x${h}`,w,h,300,expected);
   }
   await page.locator('#labelPreset').selectOption('40x30');await page.locator('#labelIncludeReturn').check();await ready();
+  // the card ID can be left out, on both labels; the choice is remembered in this browser
+  assert.equal(await page.locator('#labelAddressId').isChecked(),true);assert.equal(await page.locator('#labelPrintRoot .address-label-reference').count(),2);
+  await page.locator('#labelAddressId').uncheck();await ready();await bounds();
+  assert.equal(await page.locator('#labelPrintRoot .address-label-reference').count(),0);assert.ok(!(await page.locator('#labelPrintRoot').textContent()).includes(cards[0].record_no));
+  assert.match(await page.locator('#labelPreview').textContent(),/福建省福州市测试路 12 号/);
+  await page.screenshot({path:path.join(out,`${theme}-no-card-id.png`)});
+  await page.locator('#labelType').selectOption('qr');await ready();assert.ok((await page.locator('#labelPrintRoot').textContent()).includes(cards[0].record_no),'QR labels keep the card ID');
+  await page.locator('#labelClose').click();await page.locator('#shipmentRows button[aria-label^="打印"]').first().click();await ready();await page.locator('#labelType').selectOption('address');await ready();
+  assert.equal(await page.locator('#labelAddressId').isChecked(),false,'Remembered');await page.locator('#labelAddressId').check();await page.locator('#labelIncludeReturn').check();await ready();
   assert.equal(settingsReads,0);assert.equal(await page.locator('#labelPrintRoot .qsl-print-label').count(),2);
   await page.locator('#labelNext').click();assert.match(await page.locator('#labelPreview').textContent(),/Sender One/);
   await page.locator('#labelPrint').click();assert.equal(await page.evaluate(()=>window.printCount),1);assert.deepEqual(writes,[]);
-  await page.locator('#labelClose').click();assert.equal(await page.locator('#labelPrintRoot').textContent(),'');
+  await page.locator('#labelClose').click();await page.waitForFunction(()=>document.getElementById('labelPrintRoot').textContent==='',null,{timeout:3000}); // cleared by the dialog's close event
   await page.locator('#selectAll').check();await page.locator('#printSelected').click();await ready();await page.locator('#labelType').selectOption('address');
   await page.locator('#labelPreset').selectOption('60x40');await page.locator('#labelCopies').fill('2');await page.locator('#labelIncludeReturn').check();await ready();
   assert.equal(settingsReads,1);
@@ -86,7 +95,10 @@ let pdfCases=0;
   settingsStatus=403;await page.locator('#labelReturnRetry').click();await page.waitForFunction(()=>document.getElementById('labelError').textContent.includes('回邮地址读取被拒绝'));
   assert.equal(await page.locator('#labelPrint').isDisabled(),true);assert.equal(await page.locator('#labelPrintRoot').textContent(),'');
   settingsStatus=200;await page.locator('#labelReturnRetry').click();await ready();
-  await page.locator('#labelOffsetX').fill('20');assert.equal(await page.locator('#labelPrint').isDisabled(),true);await page.locator('#labelResetOffset').click();await ready();
+  // a large offset: laid out again in what it leaves, everything still on the label; beyond the limit: refused
+  await page.locator('#labelOffsetX').fill('20');await ready();
+  assert.equal(await page.evaluate(()=>{const host=document.getElementById('labelMeasure');let ok=true;for(const sheet of document.querySelectorAll('#labelPrintRoot .qsl-print-label')){const copy=sheet.cloneNode(true);host.replaceChildren(copy);const b=copy.getBoundingClientRect(),r=document.createRange();r.selectNodeContents(copy.querySelector('.address-label-content'));for(const q of r.getClientRects())if(q.width&&(q.left<b.left-.5||q.right>b.right+.5||q.top<b.top-.5||q.bottom>b.bottom+.5))ok=false;}host.replaceChildren();return ok;}),true);
+  await page.locator('#labelOffsetX').fill('21');assert.equal(await page.locator('#labelPrint').isDisabled(),true);await page.locator('#labelResetOffset').click();await ready();
   await page.locator('#labelPreset').selectOption('custom');await page.locator('#labelWidth').fill('40.55');assert.equal(await page.locator('#labelPrint').isDisabled(),true);await page.locator('#labelPreset').selectOption('60x40');await ready();
   await page.locator('#labelCopies').fill('21');assert.equal(await page.locator('#labelPrint').isDisabled(),true);await page.locator('#labelCopies').fill('1');
   delaySettings=true;await page.locator('#labelReturnRetry').click();await page.waitForFunction(()=>document.getElementById('labelWarning').textContent.includes('正在读取'));
@@ -101,6 +113,15 @@ let pdfCases=0;
    check('empty return',()=>QslAddressLabel.create(card,{...options,kind:'return',returnAddress:''},host),true);
    check('long address must not truncate',()=>QslAddressLabel.create({...card,address:'完整地址'.repeat(200)},options,host),true);
    check('long word wraps',()=>QslAddressLabel.create({...card,address:'ABCDEFGHIJKLMNOPQRSTUVWXY0123456789'},options,host),false);
+   // name, address, phone and postcode, with the card ID: tighter lines and smaller letters instead of "does not fit"
+   for(const [w,h] of [[40,30],[50,30],[60,40],[60,80]])for(const kind of [undefined,'return'])for(const text of ['测试台站 收\n福建省福州市鼓楼区测试街道测试路 123 号测试花园 4 号楼 501 室\n电话 13800000000\n邮编 350000','BG5TEST Test Operator\nRoom 501, Building 4, Test Garden\nNo. 123 Test Road, Gulou District\nFuzhou, Fujian 350000\nP.R. China']){
+    check(`${w}x${h} ${kind||'recipient'} full address`,()=>{const made=QslAddressLabel.create({...card,address:text},{...options,width:w,height:h,dpi:203,kind,returnAddress:text},host);if(made.querySelector('.address-label-body').textContent!==text||!made.querySelector('.address-label-reference')||Number(made.dataset.fontPt)<6)throw Error('incomplete');},false);
+   }
+   // two languages with blank lines between them (11 lines) on 60x40, also with the offset of an off-centre printer
+   const two='测试台\n广东省测试市测试路号\n测试小区一\n电话 1380\n\n或\n\nTest Operator, No. 1\nTest Garden, Test Road 1\nTest City, Guangdong 51\nP.R.China';
+   for(const [ox,oy] of [[0,0],[-3,0],[3,2],[0,-3]])for(const kind of [undefined,'return'])for(const cardId of [true,false]){
+    check(`60x40 two languages ${kind||'recipient'} ${ox},${oy} ${cardId}`,()=>{const made=QslAddressLabel.create({...card,address:two},{...options,width:60,height:40,dpi:203,kind,returnAddress:two,cardId,offsetX:ox,offsetY:oy},host);if(made.querySelector('.address-label-body').textContent!==two.replace(/\n\n/g,'\n')||Number(made.dataset.fontPt)<6)throw Error('incomplete');const b=made.getBoundingClientRect(),c=made.querySelector('.address-label-content');for(const el of c.children){const r=document.createRange();r.selectNodeContents(el);for(const q of r.getClientRects())if(q.left<b.left-.5||q.right>b.right+.5||q.top<b.top-.5||q.bottom>b.bottom+.5)throw Error('off the label');}},false);
+   }
    check('no QR token dependency',()=>QslAddressLabel.create({...card,public_token:'',created_at:''},options,host),false);
    check('Japanese Russian French address',()=>QslAddressLabel.create({...card,address:'山田太郎\n東京都千代田区 1-2-3\nИван Тест\nМосква 101000\nÉmile Dupont\n12 Rue Exemple, Paris 75001'},{...options,width:60,height:80},host),false);
    const original=QslAddressLabel.create({...card,address:'已收到'},options,host);result.push({name:'address not translated',ok:original.querySelector('.address-label-body').textContent==='已收到'});host.replaceChildren(); // labels are plain text; the Vue pages never rewrite DOM text when the language changes
@@ -109,7 +130,23 @@ let pdfCases=0;
   const cached=await page.evaluate(()=>JSON.stringify(localStorage));assert.ok(!cached.includes('Sender One')&&!cached.includes('350000'));
   assert.deepEqual(writes,[]);assert.deepEqual(external,[]);assert.deepEqual(errors,[]);
   await page.locator('#labelType').selectOption('qr');await ready();await page.locator('#labelPrint').click();await page.waitForFunction(()=>document.getElementById('labelNotificationStatus').textContent.includes('通知已提交'));
-  assert.equal(writes.length,1);assert.equal(writes[0].body.action,'print');await page.close();
+  assert.equal(writes.length,1);assert.equal(writes[0].body.action,'print');
+  // address and QR label in one print: the same size, one of each (with the return address: one more), the notice as with a QR label
+  cards[0].address='测试台站 收\n福建省福州市鼓楼区测试街道测试路 123 号测试花园 4 号楼 501 室\n电话 13800000000\n备用电话 13900000000\n邮编 350000\n中国';
+  await page.setViewportSize({width:1440,height:1000});await page.reload();await page.locator('#shipmentRows tr').first().waitFor();await page.locator('#shipmentRows button[aria-label^="打印"]').first().click();await ready();
+  await page.locator('#labelPreset').selectOption('50x30');await page.locator('#labelType').selectOption('both');await ready();
+  const kinds=()=>page.locator('#labelPrintRoot .qsl-print-label').evaluateAll(all=>all.map(l=>[l.dataset.labelKind||'qr',l.style.width,l.style.height].join(' ')));
+  assert.deepEqual(await kinds(),['recipient 50mm 30mm','qr 50mm 30mm']);assert.equal(await page.locator('#labelCounter').textContent(),'1 / 2');assert.match(await page.locator('#labelDialog').textContent(),/50 × 30 mm · 2 张/);
+  assert.equal(await page.locator('#labelTitle').textContent(),'地址和二维码标签');assert.match(await page.locator('#labelWarning').textContent(),/文字已缩小/);assert.equal(await page.locator('#labelLanguage').isVisible(),true);
+  await page.screenshot({path:path.join(out,`${theme}-both-address.png`)});
+  const sheets=(await page.pdf({preferCSSPageSize:true,printBackground:true,displayHeaderFooter:false})).toString('latin1');
+  assert.equal((sheets.match(/\/Type\s*\/Page\b/g)||[]).length,2,'Two sheets');assert.equal(new Set(sheets.match(/\/MediaBox\s*\[[^\]]+\]/g)).size,1,'of one size');
+  await page.locator('#labelNext').click();assert.equal(await page.locator('#labelPreview svg').count(),1);await page.screenshot({path:path.join(out,`${theme}-both-qr.png`)});
+  await page.locator('#labelIncludeReturn').check();await page.locator('#labelCopies').fill('2');await ready();
+  assert.deepEqual((await kinds()).map(k=>k.split(' ')[0]),['recipient','recipient','return','return','qr','qr']);await page.locator('#labelCopies').fill('1');
+  const before=writes.length;await page.locator('#labelPrint').click();await page.waitForFunction(()=>document.getElementById('labelNotificationStatus').textContent.includes('通知已提交'));assert.equal(writes.length,before+1);assert.equal(writes.at(-1).body.action,'print');
+  for(const width of [390,320]){await page.setViewportSize({width,height:1000});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);}
+  assert.deepEqual(errors,[]);await page.close();cards[0].address=expected[0].address;
  }
  const bulk=await browser.newPage({locale:'zh-CN'}),bulkErrors=[],bulkWrites=[];
  const many=Array.from({length:51},(_,i)=>({...cards[0],id:i+1,record_no:`QSL-20261110-${String(i+1).padStart(8,'0')}`,return_address:''}));

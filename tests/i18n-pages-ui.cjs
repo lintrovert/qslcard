@@ -107,7 +107,7 @@ const visibleText = page => page.evaluate(() => {
       await page.goto('http://127.0.0.1:8090/system#tab-features');   // 系统设置 → 系统功能 holds the default quota
       await page.waitForFunction(() => document.getElementById('defaultQuota')?.value === '200');
       await page.locator('#defaultQuota').fill('300');
-      await page.locator('#defaultQuota').locator('xpath=ancestor::form//button').first().click();
+      await page.locator('#defaultQuota').locator('xpath=ancestor::form//button[@type="submit"]').first().click();
       await page.waitForFunction(() => document.getElementById('platformStatus').textContent.includes('1048576'));
       // the platform page is Vue: switch language with its menu
       const vueSwitch = async code => { await page.click('#languageToggle'); await page.click(`[role="menuitemradio"][data-language="${code}"]`); await page.waitForFunction(c => document.documentElement.lang.startsWith(c), code); };

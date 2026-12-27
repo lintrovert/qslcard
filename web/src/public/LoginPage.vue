@@ -90,7 +90,7 @@ async function choose(remember: boolean) {
 </script>
 
 <template>
-  <AuthCard :title="t('管理员登录')" :icon="RadioTower">
+  <AuthCard :title="t('用户登录')" :icon="RadioTower">
     <p v-if="passwordChanged" class="login-notice mb-5 rounded-lg bg-success/10 px-3.5 py-2.5 text-sm text-success" role="status">{{ t('密码已更新，旧会话已退出，请使用新密码登录。') }}</p>
     <p v-if="signedOutIdle && !pending" id="idleNotice" class="login-notice mb-5 rounded-lg bg-warning/12 px-3.5 py-2.5 text-sm text-warning" role="status">{{ t('因一小时内无操作，已自动退出，请重新登录。') }}</p>
     <div v-if="pending" id="rememberPrompt" class="grid gap-4" role="group" aria-labelledby="rememberTitle">
@@ -101,7 +101,7 @@ async function choose(remember: boolean) {
       <p id="rememberError" role="alert" aria-live="polite" class="text-sm text-destructive empty:hidden">{{ error ? t(error) : '' }}</p>
     </div>
     <form v-else id="loginForm" class="grid gap-4" :aria-busy="busy ? 'true' : 'false'" @submit.prevent="submit">
-      <Field :label="t('管理员账号')" for="username">
+      <Field :label="t('账号')" for="username">
         <Input id="username" v-model="username" autocomplete="username" autocapitalize="none" spellcheck="false" required maxlength="64" />
       </Field>
       <Field :label="t('密码')" for="password">

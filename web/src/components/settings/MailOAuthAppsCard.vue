@@ -9,6 +9,7 @@
 import { onMounted, reactive, ref } from 'vue'
 import { Copy, ExternalLink, KeySquare } from 'lucide-vue-next'
 import { api, type ApiError } from '@/lib/api'
+import { useEdits } from '@/lib/edits'
 import { t } from '@/lib/i18n'
 import { savedOAuthApps, type MailOAuthInfo, type OAuthProvider } from '@/lib/mail-providers'
 import Badge from '@/components/ui/Badge.vue'
@@ -38,11 +39,13 @@ const guides: Guide[] = [
 ]
 const names: Record<OAuthProvider, string> = { google: 'Google', microsoft: 'Microsoft' }
 const form = reactive<Record<OAuthProvider, { client_id: string; client_secret: string }>>({ google: { client_id: '', client_secret: '' }, microsoft: { client_id: '', client_secret: '' } })
+const edits = useEdits(form)
 const state = reactive({ busy: false, status: '', error: false, failed: false })
 const capital = (key: OAuthProvider) => key === 'google' ? 'Google' : 'Microsoft'
-function fill(next: MailOAuthInfo) {
+function fill(next: MailOAuthInfo, items?: string[]) {
   info.value = next
-  for (const key of ['google', 'microsoft'] as const) form[key] = { client_id: next.apps?.[key]?.client_id || '', client_secret: '' }
+  const app = (key: OAuthProvider) => ({ client_id: next.apps?.[key]?.client_id || '', client_secret: '' })
+  edits.take({ google: app('google'), microsoft: app('microsoft') }, items)
 }
 onMounted(async () => {
   try {
@@ -55,16 +58,21 @@ onMounted(async () => {
 })
 const keepsSecret = (key: OAuthProvider) => !!info.value?.apps?.[key]?.secret_set && form[key].client_id.trim() === info.value.apps[key].client_id
 const ready = (key: OAuthProvider) => !!info.value?.available.includes(key)
-async function save() {
-  if (state.busy) return
-  state.busy = true; state.status = t('正在保存'); state.error = false
+/** Both apps as filled in, or only one: an app's ID and secret belong together. */
+async function put(app?: OAuthProvider) {
+  if (state.busy) return false
+  state.busy = true; state.status = app ? '' : t('正在保存'); state.error = false
   try {
-    const body = { action: 'apps', google: { client_id: form.google.client_id.trim(), client_secret: form.google.client_secret }, microsoft: { client_id: form.microsoft.client_id.trim(), client_secret: form.microsoft.client_secret } }
-    fill(await api<MailOAuthInfo>('/mail-oauth.php', { method: 'POST', body: JSON.stringify(body) }, true))
+    const items = app && [app], v = edits.values(items)
+    const body = { action: 'apps', google: { client_id: v.google.client_id.trim(), client_secret: v.google.client_secret }, microsoft: { client_id: v.microsoft.client_id.trim(), client_secret: v.microsoft.client_secret } }
+    fill(await api<MailOAuthInfo>('/mail-oauth.php', { method: 'POST', body: JSON.stringify(body) }, true), items)
     savedOAuthApps.value = info.value
-    state.status = t('OAuth 应用已保存。')
-  } catch (error) { state.status = (error as Error).message; state.error = true }
-  finally { state.busy = false }
+    return true
+  } finally { state.busy = false }
+}
+async function save() {
+  try { if (await put()) state.status = t('OAuth 应用已保存。') }
+  catch (error) { state.status = (error as Error).message; state.error = true }
 }
 const copied = ref('')
 async function copy() {
@@ -95,10 +103,10 @@ async function copy() {
             <a :href="guide.console" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1 font-medium text-primary hover:underline">{{ t(guide.consoleLabel) }}<ExternalLink class="size-3" /></a>
             <a :href="guide.doc" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1 font-medium text-primary hover:underline">{{ t(guide.docLabel) }}<ExternalLink class="size-3" /></a>
           </div>
-          <Field :label="t('客户端 ID')" :for="'mailOAuth' + capital(guide.key) + 'Id'">
+          <Field :label="t('客户端 ID')" :for="'mailOAuth' + capital(guide.key) + 'Id'" :dirty="edits.dirty(guide.key + '.client_id')" :save="() => put(guide.key)">
             <Input :id="'mailOAuth' + capital(guide.key) + 'Id'" v-model="form[guide.key].client_id" maxlength="200" spellcheck="false" autocomplete="off" class="font-mono text-xs" />
           </Field>
-          <Field :label="t('客户端密钥')" :for="'mailOAuth' + capital(guide.key) + 'Secret'" :hint="t('清空客户端 ID 并保存即可移除 {0} 应用。', [names[guide.key]])">
+          <Field :label="t('客户端密钥')" :for="'mailOAuth' + capital(guide.key) + 'Secret'" :hint="t('清空客户端 ID 并保存即可移除 {0} 应用。', [names[guide.key]])" :dirty="edits.dirty(guide.key + '.client_secret')" :save="() => put(guide.key)">
             <Input :id="'mailOAuth' + capital(guide.key) + 'Secret'" v-model="form[guide.key].client_secret" type="password" maxlength="512" autocomplete="new-password" :placeholder="keepsSecret(guide.key) ? t('已保存，留空不修改') : ''" />
           </Field>
         </section>

@@ -11,6 +11,24 @@ const cards = Array.from({length: 63}, (_, i) => ({
 (async () => {
   const browser = await chromium.launch({headless: true, channel: 'chrome'});
   try {
+    // every row button holds its text, however long the language's words are
+    const plan = (id, more = {}) => ({id, origin: 'request', status: 'accepted', replied: 0, sync_status: 'none', ...more});
+    const rows = [{plan: plan(1), status: 'pending', sent_date: null}, {plan: plan(2, {origin: 'eyeball', replied: 1}), incoming_card_received: 1}, {plan: plan(3, {origin: 'eyeball'}), status: 'pending', sent_date: null}, {notification_status: 'skipped'}, {notification_status: 'failed'}]
+      .map((row, i) => ({...cards[i], call_sign: 'BG5TEST', received_date: null, status: 'sent', notification_email: 'test@example.test', notification_status: 'draft', ...row}));
+    await Promise.all(['zh-CN', 'en-US', 'ja-JP', 'fr-FR', 'ru-RU'].map(async locale => {
+      const page = await browser.newPage({locale, viewport: {width: 1440, height: 900}});
+      await page.addInitScript(() => sessionStorage.setItem('qsl_admin_token', 'fixture'));
+      await page.route('**/api/**', route => route.fulfill({json: {data: route.request().url().includes('shipments.php') ? rows : route.request().url().includes('notifications.php') ? {enabled: true, rows: []} : {site_name: 'QSL Station', return_address: ''}}}));
+      await page.goto('http://127.0.0.1:8090/shipments'); await page.locator('#shipmentRows tr').first().waitFor();
+      for (const width of [1440, 1119, 997, 820, 768, 390, 320]) {
+        await page.setViewportSize({width, height: 900});
+        assert.deepEqual(await page.locator('#shipmentRows td:last-child button').evaluateAll(all => all.filter(el => {
+          const range = document.createRange(); range.selectNodeContents(el); const text = range.getBoundingClientRect(), box = el.getBoundingClientRect();
+          return text.top < box.top - .5 || text.bottom > box.bottom + .5 || text.left < box.left - .5 || text.right > box.right + .5;
+        }).map(el => el.textContent.trim())), [], `${locale} ${width}: text outside its button`);
+      }
+      await page.close();
+    }));
     for (const width of [1440, 1100, 768, 390, 320]) {
       const page = await browser.newPage({locale:'zh-CN',viewport: {width, height: 900}, locale: 'zh-CN'});
       await page.addInitScript((()=>{if(location.pathname!=='/login'&&!sessionStorage.getItem('qsl_admin_token'))sessionStorage.setItem('qsl_admin_token','fixture')})); // a signed-in administrator (admin pages need one)

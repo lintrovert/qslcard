@@ -269,16 +269,31 @@ function normalize_date(?string $date): ?string
     return $date;
 }
 
-function generate_record_no(PDO $pdo): string
+/**
+ * New card IDs, "QSL-20261227-K7M4": the last part is read off a label and typed by hand, so it is four characters
+ * without those easily mistaken for another (0 O, 1 I L) and without vowels, which could spell words. Cards made
+ * before keep their eight-character IDs. An ID only names a card; the receipt page needs the card's own token.
+ */
+function card_numbers(PDO $pdo, int $count): array
 {
-    do {
-        $recordNo = 'QSL-' . date('Ymd') . '-' . strtoupper(substr(bin2hex(random_bytes(4)), 0, 8));
-        $stmt = $pdo->prepare('SELECT COUNT(*) FROM qsl_cards WHERE record_no = ?');
-        $stmt->execute([$recordNo]);
-    } while ((int) $stmt->fetchColumn() > 0);
-
-    return $recordNo;
+    $prefix = 'QSL-' . date('Ymd') . '-'; $characters = '23456789BCDFGHJKMNPQRSTVWXYZ'; $numbers = [];
+    for ($round = 0; count($numbers) < $count; $round++) {
+        $length = 4 + intdiv($round, 20);   // a day with hundreds of thousands of cards goes on with longer ones
+        $batch = [];
+        for ($i = count($numbers); $i < $count; $i++) {
+            $number = $prefix;
+            for ($n = 0; $n < $length; $n++) $number .= $characters[random_int(0, strlen($characters) - 1)];
+            if (!isset($numbers[$number])) $batch[$number] = true;
+        }
+        if (!$batch) continue;
+        $s = $pdo->prepare('SELECT record_no FROM qsl_cards WHERE record_no IN (' . implode(',', array_fill(0, count($batch), '?')) . ')');
+        $s->execute(array_keys($batch));
+        foreach ($s->fetchAll(PDO::FETCH_COLUMN) as $taken) unset($batch[$taken]);
+        $numbers += $batch;
+    }
+    return array_keys($numbers);
 }
+function generate_record_no(PDO $pdo): string { return card_numbers($pdo, 1)[0]; }
 
 function generate_public_token(PDO $pdo): string
 {

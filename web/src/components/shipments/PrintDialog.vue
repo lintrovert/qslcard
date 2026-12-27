@@ -22,8 +22,12 @@ import Input from '@/components/ui/Input.vue'
 import EnvelopeControls from './EnvelopeControls.vue'
 
 const media = ref<'label' | 'envelope'>('label')
-const mode = ref<'qr' | 'address'>('qr')
+const mode = ref<'qr' | 'address' | 'both'>('qr')   // both: an address label and a QR label of the same size
 const includeReturnLabel = ref(false)
+// address labels: with the card ID below the address, or without; remembered per browser
+const addressCardId = ref(true)
+try { addressCardId.value = localStorage.getItem('qsl_label_address_id') !== '0' } catch { /* private mode */ }
+function setAddressCardId(value: boolean) { addressCardId.value = value; try { localStorage.setItem('qsl_label_address_id', value ? '1' : '0') } catch { /* private mode */ } build() }
 // language of the words printed next to the QR code ("auto" = each recipient's own); remembered per browser
 const printLanguage = ref<PrintLanguage>(savedPrintLanguage())
 // Labels wider than tall (60 × 40): Chrome hands the printer a portrait page plus a "landscape" flag, which many
@@ -44,12 +48,12 @@ const previewEl = ref<HTMLElement>(), rootEl = ref<HTMLElement>(), measureEl = r
 let pageStyle: HTMLStyleElement
 
 const env = createEnvelope(() => { if (media.value === 'envelope') build() }, () => printLanguage.value)
-const printsQr = () => (media.value === 'envelope' ? env.hasQr() : mode.value === 'qr')
+const printsQr = () => (media.value === 'envelope' ? env.hasQr() : mode.value !== 'address')
 hooks.printsQr = printsQr
-const includeReturn = () => media.value === 'label' && mode.value === 'address' && includeReturnLabel.value
+const includeReturn = () => media.value === 'label' && mode.value !== 'qr' && includeReturnLabel.value
 // QR labels: one per card, so an envelope with a card per QSO (request details) prints each of its cards; address
 // labels and envelopes: one per envelope
-const labelCards = () => (mode.value === 'qr' ? store.labels.flatMap(card => [card, ...(card.bundle?.labels || [])]) : store.labels)
+const qrCards = (card: ShipmentCard) => (mode.value === 'address' ? [] : [card, ...(card.bundle?.labels || [])])
 const needsOwnerAddress = () => (media.value === 'envelope' ? env.needsOwner(store.labels) : includeReturn() && store.labels.some(card => !String(card.return_address || '').trim()))
 
 // remembered label settings
@@ -63,9 +67,9 @@ try {
   }
 } catch { /* ignore broken settings */ }
 
-const title = computed(() => t(store.test ? '打印校准标签' : media.value === 'envelope' ? '信封打印' : mode.value === 'address' ? '地址标签' : '二维码标签'))
+const title = computed(() => t(store.test ? '打印校准标签' : media.value === 'envelope' ? '信封打印' : mode.value === 'both' ? '地址和二维码标签' : mode.value === 'address' ? '地址标签' : '二维码标签'))
 const mailPanel = computed(() => !store.test && printsQrRef.value && store.labels.length > 0)
-const printsQrRef = computed(() => (media.value === 'envelope' ? env.state.content !== 'address' : mode.value === 'qr'))
+const printsQrRef = computed(() => (media.value === 'envelope' ? env.state.content !== 'address' : mode.value !== 'address'))
 const mailSummary = computed(() => {
   const counts: Record<string, number> = {}
   for (const card of store.labels) { const key = describe(card); counts[key] = (counts[key] || 0) + 1 }
@@ -118,23 +122,29 @@ function build() {
     if ([s.width, s.height, s.dpi, s.copies, s.offsetX, s.offsetY].some(v => !String(v).trim())) throw new Error(t('请填写完整的打印设置。'))
     const options = label.settings(s.width, s.height, s.dpi, s.offsetX, s.offsetY)
     const copies = Number(s.copies)
-    const cards = labelCards()
-    if (!Number.isInteger(copies) || copies < 1 || copies > 20 || copies * cards.length * (includeReturn() ? 2 : 1) > 200) throw new Error(t('每张份数须为 1–20，本次最多打印 200 张标签。'))
+    const addressed = mode.value === 'qr' ? 0 : includeReturn() ? 2 : 1   // address labels for each envelope
+    const wanted = store.labels.reduce((sum, card) => sum + addressed + qrCards(card).length, 0)
+    if (!Number.isInteger(copies) || copies < 1 || copies > 20 || copies * wanted > 200) throw new Error(t('每张份数须为 1–20，本次最多打印 200 张标签。'))
     if (needsOwnerAddress()) {
       if (owner.status === 'idle') readOwnerAddress()
       if (owner.status === 'loading') { warning.value = t('正在读取默认回邮地址'); return }
       if (owner.status === 'failed') throw new Error(owner.error)
     }
-    const pages: Node[] = []
-    for (const card of cards) {
-      const made = mode.value === 'address' ? [label.createAddress(card, options, measure)] : [label.create(card, { ...options, test: store.test, language: printLanguage.value }, measure)]
-      if (includeReturn()) made.push(label.createAddress(card, { ...options, kind: 'return', returnAddress: String(card.return_address || '').trim() || owner.address }, measure))
-      for (const page of made) for (let i = 0; i < copies; i++) pages.push(page.cloneNode(true))
+    const pages: HTMLElement[] = []
+    for (const card of store.labels) {
+      const made: HTMLElement[] = []
+      if (addressed) made.push(label.createAddress(card, { ...options, cardId: addressCardId.value }, measure))
+      if (includeReturn()) made.push(label.createAddress(card, { ...options, cardId: addressCardId.value, kind: 'return', returnAddress: String(card.return_address || '').trim() || owner.address }, measure))
+      for (const item of qrCards(card)) made.push(label.create(item, { ...options, test: store.test, language: printLanguage.value }, measure))
+      for (const page of made) for (let i = 0; i < copies; i++) pages.push(page.cloneNode(true) as HTMLElement)
     }
     count.value = pages.length / copies; index.value = Math.max(0, Math.min(index.value, count.value - 1))
     rootEl.value!.replaceChildren(...pages); measure.replaceChildren()
     pageStyle.textContent = printerPaper.value ? '@page { size: portrait; margin: 0; }' : `@page { size: ${options.width}mm ${options.height}mm; margin: 0; }`
-    if (mode.value === 'qr' && !store.test && cards.some(isLocal)) warning.value = t('当前签收地址为本机地址，外部收件人无法访问。')
+    const warnings: string[] = []
+    if (pages.some(page => Number(page.dataset.fontPt) < 8)) warnings.push(t('部分地址行数较多，文字已缩小；改用更大的标签可放大文字。'))
+    if (!store.test && store.labels.flatMap(qrCards).some(isLocal)) warnings.push(t('当前签收地址为本机地址，外部收件人无法访问。'))
+    warning.value = warnings.join('\n')
     sheets.value = t('{0} × {1} mm · {2} 张', [options.width, options.height, pages.length])
     ready.value = true; preview()
     try { localStorage.setItem('qsl_label_settings', JSON.stringify({ ...options, preset: s.preset })) } catch { /* private mode */ }
@@ -265,7 +275,7 @@ const segment = 'h-8 rounded-md px-3 text-sm font-medium transition-colors aria-
           <div v-show="media === 'label'" id="labelControls" class="grid grid-cols-2 gap-3 sm:grid-cols-3">
             <Field :label="t('标签类型')" for="labelType">
               <NativeSelect id="labelType" v-model="mode" :disabled="store.test" @change="index = 0; build()">
-                <option value="qr">{{ t('二维码') }}</option><option value="address">{{ t('地址') }}</option>
+                <option value="qr">{{ t('二维码') }}</option><option value="address">{{ t('地址') }}</option><option value="both">{{ t('地址 + 二维码') }}</option>
               </NativeSelect>
             </Field>
             <Field :label="t('尺寸（mm）')" for="labelPreset">
@@ -291,7 +301,10 @@ const segment = 'h-8 rounded-md px-3 text-sm font-medium transition-colors aria-
             </div>
           </div>
 
-          <div v-show="media === 'envelope' ? needsOwnerAddress() : mode === 'address'" id="labelAddressOptions" class="flex flex-wrap items-center gap-3 rounded-lg border bg-muted/40 px-3 py-2.5 text-sm">
+          <div v-show="media === 'envelope' ? needsOwnerAddress() : mode !== 'qr'" id="labelAddressOptions" class="flex flex-wrap items-center gap-3 rounded-lg border bg-muted/40 px-3 py-2.5 text-sm">
+            <label v-show="media !== 'envelope'" class="flex items-center gap-2">
+              <input id="labelAddressId" :checked="addressCardId" type="checkbox" class="size-4 accent-primary" @change="setAddressCardId(($event.target as HTMLInputElement).checked)">{{ t('打印卡片 ID') }}
+            </label>
             <label v-show="media !== 'envelope'" class="flex items-center gap-2">
               <input id="labelIncludeReturn" v-model="includeReturnLabel" type="checkbox" class="size-4 accent-primary" @change="build()">{{ t('同时打印独立回邮地址标签') }}
             </label>
@@ -311,7 +324,7 @@ const segment = 'h-8 rounded-md px-3 text-sm font-medium transition-colors aria-
             <span id="labelCounter" class="min-w-16 text-center text-sm tabular-nums text-muted-foreground">{{ shown ? `${index + 1} / ${count}` : '' }}</span>
             <Button id="labelNext" variant="outline" size="icon" :disabled="!shown || index >= count - 1" :title="t('下一张')" :aria-label="t('下一张')" @click="step(1)"><ChevronRight /></Button>
           </div>
-          <p id="labelWarning" role="status" class="text-sm leading-relaxed text-warning empty:hidden">{{ warning }}</p>
+          <p id="labelWarning" role="status" class="text-sm leading-relaxed whitespace-pre-line text-warning empty:hidden">{{ warning }}</p>
           <p id="labelError" role="alert" class="text-sm leading-relaxed whitespace-pre-line text-destructive empty:hidden">{{ error }}</p>
         </div>
       </div>

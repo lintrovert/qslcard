@@ -11,10 +11,12 @@ import Button from '@/components/ui/Button.vue'
 import Field from '@/components/ui/Field.vue'
 import Input from '@/components/ui/Input.vue'
 import NativeSelect from '@/components/ui/NativeSelect.vue'
+import NearSave from '@/components/ui/NearSave.vue'
 
 const props = defineProps<{
   prefix: string; target: 'site' | 'own'; form: MailForm; oauth: MailOAuthInfo | null
   passwordHint?: string; passwordPlaceholder?: string; passwordRequired?: boolean
+  dirty: (item: keyof MailForm) => boolean; save: () => unknown   // the mailbox is saved as one: its server, account and password belong together
 }>()
 const emit = defineEmits<{ status: [text: string, error: boolean]; disconnected: [] }>()
 const site = computed(() => props.target === 'site')
@@ -47,12 +49,12 @@ async function disconnect() {
 
 <template>
   <div class="grid gap-4 sm:grid-cols-2">
-    <Field :label="t('邮箱服务商')" :for="id('Provider')">
+    <Field :label="t('邮箱服务商')" :for="id('Provider')" :dirty="dirty('provider')" :save="save">
       <NativeSelect :id="id('Provider')" :model-value="form.provider" @update:model-value="pick($event as MailProvider)">
         <option v-for="key in mailProviderOrder" :key="key" :value="key">{{ t(mailPresets[key].name) }}</option>
       </NativeSelect>
     </Field>
-    <Field v-if="preset.auth.length > 1" :label="t('登录方式')">
+    <Field v-if="preset.auth.length > 1" :label="t('登录方式')" :dirty="dirty('auth_type')" :save="save">
       <div class="inline-flex w-fit rounded-lg border p-0.5" role="radiogroup" :aria-label="t('登录方式')">
         <label v-for="way in preset.auth" :key="way" class="cursor-pointer rounded-md px-3 py-1 text-sm has-checked:bg-primary has-checked:text-primary-foreground">
           <input :id="id(way === 'oauth' ? 'AuthOauth' : 'AuthPassword')" v-model="form.auth_type" type="radio" :name="id('-auth-type')" :value="way" class="sr-only">{{ way === 'oauth' ? t('{0} 账号授权', [oauthName]) : t(preset.secret) }}
@@ -90,24 +92,24 @@ async function disconnect() {
       </template>
     </div>
 
-    <label v-if="site && custom" class="flex items-center gap-2.5 text-sm sm:col-span-2"><input :id="id('Auth')" v-model="form.auth" type="checkbox" role="switch" class="size-4 accent-primary">{{ t('需要身份验证') }}</label>
+    <NearSave v-if="site && custom" inline class="sm:col-span-2" :label="t('需要身份验证')" :dirty="dirty('auth')" :save="save"><label class="flex items-center gap-2.5 text-sm"><input :id="id('Auth')" v-model="form.auth" type="checkbox" role="switch" class="size-4 accent-primary">{{ t('需要身份验证') }}</label></NearSave>
     <div v-if="form.auth_type !== 'oauth'" :id="id('AuthFields')" :hidden="!signsIn" class="grid gap-4 sm:col-span-2 sm:grid-cols-2">
-      <Field :label="site && custom ? t('用户名') : t('邮箱地址（账号）')" :for="id('Username')">
+      <Field :label="site && custom ? t('用户名') : t('邮箱地址（账号）')" :for="id('Username')" :dirty="dirty('username')" :save="save">
         <Input :id="id('Username')" v-model="form.username" :type="site && custom ? 'text' : 'email'" autocomplete="username" maxlength="254" spellcheck="false" :required="signsIn" />
       </Field>
-      <Field :label="t(preset.secret)" :for="id('Password')">
+      <Field :label="t(preset.secret)" :for="id('Password')" :dirty="dirty('password')" :save="save">
         <Input :id="id('Password')" v-model="form.password" type="password" autocomplete="new-password" maxlength="1024" :required="signsIn && !!passwordRequired" :placeholder="passwordPlaceholder" />
         <template v-if="passwordHint" #hint><span :id="id('PasswordState')">{{ passwordHint }}</span></template>
       </Field>
     </div>
 
-    <Field :label="t('SMTP 服务器')" :for="id('Host')"><Input :id="id('Host')" v-model="form.host" maxlength="253" required spellcheck="false" autocomplete="off" :readonly="!custom" class="font-mono text-xs" /></Field>
+    <Field :label="t('SMTP 服务器')" :for="id('Host')" :dirty="custom && dirty('host')" :save="save"><Input :id="id('Host')" v-model="form.host" maxlength="253" required spellcheck="false" autocomplete="off" :readonly="!custom" class="font-mono text-xs" /></Field>
     <div class="grid grid-cols-2 gap-3">
-      <Field :label="t('端口')" :for="id('Port')">
+      <Field :label="t('端口')" :for="id('Port')" :dirty="custom && dirty('port')" :save="save">
         <Input v-if="site && custom" :id="id('Port')" v-model.number="form.port" type="number" min="1" max="65535" inputmode="numeric" />
         <NativeSelect v-else :id="id('Port')" v-model.number="form.port" :disabled="!custom"><option v-for="port in [465, 587, 25, 2525]" :key="port" :value="port">{{ port }}</option></NativeSelect>
       </Field>
-      <Field :label="t('加密方式')" :for="id('Encryption')">
+      <Field :label="t('加密方式')" :for="id('Encryption')" :dirty="custom && dirty('encryption')" :save="save">
         <NativeSelect :id="id('Encryption')" v-model="form.encryption" :disabled="!custom">
           <option value="ssl">SSL/TLS</option><option value="tls">STARTTLS</option><option v-if="site" value="none">{{ t('不加密') }}</option>
         </NativeSelect>

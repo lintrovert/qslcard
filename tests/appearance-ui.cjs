@@ -89,13 +89,13 @@ async function setTheme(page,theme){if(await page.locator('html').getAttribute('
     await page.locator('#stationGrid').fill('PM95');
    }
    await page.goto('http://127.0.0.1:8090/system#tab-features');await page.waitForFunction(()=>document.getElementById('appearanceFields')?.disabled===false); // the site-wide footer: 系统设置 → 系统功能
-   await page.locator('#copyrightText').fill('<img src=x onerror=alert(1)> Custom owner');await page.locator('#icpNumber').fill('自定义备案号');await page.locator('#appearanceForm button').click();
+   await page.locator('#copyrightText').fill('<img src=x onerror=alert(1)> Custom owner');await page.locator('#icpNumber').fill('自定义备案号');await page.locator('#appearanceForm button[type=submit]').click();
    await page.waitForFunction(()=>document.getElementById('appearanceStatus')?.textContent==='页脚信息已保存');
    // settings is a Vue page: the shell footer updates at once, as text, with only official record links
    assert.equal(saves,1);assert.equal(await page.locator('#siteFooter img').count(),0);assert.match(await page.locator('#siteFooter').textContent(),/<img src=x onerror=alert\(1\)> Custom owner/);
    assert.match(await page.locator('#siteFooter').textContent(),/Powered By NPCTeam/);
    assert.equal(await page.locator('#siteFooter a').first().getAttribute('href'),'https://beian.miit.gov.cn/');
-   await page.locator('#policeNumber').fill('Unsafe link');await page.locator('#policeUrl').fill('https://evil.example.test/');await page.locator('#appearanceForm button').click();
+   await page.locator('#policeNumber').fill('Unsafe link');await page.locator('#policeUrl').fill('https://evil.example.test/');await page.locator('#appearanceForm button[type=submit]').click();
    await page.waitForFunction(()=>document.getElementById('siteFooter')?.textContent.includes('Unsafe link'));
    assert.equal(await page.locator('#siteFooter a[href^="https://evil"]').count(),0,'Unofficial record link not linked');
    assert.equal(await page.locator('#siteFooter a[href="https://www.npcteam.com"]').count(),1);

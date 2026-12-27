@@ -31,7 +31,7 @@ const compact=s=>s.replace(/\s/g,'');
   }
   await page.goto(base+'/shipments');await page.locator('#shipmentRows tr').first().waitFor();await page.locator('#shipmentRows button[aria-label^="打印"]').first().click();await ready();
   await page.locator('[data-print-media=envelope]').click();await page.locator('#envelopeContent').selectOption('address');await ready();
-  assert.ok(await page.locator('#labelType').isHidden());assert.equal(await page.locator('#labelType option').count(),2);
+  assert.ok(await page.locator('#labelType').isHidden());assert.equal(await page.locator('#labelType option').count(),3);
   assert.equal(await page.locator('#labelWidth').inputValue(),'50');assert.equal(reads,0);
   for(const size of ['176x125','220x110','230x120','229x162','324x229','162x114']){
    await page.locator('#envelopePreset').selectOption(size);const [w,h]=size.split('x').map(Number);await pdf(size,w,h,[cards[0].address]);

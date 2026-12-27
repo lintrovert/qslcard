@@ -15,6 +15,7 @@ import Field from '@/components/ui/Field.vue'
 import Input from '@/components/ui/Input.vue'
 import MemberCard, { type Member } from '@/components/platform/MemberCard.vue'
 import PlatformAudit from '@/components/platform/PlatformAudit.vue'
+import { useEdits } from '@/lib/edits'
 import DateTimeParts from '@/components/DateTimeParts.vue'
 
 interface Invite { token_hash: string; code?: string; issuer?: string; issuer_name?: string; issuer_callsign?: string; recipient_callsign?: string; used_by?: string | null; expires_at: string; revoked: number | string; banned: number | string; deleted: number | string }
@@ -23,25 +24,33 @@ interface Platform { is_admin: boolean; can_invite: boolean; registration_open: 
 export type PlatformSection = 'users' | 'registration' | 'features' | 'audit' | 'invites'
 const props = withDefaults(defineProps<{ active: boolean; section?: PlatformSection }>(), { section: 'invites' })
 const data = ref<Platform | null>(null), busy = ref(false), status = ref(''), version = ref(0)
-const policy = reactive({ days: '7' }), defaultQuota = ref('200')
+const policy = reactive({ days: '7', quota: '200' }), edits = useEdits(policy)
+const quotas = reactive<Record<string, string>>({})   // quotas typed for members and not saved yet
 const newUser = reactive({ callsign: '', username: '', password: '', email: '' })
 const inviteCode = ref('')
 const expiry = reactive<Record<string, string>>({})
 
-async function load() {
+/** `saved`: the settings just saved; other changed ones keep what was typed. */
+async function load(saved: string[] = []) {
   const result = await api<Platform>('/platform.php', { cache: 'no-store' })
   data.value = result; version.value++ // redraw cards and switches from the server's answer
-  policy.days = String(result.invite_days)
-  defaultQuota.value = String(result.default_quota_mb ?? 200)
+  edits.take({ days: String(result.invite_days), quota: String(result.default_quota_mb ?? 200) }, saved)
   for (const invite of result.invites || []) expiry[invite.token_hash] = invite.expires_at.replace(' ', 'T').slice(0, 16)
   status.value = ''
 }
-async function act(input: Record<string, unknown>) {
+async function act(input: Record<string, unknown>, saved?: string[]) {
   if (busy.value) return
   busy.value = true; status.value = t('正在处理')
-  try { const result = await api('/platform.php', { method: 'POST', body: JSON.stringify(input) }); await load(); return result }
+  try { const result = await api('/platform.php', { method: 'POST', body: JSON.stringify(input) }); await load(saved); return result }
   catch (error) { const message = (error as Error).message; try { await load() } catch { /* keep the last data */ } status.value = message }
   finally { busy.value = false }
+}
+const settings = { days: () => ({ action: 'invite_policy', days: Number(policy.days) }), quota: () => ({ action: 'quota_default', mb: Number(policy.quota) }) }
+/** The save beside a setting: says itself how it went. */
+async function saveItem(item: keyof typeof settings) {
+  if (busy.value) return false
+  busy.value = true; status.value = ''
+  try { await api('/platform.php', { method: 'POST', body: JSON.stringify(settings[item]()) }); await load([item]) } finally { busy.value = false }
 }
 const note = (text: string) => { status.value = text }
 
@@ -77,23 +86,23 @@ const heading = 'flex items-center gap-2 text-sm font-semibold'
 
     <fieldset :disabled="busy" class="grid min-w-0 gap-5">
       <section v-show="section === 'registration'" id="platformRegistration" :hidden="!admin" class="grid gap-5">
-        <form :class="card" @submit.prevent="act({ action: 'invite_policy', days: Number(policy.days) })">
+        <form :class="card" @submit.prevent="act(settings.days(), ['days'])">
           <h2 :class="heading"><KeyRound class="size-4 text-muted-foreground" />{{ t('注册与邀请码') }}</h2>
           <p id="registrationSwitches" class="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted-foreground">
             <ToggleRight class="size-4 shrink-0" aria-hidden="true" />
             <span>{{ t('开放注册：{0} · 邀请码注册：{1}', [t(Number(data?.registration_open) ? '已开启' : '已关闭'), t(Number(data?.invites_enabled) ? '已开启' : '已关闭')]) }}</span>
             <RouterLink id="registrationSwitchesLink" to="/system#tab-site-features" class="font-medium text-primary hover:underline">{{ t('在站点功能中修改') }}</RouterLink>
           </p>
-          <Field :label="t('新邀请码有效天数')" for="inviteDays"><Input id="inviteDays" v-model="policy.days" type="number" min="1" max="3650" required /></Field>
+          <Field :label="t('新邀请码有效天数')" for="inviteDays" :dirty="edits.dirty('days')" :save="() => saveItem('days')"><Input id="inviteDays" v-model="policy.days" type="number" min="1" max="3650" required /></Field>
           <div><Button type="submit">{{ t('保存策略') }}</Button></div>
         </form>
       </section>
 
       <section v-show="section === 'features'" id="platformFeatures" :hidden="!admin" class="grid gap-5">
         <div class="grid gap-5">
-          <form :class="card" @submit.prevent="act({ action: 'quota_default', mb: Number(defaultQuota) })">
+          <form :class="card" @submit.prevent="act(settings.quota(), ['quota'])">
             <h2 :class="heading"><HardDrive class="size-4 text-muted-foreground" />{{ t('图片存储配额') }}</h2>
-            <Field :label="t('成员默认配额（MB，0 表示不限）')" for="defaultQuota"><Input id="defaultQuota" v-model="defaultQuota" type="number" min="0" max="1048576" step="1" required /></Field>
+            <Field :label="t('成员默认配额（MB，0 表示不限）')" for="defaultQuota" :dirty="edits.dirty('quota')" :save="() => saveItem('quota')"><Input id="defaultQuota" v-model="policy.quota" type="number" min="0" max="1048576" step="1" required /></Field>
             <p class="text-xs leading-relaxed text-muted-foreground">{{ t('统计范围为 QSL 卡图片、QSO 收卡图片和 eQSL 凭证，系统管理员自己的站点不限。达到上限后，成员无法上传图片，访客无法提交 eQSL 凭证。') }}</p>
             <div><Button type="submit">{{ t('保存默认配额') }}</Button></div>
           </form>
@@ -115,7 +124,7 @@ const heading = 'flex items-center gap-2 text-sm font-semibold'
         <div class="grid gap-3">
           <h2 :class="[heading, 'px-1']"><Users class="size-4 text-muted-foreground" />{{ t('平台账号') }}<span v-if="data" class="font-normal text-muted-foreground">{{ data.users?.length ?? 0 }}</span></h2>
           <div id="platformUsers" class="grid gap-3">
-            <MemberCard v-for="user in data?.users || []" :key="`${user.id}:${version}`" :user="user" :features="data?.features || {}" :default-quota="data?.default_quota_mb ?? 200" :act="act" :note="note" />
+            <MemberCard v-for="user in data?.users || []" :key="`${user.id}:${version}`" :user="user" :features="data?.features || {}" :default-quota="data?.default_quota_mb ?? 200" :drafts="quotas" :act="act" :note="note" />
           </div>
         </div>
       </section>

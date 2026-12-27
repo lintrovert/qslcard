@@ -167,7 +167,7 @@ try {
     $bulk=request_test('cards-bulk.php',['action'=>'qsos','qso_ids'=>[2,1],'sent_date'=>'2026-03-01','address'=>'经卡片局（QSL Bureau）','commit'=>true],true);$r=$bulk[1]['data'];
     verify($r['committed']&&count($r['created'])===1&&$r['created'][0]['call_sign']==='TEST1'&&$cardCount()===$before+1,'Bulk commit creates one record: '.json_encode($r));
     $newCard=$pdo->query("SELECT c.*,l.qso_id FROM $L.qsl_cards c JOIN $L.qsl_card_qsos l ON l.card_id=c.id WHERE c.id=".(int)$r['created'][0]['id'])->fetch();
-    verify($newCard&&(int)$newCard['qso_id']===2&&$newCard['status']==='sent'&&$newCard['address']==='经卡片局（QSL Bureau）'&&strlen($newCard['public_token'])===32&&str_starts_with($newCard['record_no'],'QSL-'),'Linked record with token and number');
+    verify($newCard&&(int)$newCard['qso_id']===2&&$newCard['status']==='sent'&&$newCard['address']==='经卡片局（QSL Bureau）'&&strlen($newCard['public_token'])===32&&preg_match('/^QSL-\d{8}-[2-9BCDFGHJKMNPQRSTVWXYZ]{4}$/D',$newCard['record_no'])===1,'Linked record with token and number');
     verify(request_test('cards-bulk.php',['action'=>'qsos','qso_ids'=>[2],'sent_date'=>'2026-03-01','address'=>'x','commit'=>true],true)[1]['data']['duplicates']===1&&$cardCount()===$before+1,'Second bulk run skips the linked QSO');
     verify(str_contains((string)$pdo->query("SELECT details FROM $L.qsl_business_audit WHERE action='card_bulk_create' ORDER BY id DESC LIMIT 1")->fetchColumn(),'"count":1'),'Bulk creation audited');
     $csv="\u{FEFF}呼号,寄出日期,寄送地址,留言,QSO编号\r\nja2aaa,2026/03/02,\"Line 1, City\nLine 2\",TNX,\r\nJA2AAA,2026-03-02,\"Line 1, City\nLine 2\",,\r\nBAD!,2026-03-02,x,,\r\nJA3BBB,2026-02-30,x,,\r\nJA4CCC,20260303,x,,1\r\n\r\nJA5DDD,2026-03-03,,,\r\n";

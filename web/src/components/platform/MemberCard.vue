@@ -13,7 +13,7 @@ export interface Member {
   id: string; username: string; callsign?: string; email?: string; email_verified_at?: string | null; status: string; ban_until?: string | null
   permissions: Record<string, boolean>; can_invite: number | string | boolean; storage_quota_mb?: number | null; storage_estimate_bytes?: number | null
 }
-const props = defineProps<{ user: Member; features: Record<string, string>; defaultQuota: number; act: (data: Record<string, unknown>) => Promise<unknown>; note: (text: string) => void }>()
+const props = defineProps<{ user: Member; features: Record<string, string>; defaultQuota: number; drafts: Record<string, string>; act: (data: Record<string, unknown>) => Promise<unknown>; note: (text: string) => void }>()
 
 const names: Record<string, string> = { pending: '待审核', provisioning: '开通未完成', active: '已启用', disabled: '已停用', banned: '已封禁', deleted: '已删除' }
 const tone = computed(() => (({ active: 'success', pending: 'warning', provisioning: 'warning', banned: 'danger', disabled: 'neutral', deleted: 'neutral' } as const)[props.user.status as 'active'] || 'neutral'))
@@ -23,7 +23,9 @@ const limit = computed(() => props.user.storage_quota_mb ?? props.defaultQuota)
 const usage = computed(() => (props.user.storage_estimate_bytes == null ? t('尚未开通，暂无用量')
   : limit.value > 0 ? t('约已用 {0} / {1} MB', [mb(props.user.storage_estimate_bytes), limit.value]) : t('约已用 {0} / 不限', [mb(props.user.storage_estimate_bytes)])))
 
-const quota = ref(props.user.storage_quota_mb == null ? '' : String(props.user.storage_quota_mb))
+// typed but not saved yet: kept by the page, which redraws the cards after every action
+const quota = computed({ get: () => props.drafts[props.user.id] ?? (props.user.storage_quota_mb == null ? '' : String(props.user.storage_quota_mb)), set: value => { props.drafts[props.user.id] = String(value) } })
+async function saveQuota() { if (await props.act({ action: 'quota', id: props.user.id, mb: quota.value === '' ? null : Number(quota.value) })) delete props.drafts[props.user.id] }
 const until = ref('')
 
 function confirmed(label: string) { return confirm(t('确认{0}？', [t(label)])) }
@@ -60,7 +62,7 @@ const caption = 'text-xs font-medium text-muted-foreground'
 
     <template v-if="!deleted">
       <div class="grid gap-3 md:grid-cols-2">
-        <form :class="sub" @submit.prevent="act({ action: 'quota', id: user.id, mb: quota === '' ? null : Number(quota) })">
+        <form :class="sub" @submit.prevent="saveQuota">
           <span :class="[caption, 'flex items-center gap-1.5']"><HardDrive class="size-3.5" />{{ t('图片存储配额（MB；留空使用默认值，0 表示不限）') }}</span>
           <div class="flex gap-2">
             <Input v-model="quota" type="number" min="0" max="1048576" step="1" :placeholder="t('默认 {0}', [defaultQuota])" :aria-label="t('图片存储配额（MB；留空使用默认值，0 表示不限）')" class="h-9" />

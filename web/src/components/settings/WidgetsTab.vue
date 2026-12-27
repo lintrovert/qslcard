@@ -2,14 +2,16 @@
 // Settings → 控件: the boxes other sites can show in a frame (a QRZ.com biography or any other site) — the QSL request
 // box (/widgets/qcr/CALL) and the Public Log box (/widgets/log/CALL). Each is switched on or off on its own; theme and
 // size give the link, the embed code and the live preview (public/api/widget-settings.php). Each card saves only its
-// own widget.
+// own widget, and the save beside a changed item only that item.
 import { reactive, ref, watch } from 'vue'
 import { BookOpenText, Inbox } from 'lucide-vue-next'
 import { api } from '@/lib/api'
+import { useEdits } from '@/lib/edits'
 import { t } from '@/lib/i18n'
 import { site, siteLoaded } from '@/lib/site'
 import Field from '@/components/ui/Field.vue'
 import NativeSelect from '@/components/ui/NativeSelect.vue'
+import NearSave from '@/components/ui/NearSave.vue'
 import Switch from '@/components/ui/Switch.vue'
 import StatusLine from './StatusLine.vue'
 import WidgetCard, { type Embed } from './WidgetCard.vue'
@@ -25,23 +27,21 @@ interface Loaded {
 
 const props = defineProps<{ active: boolean }>()
 const names: Name[] = ['qcr', 'log']
-const clone = <T,>(value: T): T => JSON.parse(JSON.stringify(value))
 const info = ref<Loaded | null>(null)
-let saved: Record<Name, Widget> | null = null
 const form = reactive({}) as Record<Name, Widget>
+const edits = useEdits(form, names)
 const ui = reactive({ loading: false, status: '', error: false, busy: '' as '' | Name, preview: 0 })
 const cards = reactive({ qcr: { text: '', error: false }, log: { text: '', error: false } })
-const dirty = (name: Name) => !!saved && JSON.stringify(form[name]) !== JSON.stringify(saved[name])
 
-function apply(data: Loaded, which: Name[]) {
-  info.value = data; saved = clone(data.widgets)
-  for (const name of which) form[name] = clone(data.widgets[name])
+/** `items`: what was just saved; everything else that was changed keeps its unsaved value. */
+function apply(data: Loaded, items: string[]) {
+  info.value = data; edits.take(data.widgets, items)
   ui.preview++
 }
-// read on every visit to the tab; a card with unsaved changes keeps them
+// read on every visit to the tab; unsaved changes stay
 async function load() {
   ui.loading = true; ui.status = info.value ? '' : t('正在读取'); ui.error = false
-  try { const data = await api<Loaded>('/widget-settings.php', { cache: 'no-store' }); apply(data, names.filter(name => !form[name] || !dirty(name))); ui.status = '' }
+  try { apply(await api<Loaded>('/widget-settings.php', { cache: 'no-store' }), []); ui.status = '' }
   catch (error) { ui.status = (error as Error).message; ui.error = true }
   finally { ui.loading = false }
 }
@@ -83,16 +83,24 @@ function snippet(name: Name): string {
   return `<iframe src="${url(name)}" width="${width}" height="${embed.height}" frameborder="0" scrolling="auto"></iframe>`
 }
 
-async function save(name: Name) {
-  if (!saved || ui.busy) return
+/** One widget as set, or only one part of it. The size is one choice: with it go the width, height, rows and text size it stands for. */
+const sizes = ['size', 'width', 'height', 'qso_count', 'text'] as const
+async function put(name: Name, part?: string) {
+  if (!edits.saved.value || ui.busy) return false
+  const size = sizes.some(key => part === 'embed.' + key)
+  const items = !part ? [name] : size ? sizes.filter(key => key in form[name].embed).map(key => `${name}.embed.${key}`) : [`${name}.${part}`]
+  const body = edits.values(items)
+  if (!part || size) body[name].embed = { ...effective(name), theme: body[name].embed.theme }
   ui.busy = name; cards[name] = { text: '', error: false }
-  const body = { ...clone(saved), [name]: { ...clone(form[name]), embed: effective(name) } }
-  try {
-    apply(await api<Loaded>('/widget-settings.php', { method: 'PUT', body: JSON.stringify(body) }), [name])
-    cards[name] = { text: t('控件设置已保存'), error: false }
-  } catch (error) { cards[name] = { text: (error as Error).message, error: true } }
+  try { apply(await api<Loaded>('/widget-settings.php', { method: 'PUT', body: JSON.stringify(body) }), items); return true }
   finally { ui.busy = '' }
 }
+async function save(name: Name) {
+  try { if (await put(name)) cards[name] = { text: t('控件设置已保存'), error: false } }
+  catch (error) { cards[name] = { text: (error as Error).message, error: true } }
+}
+/** The two things a card needs to offer the save beside each of its items. */
+const near = (name: Name) => ({ dirty: (part: string) => edits.dirty(`${name}.${part}`), saveItem: (part: string) => put(name, part) })
 </script>
 
 <template>
@@ -106,7 +114,7 @@ async function save(name: Name) {
         :description="t('访客输入呼号后，在新标签页打开本站的来卡申请，并自动列出双方的 QSO；可选择 QSO 卡或 Eyeball 卡。')"
         :embed="form.qcr.embed" :width="effective('qcr').width" :height="effective('qcr').height" :suggested="suggested('qcr')"
         :url="url('qcr')" :snippet="snippet('qcr')" :preview="ui.preview" :disabled="ui.busy !== ''"
-        :status="cards.qcr.text" :error="cards.qcr.error" @save="save('qcr')"
+        :status="cards.qcr.text" :error="cards.qcr.error" v-bind="near('qcr')" @save="save('qcr')"
       />
 
       <WidgetCard
@@ -114,7 +122,7 @@ async function save(name: Name) {
         :description="t('显示统计、最近 QSO 和呼号查询，翻页和查询均在框内完成；不显示对方姓名、QTH、备注等个人信息。')"
         :embed="form.log.embed" :width="effective('log').width" :height="effective('log').height" :suggested="suggested('log')"
         :url="url('log')" :snippet="snippet('log')" :preview="ui.preview" :disabled="ui.busy !== ''" :switch-disabled="!info.log_allowed && !form.log.enabled"
-        :status="cards.log.text" :error="cards.log.error" @save="save('log')"
+        :status="cards.log.text" :error="cards.log.error" v-bind="near('log')" @save="save('log')"
       >
         <p v-if="!info.log_allowed" id="widgetLogNotAllowed" class="rounded-lg border border-dashed px-3 py-2 text-sm text-muted-foreground">{{ t('系统管理员尚未允许公开日志，暂无法开启。') }}</p>
         <p class="text-xs leading-relaxed text-muted-foreground">
@@ -122,7 +130,7 @@ async function save(name: Name) {
           <span id="widgetLogPage">{{ info.public_log.enabled ? t('公开日志页面：已开放') : t('公开日志页面：未开放') }}</span>
         </p>
         <template #size>
-          <Field v-if="form.log.embed.size === 'custom'" :label="t('控件每页 QSO 数')" for="widgetLogRows">
+          <Field v-if="form.log.embed.size === 'custom'" :label="t('控件每页 QSO 数')" for="widgetLogRows" :dirty="edits.dirty('log.embed.qso_count')" :save="() => put('log', 'embed.qso_count')">
             <NativeSelect id="widgetLogRows" v-model.number="form.log.embed.qso_count"><option v-for="n in [5, 10, 15, 20, 25, 50]" :key="n" :value="n">{{ n }}</option></NativeSelect>
           </Field>
         </template>

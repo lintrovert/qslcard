@@ -295,14 +295,14 @@ const cellCaption = 'mr-1.5 text-muted-foreground/80 md:hidden'
       <div class="shipment-results overflow-x-auto">
         <table class="shipment-table w-full text-sm max-md:block" :aria-busy="store.loading">
           <thead class="max-md:hidden">
-            <tr class="border-b text-left text-xs font-medium text-muted-foreground [&>th]:px-3 [&>th]:py-2.5 [&>th]:font-medium">
+            <tr class="border-b text-left text-xs font-medium text-muted-foreground [&>th]:px-2 xl:[&>th]:px-3 [&>th]:py-2.5 [&>th]:font-medium">
               <th class="w-10 pl-4!" :aria-label="t('选择')" /><th>{{ t('呼号 / 卡片 ID') }}</th><th>{{ t('状态') }}</th><th>{{ t('寄出日期') }}</th><th>{{ t('签收日期') }}</th><th>{{ t('对方来卡') }}</th><th>{{ t('生成时间') }}</th><th class="pr-4! text-right">{{ t('操作') }}</th>
             </tr>
           </thead>
           <tbody id="shipmentRows" class="divide-y max-md:block">
             <tr
               v-for="card in visible" :key="card.id" :data-card-id="card.id"
-              :class="['transition-colors hover:bg-muted/40 max-md:flex max-md:flex-wrap max-md:items-start max-md:gap-x-3 max-md:gap-y-1.5 max-md:px-4 max-md:py-3 md:[&>td]:px-3 md:[&>td]:py-3 md:[&>td]:align-top', store.selected.has(card.id) && 'is-selected bg-primary/6 hover:bg-primary/8']"
+              :class="['transition-colors hover:bg-muted/40 max-md:flex max-md:flex-wrap max-md:items-start max-md:gap-x-3 max-md:gap-y-1.5 max-md:px-4 max-md:py-3 md:[&>td]:px-2 xl:[&>td]:px-3 md:[&>td]:py-3 md:[&>td]:align-top', store.selected.has(card.id) && 'is-selected bg-primary/6 hover:bg-primary/8']"
             >
               <td class="md:pl-4! max-md:pt-0.5">
                 <input type="checkbox" class="size-4 accent-primary" :aria-label="t('选择 {0}', [card.record_no])" :checked="store.selected.has(card.id)" :disabled="store.loading || !printable(card)" @change="toggle(card, ($event.target as HTMLInputElement).checked)">
@@ -337,9 +337,10 @@ const cellCaption = 'mr-1.5 text-muted-foreground/80 md:hidden'
                 <span :class="Number(card.incoming_card_received) === 1 ? 'font-medium text-success' : 'text-muted-foreground'">{{ Number(card.incoming_card_received) === 1 ? t('已收到') : t('未收到') }}</span>
                 <small v-if="Number(card.incoming_card_received) === 1 && card.incoming_received_at" class="block text-xs whitespace-nowrap text-muted-foreground max-md:inline max-md:ml-1">{{ String(card.incoming_received_at).slice(0, 10) }}</small>
               </td>
-              <td class="text-xs text-muted-foreground tabular-nums max-md:basis-[calc(50%-1.5rem)]"><span :class="cellCaption">{{ t('生成') }}</span>{{ card.created_at || '-' }}</td>
+              <td class="text-xs text-muted-foreground tabular-nums max-md:basis-[calc(50%-1.5rem)]"><span :class="cellCaption">{{ t('生成') }}</span><template v-for="(part, i) in String(card.created_at || '-').split(' ')" :key="i">{{ i ? ' ' : '' }}<span class="min-[900px]:whitespace-nowrap">{{ part }}</span></template></td>
               <td class="md:pr-4! max-md:basis-full max-md:pl-7">
-                <div class="flex flex-wrap items-center gap-1.5 md:justify-end">
+                <!-- wide enough for one line in most languages; a longer word makes its button higher, never leaves it -->
+                <div class="flex flex-wrap items-center gap-1.5 min-[900px]:min-w-34 md:justify-end [&>button]:h-auto [&>button]:min-h-8 [&>button]:py-1 [&>button]:leading-tight">
                   <button v-if="card.plan" type="button" class="request-detail h-8 rounded-md border bg-card px-2.5 text-[13px] font-medium hover:bg-accent" @click="detailer?.show(card)">{{ t('详情') }}</button>
                   <button v-if="card.plan" type="button" class="h-8 rounded-md border bg-card px-2.5 text-[13px] font-medium hover:bg-accent" @click="planner?.edit(card)">{{ t('编辑') }}</button>
                   <button v-else type="button" class="record-edit inline-flex h-8 items-center rounded-md border bg-card px-2.5 text-[13px] font-medium hover:bg-accent" @click="records?.openId(card.id)">{{ t('编辑') }}</button>

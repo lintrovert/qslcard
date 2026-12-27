@@ -8,6 +8,7 @@ import Button from '@/components/ui/Button.vue'
 import Field from '@/components/ui/Field.vue'
 import Input from '@/components/ui/Input.vue'
 import NativeSelect from '@/components/ui/NativeSelect.vue'
+import NearSave from '@/components/ui/NearSave.vue'
 import Switch from '@/components/ui/Switch.vue'
 import Textarea from '@/components/ui/Textarea.vue'
 import SettingsCard from './SettingsCard.vue'
@@ -19,6 +20,7 @@ const props = defineProps<{
   embed: Embed; width: number; height: number; suggested: number
   url: string; snippet: string; preview: number
   disabled: boolean; switchDisabled?: boolean; status: string; error: boolean
+  dirty: (part: string) => boolean; saveItem: (part: string) => unknown
 }>()
 const enabled = defineModel<boolean>('enabled', { required: true })
 const emit = defineEmits<{ save: [] }>()
@@ -37,25 +39,25 @@ const select = (event: FocusEvent) => (event.target as HTMLInputElement | HTMLTe
   <SettingsCard :id="id('Card')" :title="title" :description="description" :icon="icon">
     <form :id="id('Form')" class="grid gap-4" @submit.prevent="emit('save')">
       <fieldset :disabled="disabled" class="grid gap-4">
-        <label class="flex items-center gap-3 text-sm font-medium"><Switch :id="id('Enabled')" v-model="enabled" :disabled="switchDisabled" />{{ t('启用此控件') }}</label>
+        <NearSave inline :label="t('启用此控件')" :dirty="dirty('enabled')" :save="() => saveItem('enabled')"><label class="flex items-center gap-3 text-sm font-medium"><Switch :id="id('Enabled')" v-model="enabled" :disabled="switchDisabled" />{{ t('启用此控件') }}</label></NearSave>
         <slot />
         <div class="grid gap-3 border-t pt-4">
           <p class="text-sm font-medium">{{ t('外观与大小') }}</p>
           <div class="grid gap-3 sm:grid-cols-2">
-            <Field :label="t('外观')" :for="id('Theme')">
+            <Field :label="t('外观')" :for="id('Theme')" :dirty="dirty('embed.theme')" :save="() => saveItem('embed.theme')">
               <NativeSelect :id="id('Theme')" v-model="embed.theme"><option value="dark">{{ t('深色') }}</option><option value="light">{{ t('浅色') }}</option></NativeSelect>
             </Field>
-            <Field :label="t('大小')" :for="id('Size')">
+            <Field :label="t('大小')" :for="id('Size')" :dirty="dirty('embed.size')" :save="() => saveItem('embed.size')">
               <NativeSelect :id="id('Size')" v-model="embed.size">
                 <option value="s">{{ t('小') }}</option><option value="m">{{ t('中') }}</option><option value="l">{{ t('大') }}</option><option value="custom">{{ t('自定义') }}</option>
               </NativeSelect>
             </Field>
           </div>
           <div v-if="embed.size === 'custom'" class="grid gap-3 sm:grid-cols-2">
-            <Field :label="t('宽度（像素）')" :for="id('Width')" :hint="t('留空表示自适应（100%）。')">
+            <Field :label="t('宽度（像素）')" :for="id('Width')" :hint="t('留空表示自适应（100%）。')" :dirty="dirty('embed.width')" :save="() => saveItem('embed.width')">
               <Input :id="id('Width')" type="number" min="200" max="1600" step="10" :placeholder="t('自适应')" :model-value="embed.width || ''" @update:model-value="value => { embed.width = Math.round(Number(value)) || 0 }" />
             </Field>
-            <Field :label="t('高度（像素）')" :for="id('Height')" :hint="t('建议 {0} 像素。', [suggested])">
+            <Field :label="t('高度（像素）')" :for="id('Height')" :hint="t('建议 {0} 像素。', [suggested])" :dirty="dirty('embed.height')" :save="() => saveItem('embed.height')">
               <Input :id="id('Height')" type="number" min="60" max="2000" step="10" required :model-value="embed.height" @update:model-value="value => { embed.height = Math.round(Number(value)) || 0 }" />
             </Field>
             <slot name="size" />

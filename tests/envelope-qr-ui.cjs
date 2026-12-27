@@ -22,7 +22,7 @@ const source=[{id:1,record_no:'QSL-20261110-00000001',call_sign:'BG5TEST',addres
   async function open(index=0){await page.locator('#shipmentRows button[aria-label^="打印"]').nth(index).click();await ready();await page.locator('[data-print-media=envelope]').click();}
   await page.goto(base+'/shipments');await page.locator('#shipmentRows tr').first().waitFor();await open();await ready();
   assert.equal(await page.locator('#envelopeContent').inputValue(),'both');assert.equal(await page.locator('#labelPreview .envelope-qr svg').count(),1);
-  assert.equal(await page.locator('#labelType option').count(),2);assert.deepEqual(writes,[]);
+  assert.equal(await page.locator('#labelType option').count(),3);assert.deepEqual(writes,[]);
   await page.addScriptTag({path:path.join(__dirname,'vendor/jsQR.js')});
   async function pdf(name,w,h,mode,expected){await ready();const file=path.join(out,`${theme}-${name}.pdf`);
    const urls=await page.locator('#labelPrintRoot .qsl-envelope').evaluateAll(nodes=>nodes.map(n=>n.dataset.url));

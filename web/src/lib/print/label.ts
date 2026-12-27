@@ -24,6 +24,18 @@ function text(tag: string, value: string, className: string) {
 const inside = (rect: DOMRect, bounds: DOMRect) => rect.left >= bounds.left - 0.25 && rect.right <= bounds.right + 0.25 && rect.top >= bounds.top - 0.25 && rect.bottom <= bounds.bottom + 0.25
 const textRects = (node: Node) => { const range = document.createRange(); range.selectNodeContents(node); return [...range.getClientRects()] }
 
+/**
+ * Where to lay a label out (mm): normally inside 2 mm margins, then shifted by exactly the offset (calibration). If the
+ * shifted content would leave the label (a printer whose head is off-centre on the roll, e.g. DP30P ~3 mm), again in an
+ * area with the offset taken out of it, so the content still lands fully on the label: x0/y0 is where the unshifted
+ * layout starts.
+ */
+function layoutAreas(width: number, height: number, offsetX: number, offsetY: number) {
+  const areas = [{ x0: 2, y0: 2, iw: width - 4, ih: height - 4 }]
+  if (offsetX || offsetY) areas.push({ x0: 2 + Math.max(0, -offsetX), y0: 2 + Math.max(0, -offsetY), iw: width - 4 - Math.abs(offsetX), ih: height - 4 - Math.abs(offsetY) })
+  return areas.filter(area => area.iw > 0 && area.ih > 0)
+}
+
 export function create(card: LabelCard, options: Partial<LabelSettings> & { test?: boolean; language?: PrintLanguage }, host: HTMLElement): HTMLElement {
   const { width, height, dpi, offsetX, offsetY } = settings(options.width, options.height, options.dpi, options.offsetX ?? 0, options.offsetY ?? 0)
   const link = options.test ? 'https://example.com/qsl-print-test?token=' + '0'.repeat(32) : qr.url(card)
@@ -41,14 +53,9 @@ export function create(card: LabelCard, options: Partial<LabelSettings> & { test
   time.append(text('div', generated.slice(0, 10), 'label-date'), text('div', generated.slice(11), 'label-time'))
   info.append(time, text('div', printText(lang, options.test ? 'calibration' : 'scanThanks'), 'label-reminder'))
   label.append(box, info); host.append(label)
-  // Normal layout first, shifted by exactly the offset (calibration). If the shifted content would leave the label
-  // (a printer whose head is off-centre on the roll, e.g. DP30P ~3 mm), lay out again in an area with the offset taken
-  // out of it, so the content still lands fully on the label: x0/y0 is where the unshifted layout starts.
   const gap = 1.2
-  const areas = [{ x0: 2, y0: 2, iw: width - 4, ih: height - 4 }]
-  if (offsetX || offsetY) areas.push({ x0: 2 + Math.max(0, -offsetX), y0: 2 + Math.max(0, -offsetY), iw: width - 4 - Math.abs(offsetX), ih: height - 4 - Math.abs(offsetY) })
   let fitted = false, onLabel = false
-  for (const { x0, y0, iw, ih } of areas) {
+  for (const { x0, y0, iw, ih } of layoutAreas(width, height, offsetX, offsetY)) {
     fitted = false; box.style.transform = info.style.transform = ''
     // Try both arrangements, keeping QR modules aligned to whole printer dots.
     for (const horizontal of width >= height ? [true, false] : [false, true]) {
@@ -86,7 +93,11 @@ export function create(card: LabelCard, options: Partial<LabelSettings> & { test
   return label
 }
 
-export function createAddress(card: LabelCard, options: Partial<LabelSettings> & { kind?: 'return'; returnAddress?: string }, host: HTMLElement): HTMLElement {
+// roomy first (12–8 pt); an address with more lines gets tighter ones without its blank lines, and only then letters below 8 pt, never below 6 like the QR label's
+const addressLayouts = [{ from: 12, to: 8, line: 1.5, gap: 1, blank: true }, { from: 10, to: 6, line: 1.2, gap: 0.4, blank: false }]
+
+/** Address label; the card ID below the address can be left out (`cardId: false`). */
+export function createAddress(card: LabelCard, options: Partial<LabelSettings> & { kind?: 'return'; returnAddress?: string; cardId?: boolean }, host: HTMLElement): HTMLElement {
   const { width, height, offsetX, offsetY } = settings(options.width, options.height, options.dpi, options.offsetX ?? 0, options.offsetY ?? 0)
   const returning = options.kind === 'return'
   const raw = returning ? options.returnAddress : card.address
@@ -97,28 +108,39 @@ export function createAddress(card: LabelCard, options: Partial<LabelSettings> &
   label.style.width = `${width}mm`; label.style.height = `${height}mm`
   label.dataset.cardId = String(card.id); label.dataset.labelKind = returning ? 'return' : 'recipient'
   const content = document.createElement('div'); content.className = 'address-label-content'
-  content.style.cssText = `left:2mm;top:2mm;width:${width - 4}mm;height:${height - 4}mm`
-  content.append(
-    text('div', returning ? 'FROM / 回邮地址' : `TO / ${card.call_sign || ''}`, 'address-label-heading'),
-    text('div', raw.trim().replace(/\r\n?/g, '\n').replace(/\t/g, ' '), 'address-label-body'),
-    text('div', identity, 'address-label-reference'),
-  )
+  content.style.paddingBlock = '0.1em'   // tight lines are lower than the font's own box: room for the first and last one
+  const address = raw.trim().replace(/\r\n?/g, '\n').replace(/\t/g, ' ')
+  const body = text('div', address, 'address-label-body')
+  content.append(text('div', returning ? 'FROM / 回邮地址' : `TO / ${card.call_sign || ''}`, 'address-label-heading'), body)
+  if (options.cardId !== false) content.append(text('div', identity, 'address-label-reference'))
   label.append(content); host.append(label)
   const fits = () => {
     const bounds = content.getBoundingClientRect()
     return content.scrollHeight <= content.clientHeight && content.scrollWidth <= content.clientWidth && textRects(content).every(rect => inside(rect, bounds))
   }
-  let fitted = false
-  for (let font = 12; font >= 8; font -= 0.25) {
-    content.style.fontSize = `${font}pt`
-    if (fits()) { fitted = true; label.dataset.fontPt = String(font); break }
+  // as with the QR label: shifted by exactly the offset, or, where that would leave the label, laid out again in what the offset leaves
+  let fitted = false, onLabel = false
+  for (const { x0, y0, iw, ih } of layoutAreas(width, height, offsetX, offsetY)) {
+    content.style.transform = ''
+    content.style.left = `${x0}mm`; content.style.top = `${y0}mm`; content.style.width = `${iw}mm`; content.style.height = `${ih}mm`
+    let here = false
+    for (const { from, to, line, gap, blank } of addressLayouts) {
+      body.textContent = blank ? address : address.replace(/\n\s*\n/g, '\n')
+      content.style.lineHeight = String(line); content.style.gap = `${gap}mm`
+      for (let font = from; font >= to && !here; font -= 0.25) {
+        content.style.fontSize = `${font}pt`
+        if (fits()) { here = true; label.dataset.fontPt = String(font) }
+      }
+      if (here) break
+    }
+    if (!here) continue
+    fitted = true
+    content.style.transform = `translate(${offsetX}mm, ${offsetY}mm)`
+    const bounds = label.getBoundingClientRect()
+    if (textRects(content).filter(rect => rect.width && rect.height).every(rect => inside(rect, bounds))) { onLabel = true; break }
   }
   if (!fitted) { label.remove(); throw new Error(t(returning ? '{0}：当前尺寸无法容纳完整回邮地址，请增大标签尺寸。' : '{0}：当前尺寸无法容纳完整收件地址，请增大标签尺寸。', [identity])) }
-  content.style.transform = `translate(${offsetX}mm, ${offsetY}mm)`
-  const bounds = label.getBoundingClientRect()
-  if (textRects(content).filter(rect => rect.width && rect.height).some(rect => !inside(rect, bounds))) {
-    label.remove(); throw new Error(t('{0}：偏移后地址超出标签边界，请减小偏移或增大标签尺寸。', [identity]))
-  }
+  if (!onLabel) { label.remove(); throw new Error(t('{0}：偏移后地址超出标签边界，请减小偏移或增大标签尺寸。', [identity])) }
   label.dataset.offsetX = String(offsetX); label.dataset.offsetY = String(offsetY)
   return label
 }

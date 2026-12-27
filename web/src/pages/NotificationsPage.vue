@@ -8,11 +8,13 @@ import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { BellRing, Braces, Inbox, KeyRound, Mail, MailCheck, RefreshCw, RotateCcw, Send, Settings2 } from 'lucide-vue-next'
 import { api, apiBase, token } from '@/lib/api'
 import { systemAdmin } from '@/lib/site'
+import { useEdits } from '@/lib/edits'
 import { t } from '@/lib/i18n'
 import Button from '@/components/ui/Button.vue'
 import Field from '@/components/ui/Field.vue'
 import Input from '@/components/ui/Input.vue'
 import NativeSelect from '@/components/ui/NativeSelect.vue'
+import NearSave from '@/components/ui/NearSave.vue'
 import Textarea from '@/components/ui/Textarea.vue'
 import SiteFeatureNote from '@/components/settings/SiteFeatureNote.vue'
 
@@ -36,7 +38,7 @@ const localVariables: Partial<Record<Kind, [string, string][]>> = {
 const serverVariables = ref<[string, string][]>([])
 const variableList = computed(() => localVariables[kind.value] || serverVariables.value)
 // mails to the other station: when they are sent (trigger point) and an optional delay in days, sent once
-const visitorMail = ref<{ node: string; delay_days: number; default_delay: number } | null>(null), delay = ref('0')
+const visitorMail = ref<{ node: string; delay_days: number; default_delay: number } | null>(null)
 const switchable = ref(true), signatures = ref<Record<string, string>>({}), signatureStation = ref('')
 // the signature as a pattern: {station} is the account's call sign when the mail is sent
 const signatureLine = (code: string) => { const line = signatures.value[code] || '', call = signatureStation.value; return (call && line.startsWith(call) ? '{station}' + line.slice(call.length) : line).replace(/NPCTeam$/, '') }
@@ -45,8 +47,9 @@ const route = useRoute(), router = useRouter()
 const queryKind = () => (kindList.includes(route.query.kind as Kind) ? route.query.kind as Kind : 'shipping')
 const kind = ref<Kind>(queryKind())
 const values = reactive<Record<string, string>>(Object.fromEntries(keys.map(key => [key, ''])))
-const enabled = ref(false), bilingual = ref(false)
-const ready = ref(false), busy = ref(false), loadFailed = ref(false), dirty = ref(false)
+const options = reactive({ enabled: false, bilingual: false, delay: '0' })
+const texts = useEdits(values, keys), choices = useEdits(options), dirty = computed(() => texts.dirty(...keys) || choices.dirty('enabled', 'bilingual', 'delay'))
+const ready = ref(false), busy = ref(false), loadFailed = ref(false)
 const status = ref(''), mailReady = ref(false), fromAddress = ref('')
 const variable = ref('callsign')
 const placeholder = computed(() => '{' + variable.value + '}')
@@ -56,20 +59,22 @@ const remember = (event: FocusEvent) => { target = event.target as HTMLInputElem
 
 const receipt = computed(() => kind.value === 'receipt')
 const path = () => `/notification-settings.php?kind=${kind.value}`
-function fill(data: Record<string, unknown>) {
-  for (const key of keys) values[key] = String(data?.[key] ?? '')
-  enabled.value = !!data?.enabled; bilingual.value = data?.bilingual === true
+const textsOf = (data: Record<string, unknown>) => Object.fromEntries(keys.map(key => [key, String(data?.[key] ?? '')]))
+/** What is saved now; after saving some items only, the other changed ones stay as typed. */
+function fill(data: Record<string, unknown>, items?: string[]) {
+  texts.take(textsOf(data), items)
+  choices.take({ enabled: !!data?.enabled, bilingual: data?.bilingual === true, delay: String(visitorMail.value?.delay_days ?? 0) }, items)
 }
 async function load() {
   ready.value = false; busy.value = true; loadFailed.value = false; status.value = t('正在读取')
   try {
     const data = await api<{ settings: Record<string, unknown>; defaults: Record<string, unknown>; mail_ready: boolean; from_address: string; switchable?: boolean; variables?: [string, string][]; signatures?: Record<string, string>; signature_station?: string; visitor_mail?: { node: string; delay_days: number; default_delay: number } | null }>(path(), { cache: 'no-store' })
-    visitorMail.value = data.visitor_mail || null; delay.value = String(data.visitor_mail?.delay_days ?? 0)
+    visitorMail.value = data.visitor_mail || null
     defaults = data.defaults || {}; fill(data.settings)
     mailReady.value = !!data.mail_ready; fromAddress.value = data.from_address || ''
     switchable.value = data.switchable !== false; serverVariables.value = data.variables || []; signatures.value = data.signatures || {}; signatureStation.value = data.signature_station || ''
     variable.value = variableList.value[0]?.[0] || ''
-    ready.value = true; status.value = ''; dirty.value = false
+    ready.value = true; status.value = ''
   } catch (error) { status.value = (error as Error).message; loadFailed.value = true }
   finally {
     busy.value = false
@@ -103,24 +108,28 @@ function onTabKey(event: KeyboardEvent) {
 function insert() {
   const el = target || (document.getElementById('body_zh') as HTMLTextAreaElement)
   el.setRangeText(`{${variable.value}}`, el.selectionStart ?? el.value.length, el.selectionEnd ?? el.value.length, 'end')
-  values[el.id] = el.value; dirty.value = true; el.focus()
+  values[el.id] = el.value; el.focus()
 }
 function restoreDefaults() {
   if (!confirm(t('恢复当前类型的默认模板草稿？保存后才会生效。'))) return
-  const keep = enabled.value
-  fill({ ...defaults, enabled: keep }); dirty.value = true; status.value = t('已恢复默认草稿，尚未保存')
+  Object.assign(values, textsOf(defaults)); options.bilingual = defaults.bilingual === true
+  status.value = t('已恢复默认草稿，尚未保存')
+}
+/** The whole template as written, or only these items. */
+async function put(items?: string[]) {
+  if (!ready.value || busy.value) return false
+  busy.value = true; status.value = items ? '' : t('正在保存')
+  try {
+    const choice = choices.values(items?.filter(item => item in options))
+    const input = { bilingual: choice.bilingual, ...(switchable.value ? { enabled: choice.enabled } : {}), ...(visitorMail.value ? { delay_days: Number(choice.delay) } : {}), ...texts.values(items?.filter(item => item in values)) }
+    const data = await api<{ settings: Record<string, unknown> }>(path(), { method: 'PUT', body: JSON.stringify(input) })
+    if (visitorMail.value) visitorMail.value.delay_days = Number(choice.delay)
+    fill(data.settings, items)
+    return true
+  } finally { busy.value = false }
 }
 async function save() {
-  if (!ready.value || busy.value) return
-  busy.value = true; status.value = t('正在保存')
-  try {
-    const input: Record<string, unknown> = { bilingual: bilingual.value, ...(switchable.value ? { enabled: enabled.value } : {}), ...(visitorMail.value ? { delay_days: Number(delay.value) } : {}) }
-    for (const key of keys) input[key] = values[key]
-    const data = await api<{ settings: Record<string, unknown> }>(path(), { method: 'PUT', body: JSON.stringify(input) })
-    fill(data.settings); dirty.value = false; status.value = t('模板已保存')
-    if (visitorMail.value) { visitorMail.value.delay_days = Number(delay.value) }
-  } catch (error) { status.value = (error as Error).message }
-  finally { busy.value = false }
+  try { if (await put()) status.value = t('模板已保存') } catch (error) { status.value = (error as Error).message }
 }
 
 // test mail to the admin address (server rate-limits it)
@@ -160,12 +169,12 @@ const tab = 'inline-flex flex-1 items-center justify-center gap-2 rounded-lg px-
       <Button id="notificationSettingsReload" :hidden="!loadFailed" variant="outline" size="sm" @click="load"><RefreshCw />{{ t('重新读取') }}</Button>
     </div>
 
-    <form id="notificationSettingsForm" role="tabpanel" :aria-labelledby="`${kind}TemplateTab`" class="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_19rem]" @submit.prevent="save" @input="dirty = true">
+    <form id="notificationSettingsForm" role="tabpanel" :aria-labelledby="`${kind}TemplateTab`" class="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_19rem]" @submit.prevent="save">
       <fieldset id="notificationSettingsFields" :disabled="!ready || busy" class="grid min-w-0 gap-4">
         <section v-for="[code, name] in languages" :key="code" class="grid gap-3 rounded-xl border bg-card p-4 shadow-xs sm:p-5">
           <h3 class="flex items-center gap-2 text-sm font-semibold"><span class="rounded-md bg-primary/10 px-1.5 py-0.5 font-mono text-[11px] text-primary uppercase">{{ code }}</span>{{ code === 'zh' ? t(name) : name }}</h3>
-          <Field :label="t('主题')" :for="`subject_${code}`"><Input :id="`subject_${code}`" v-model="values[`subject_${code}`]" maxlength="200" required @focus="remember" /></Field>
-          <Field :label="t('正文')" :for="`body_${code}`"><Textarea :id="`body_${code}`" v-model="values[`body_${code}`]" rows="9" maxlength="6000" required class="font-mono text-[13px]" @focus="remember" /></Field>
+          <Field :label="t('主题')" :for="`subject_${code}`" :dirty="texts.dirty(`subject_${code}`)" :save="() => put([`subject_${code}`])"><Input :id="`subject_${code}`" v-model="values[`subject_${code}`]" maxlength="200" required @focus="remember" /></Field>
+          <Field :label="t('正文')" :for="`body_${code}`" :dirty="texts.dirty(`body_${code}`)" :save="() => put([`body_${code}`])"><Textarea :id="`body_${code}`" v-model="values[`body_${code}`]" rows="9" maxlength="6000" required class="font-mono text-[13px]" @focus="remember" /></Field>
           <!-- the same ending on every mail: the automatic-mail line above, then this signature -->
           <p v-if="signatures[code]" class="mail-signature text-xs text-muted-foreground [overflow-wrap:anywhere]">
             {{ t('每封邮件末尾自动附加：') }}
@@ -180,18 +189,18 @@ const tab = 'inline-flex flex-1 items-center justify-center gap-2 rounded-lg px-
           <h3 class="flex items-center gap-2 text-sm font-semibold"><Settings2 class="size-4 text-muted-foreground" />{{ t('发送选项') }}</h3>
           <SiteFeatureNote v-if="kind === 'shipping'" feature="notifications" />
           <SiteFeatureNote v-else-if="kind === 'receipt_alert'" feature="receipt_alerts" />
-          <label :hidden="!switchable" class="flex items-center gap-2.5 text-sm"><input id="notificationEnabled" v-model="enabled" type="checkbox" role="switch" class="size-4 accent-primary" :disabled="!ready || busy">{{ t(kind === 'shipping' ? '启用寄卡通知' : '发送此类邮件') }}</label>
+          <NearSave inline :hidden="!switchable" :label="t(kind === 'shipping' ? '启用寄卡通知' : '发送此类邮件')" :dirty="switchable && choices.dirty('enabled')" :save="() => put(['enabled'])"><label class="flex items-center gap-2.5 text-sm"><input id="notificationEnabled" v-model="options.enabled" type="checkbox" role="switch" class="size-4 accent-primary" :disabled="!ready || busy">{{ t(kind === 'shipping' ? '启用寄卡通知' : '发送此类邮件') }}</label></NearSave>
           <!-- mails to the other station: trigger point and delay (sent once, never repeated) -->
           <div v-if="visitorMail" id="notificationTiming" class="grid gap-2 rounded-lg bg-muted/50 p-3 text-sm">
             <p><span class="text-muted-foreground">{{ t('发送时机：') }}</span>{{ t(visitorMail.node) }}</p>
-            <Field :label="t(kind === 'receipt_reminder' ? '寄出后第几天提醒' : '延迟发送（天）')" for="notificationDelay">
-              <Input id="notificationDelay" v-model="delay" type="number" :min="kind === 'receipt_reminder' ? 1 : 0" max="365" step="1" required class="w-28" :disabled="!ready || busy" />
+            <Field :label="t(kind === 'receipt_reminder' ? '寄出后第几天提醒' : '延迟发送（天）')" for="notificationDelay" :dirty="choices.dirty('delay')" :save="() => put(['delay'])">
+              <Input id="notificationDelay" v-model="options.delay" type="number" :min="kind === 'receipt_reminder' ? 1 : 0" max="365" step="1" required class="w-28" :disabled="!ready || busy" />
             </Field>
             <p class="text-xs leading-relaxed text-muted-foreground">{{ t(kind === 'receipt_reminder' ? '自实际寄出日期起算；对方已扫码签收时不发送。每张卡片仅提醒一次。' : '0 表示到达发送时机后立即发送。每封邮件仅发送一次。') }}</p>
             <p class="text-xs leading-relaxed text-muted-foreground">{{ t('对方邮件默认关闭；关闭时仍可在卡片寄送页手动发送。') }}</p>
           </div>
           <p v-if="!switchable" id="notificationAlwaysSent" class="text-xs leading-relaxed text-muted-foreground">{{ t('用于登录与账号安全，始终发送，无法关闭。') }}</p>
-          <label class="flex items-center gap-2.5 text-sm"><input id="notificationBilingual" v-model="bilingual" type="checkbox" role="switch" class="size-4 accent-primary" :disabled="!ready || busy">{{ t('附上双语') }}</label>
+          <NearSave inline :label="t('附上双语')" :dirty="choices.dirty('bilingual')" :save="() => put(['bilingual'])"><label class="flex items-center gap-2.5 text-sm"><input id="notificationBilingual" v-model="options.bilingual" type="checkbox" role="switch" class="size-4 accent-primary" :disabled="!ready || busy">{{ t('附上双语') }}</label></NearSave>
           <div class="grid gap-2 pt-1">
             <Button id="notificationSave" type="submit" :disabled="!ready || busy">{{ kind === 'shipping' ? t('保存寄卡通知模板') : receipt ? t('保存回卡邮件模板') : t('保存邮件模板') }}</Button>
             <Button id="notificationDefaults" variant="ghost" :disabled="!ready || busy" @click="restoreDefaults"><RotateCcw />{{ t('恢复默认草稿') }}</Button>

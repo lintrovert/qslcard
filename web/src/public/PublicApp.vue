@@ -47,8 +47,8 @@ watch(onRequest, async on => {
           <Button v-if="member" id="requestAdminBack" as="a" href="/" variant="ghost" size="sm" class="max-sm:size-10 max-sm:px-0" :title="t('返回主页')">
             <House /><span class="max-sm:sr-only">{{ t('返回主页') }}</span>
           </Button>
-          <Button v-else id="requestAdminLogin" as="a" :href="loginHref" variant="ghost" size="sm" class="max-sm:size-10 max-sm:px-0" :title="t('管理员登录')">
-            <LogIn /><span class="max-sm:sr-only">{{ t('管理员登录') }}</span>
+          <Button v-else id="requestAdminLogin" as="a" :href="loginHref" variant="ghost" size="sm" class="max-sm:size-10 max-sm:px-0" :title="t('用户登录')">
+            <LogIn /><span class="max-sm:sr-only">{{ t('用户登录') }}</span>
           </Button>
         </template>
         <!-- the request page has its language choice inside the form -->
