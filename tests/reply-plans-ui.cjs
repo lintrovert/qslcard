@@ -3,8 +3,8 @@ const {chromium}=require('./playwright.cjs');
 (async()=>{
  const browser=await chromium.launch({headless:true,channel:'chrome'});
  try{for(const width of [1440,390])for(const theme of ['light','dark']){
-  const page=await browser.newPage({locale:'zh-CN',viewport:{width,height:1000},locale:'zh-CN',colorScheme:theme});const errors=[],writes=[];let accept=true;
-  page.on('pageerror',e=>errors.push(e.message));page.on('dialog',d=>accept?d.accept():d.dismiss());
+  const page=await browser.newPage({locale:'zh-CN',viewport:{width,height:1000},locale:'zh-CN',colorScheme:theme});const errors=[],writes=[],asked=[];
+  page.on('pageerror',e=>errors.push(e.message));page.on('dialog',d=>{asked.push(d.message());return d.dismiss();});
   await page.addInitScript(theme=>{localStorage.setItem('qsl_theme',theme);sessionStorage.setItem('qsl_admin_token','fixture');},theme);
   const source='a'.repeat(64),row={id:1,revision:1,qso_id:7,source,call_sign:'JA1TEST',received:true,replied:false,scheduled:true,planned_date:'',recipient_name:'',address:'',email:'',notes:'',origin:'receipt',approval:'approved',notice_status:'none',sync_status:'ok'};
   const request={...row,id:2,qso_id:8,call_sign:'BG1TEST',received:false,scheduled:false,origin:'request',approval:'pending',address:'<img src=x onerror=alert(1)>',email:'visitor@example.test'};
@@ -37,7 +37,9 @@ const {chromium}=require('./playwright.cjs');
   assert.equal(await page.locator('#receiptReplyMail').isDisabled(),true);
   await page.locator('#receiptReplyPlanYear').focus();await page.keyboard.type('20261031');assert.equal(await page.locator('#receiptReplyDate').inputValue(),'2026-10-31');
   await page.locator('#receiptReplyEmail').fill('visitor@example.test');assert.equal(await page.locator('#receiptReplyMail').isChecked(),false);await page.locator('#receiptReplyMail').check();
-  await page.locator('#receiptSave').click();await page.waitForFunction(()=>document.getElementById('receiptStatus').textContent.includes('待寄出排期'));assert.equal(writes[0].reply_plan.send_notice,true);
+  // leaving for the mail templates asks when something typed is not saved
+  await page.locator('#receiptReplyNotes').fill('x');await page.locator('#receiptReplyMailTemplate').click();assert.equal(asked.length,1);assert.match(asked[0],/尚未保存/);assert.equal(new URL(page.url()).pathname,'/qso-receipt');
+  await page.locator('#receiptSave').click();await page.waitForFunction(()=>document.getElementById('receiptStatus').textContent.includes('待寄出排期'));assert.equal(writes[0].reply_plan.send_notice,true);assert.equal(asked.length,1,'Saving asks nothing');
   await page.locator('#receiptKind').selectOption('eqsl');assert.equal(await page.locator('#receiptReply').isVisible(),false);
    // reply plans were merged into card shipping (Vue): old links land there with the query kept
    await page.goto('http://127.0.0.1:8090/reply-plans.html?edit=3');await page.waitForURL('**/shipments?edit=3');

@@ -133,7 +133,7 @@ function build() {
     const pages: HTMLElement[] = []
     for (const card of store.labels) {
       const made: HTMLElement[] = []
-      if (addressed) made.push(label.createAddress(card, { ...options, cardId: addressCardId.value }, measure))
+      if (addressed) made.push(label.createAddress(card, { ...options, cardId: addressCardId.value, language: printLanguage.value }, measure))
       if (includeReturn()) made.push(label.createAddress(card, { ...options, cardId: addressCardId.value, kind: 'return', returnAddress: String(card.return_address || '').trim() || owner.address }, measure))
       for (const item of qrCards(card)) made.push(label.create(item, { ...options, test: store.test, language: printLanguage.value }, measure))
       for (const page of made) for (let i = 0; i < copies; i++) pages.push(page.cloneNode(true) as HTMLElement)
@@ -266,7 +266,7 @@ const segment = 'h-8 rounded-md px-3 text-sm font-medium transition-colors aria-
             </button>
           </div>
 
-          <Field v-show="printsQrRef" :label="t('标签语言')" for="labelLanguage" :hint="t('二维码旁的文字。选择“自动”时使用申请人所选语言；未选择语言时，中国呼号使用中文，其他呼号使用英文。')">
+          <Field v-show="printsQrRef || media !== 'envelope'" :label="t('标签语言')" for="labelLanguage" :hint="t('二维码旁的文字和收件地址的抬头。选择“自动”时使用申请人所选语言；未选择语言时，中国呼号使用中文，其他呼号使用英文。')">
             <NativeSelect id="labelLanguage" :model-value="printLanguage" class="sm:max-w-xs" @update:model-value="setPrintLanguage($event as PrintLanguage)">
               <option v-for="code in printLanguages" :key="code" :value="code">{{ code === 'auto' ? t(languageNames.auto) : languageNames[code] }}</option>
             </NativeSelect>
@@ -359,7 +359,7 @@ const segment = 'h-8 rounded-md px-3 text-sm font-medium transition-colors aria-
               >{{ t(skipAction(card)!.label) }}</Button>
               <Button
                 v-if="mailAction(card, store.mailEnabled)" variant="outline" size="sm"
-                :disabled="store.printing || store.notificationBusy || store.mailBusy.size > 0" @click="sendNotice(card)"
+                :disabled="store.printing || store.notificationBusy || store.mailBusy.size > 0" @click="sendNotice(card, false)"
               >{{ t(mailAction(card, store.mailEnabled)!.label) }}</Button>
             </div>
           </div>

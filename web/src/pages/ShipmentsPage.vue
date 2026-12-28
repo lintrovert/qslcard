@@ -1,15 +1,16 @@
 <script setup lang="ts">
 // Card shipping: every shipping record and QSL request by stage (review → to send → in transit → delivered),
-// filters, selection across pages, batch label / envelope printing, CSV export and the request actions. Also the
+// filters, selection across pages, batch label / envelope printing, CSV export, deleting and the request actions. Also the
 // former "shipping records" page: new record (or from a QSO in the log), CSV import, edit / delete in a side panel.
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import {
-  ArrowLeft, ArrowRight, BellOff, Check, CheckCheck, Download, Ellipsis, Filter, Inbox, ListChecks, Mail, MessageSquareText, Plus, Printer, RefreshCw, RotateCcw, Search, Send, Truck, Upload, X,
+  ArrowLeft, ArrowRight, BellOff, Check, CheckCheck, Download, Ellipsis, Filter, Inbox, ListChecks, Mail, MessageSquareText, Plus, Printer, RefreshCw, RotateCcw, Search, Send, Trash2, Truck, Upload, X,
 } from 'lucide-vue-next'
 import { t } from '@/lib/i18n'
+import { kindNames, kindOf } from '@/lib/kinds'
 import {
-  download, flow, flowName, hooks, load, mailAction, planAction, printable, refreshCardMail, sendNotice, setSkip, skipAction, store, describe,
+  deleteMessage, deleteRecords, deletion, download, flow, flowName, hooks, load, mailAction, planAction, printable, refreshCardMail, sendNotice, setSkip, skipAction, store, describe,
   type ShipmentCard,
 } from '@/lib/shipments'
 import Badge from '@/components/ui/Badge.vue'
@@ -27,6 +28,8 @@ import MessageDialog from '@/components/shipments/MessageDialog.vue'
 import VisitorMailDialog from '@/components/shipments/VisitorMailDialog.vue'
 import RequestDetailDialog from '@/components/shipments/RequestDetailDialog.vue'
 import RecordSheet from '@/components/records/RecordSheet.vue'
+import KindTag from '@/components/records/KindTag.vue'
+import DeleteDialog from '@/components/DeleteDialog.vue'
 import CsvImport from '@/components/records/CsvImport.vue'
 import Modal from '@/components/ui/Modal.vue'
 import { DropdownMenuContent, DropdownMenuItem, DropdownMenuPortal, DropdownMenuRoot, DropdownMenuTrigger } from 'reka-ui'
@@ -44,6 +47,16 @@ const detailer = ref<InstanceType<typeof RequestDetailDialog>>()
 const hasMail = (card: ShipmentCard) => !!(card.notification_email || card.plan?.email)
 const records = ref<InstanceType<typeof RecordSheet>>()
 const csvOpen = ref(false)
+const deleter = ref<InstanceType<typeof DeleteDialog>>()
+/** Asks again, then deletes the records (at most 100 at a time, all or none). */
+function askDelete(cards: ShipmentCard[], done?: () => void) {
+  if (!cards.length || cards.length > 100) return
+  deleter.value?.ask({ ...deletion(cards), run: async () => { await deleteRecords(cards); store.selected.clear(); done?.(); if (await load()) store.message = () => t('已删除 {0} 条寄送记录。', [cards.length]) } })
+}
+const deleteSelected = () => askDelete(filtered.value.filter(card => store.selected.has(card.id)))
+const askDeleteMessage = (card: ShipmentCard) => deleter.value?.ask({
+  title: t('删除访客留言'), subject: [card.call_sign, card.record_no].join(' · '), goes: [t('访客确认收件时的留言')], stays: t('寄送记录和签收日期保留。'), run: async () => { await deleteMessage(Number(card.id)); await load() },
+})
 // a record made from a request is edited with its request
 function editPlan(planId: number | string) {
   const card = store.cards.find(item => String(item.plan?.id) === String(planId))
@@ -57,6 +70,7 @@ const search = ref('')
 const from = ref(''), to = ref(''), fromBad = ref(false), toBad = ref(false)
 const incoming = ref('')
 const messages = ref('')   // '1': only cards whose recipient left a message
+const kindFilter = ref('')
 const sort = ref('created_desc')
 const pageSize = ref('25')
 const page = ref(1)
@@ -84,6 +98,7 @@ const filtered = computed(() => {
   const cards = store.cards.filter(card => (!status.value || flow(card) === status.value)
     && (!query || `${card.record_no} ${card.call_sign} ${card.address || ''}`.toUpperCase().includes(query))
     && (!from.value || (card.sent_date && card.sent_date >= from.value)) && (!to.value || (card.sent_date && card.sent_date <= to.value))
+    && (!kindFilter.value || kindOf(card) === kindFilter.value)
     && (incoming.value === '' || Number(card.incoming_card_received) === Number(incoming.value))
     && (!messages.value || !!String(card.visitor_message || '').trim()))
   const key = sort.value === 'call_asc' ? 'call_sign' : sort.value.startsWith('sent_') ? 'sent_date' : 'created_at'
@@ -97,7 +112,7 @@ const size = computed(() => Number(pageSize.value) || 25)
 const pages = computed(() => Math.max(1, Math.ceil(filtered.value.length / size.value)))
 watch(pages, value => { if (page.value > value) page.value = value })
 const visible = computed(() => filtered.value.slice((page.value - 1) * size.value, page.value * size.value))
-const activeFilters = computed(() => [from.value, to.value, incoming.value, messages.value].filter(Boolean).length + (sort.value !== 'created_desc' ? 1 : 0))
+const activeFilters = computed(() => [from.value, to.value, kindFilter.value, incoming.value, messages.value].filter(Boolean).length + (sort.value !== 'created_desc' ? 1 : 0))
 
 // selection (kept across pages; cleared when the filters change)
 const selectedCount = computed(() => store.selected.size)
@@ -113,12 +128,12 @@ function selectFiltered() { if (!store.loading) store.selected = new Set(printab
 hooks.afterLoad = () => { const ok = new Set(printableMatching.value.map(card => card.id)); store.selected = new Set([...store.selected].filter(id => ok.has(id))) }
 
 function filterChanged() { page.value = 1; store.selected.clear(); exportNote.value = null }
-watch([search, from, to, incoming, messages, fromBad, toBad], filterChanged)
+watch([search, from, to, kindFilter, incoming, messages, fromBad, toBad], filterChanged)
 watch([sort, pageSize], () => { page.value = 1 })
 function setStatus(key: string) { status.value = key; page.value = 1; store.selected.clear() }
 function resetFilters() {
   fromField.value?.clear(); toField.value?.clear(); from.value = ''; to.value = ''
-  search.value = ''; incoming.value = ''; messages.value = ''; sort.value = 'created_desc'; status.value = ''; filterChanged()
+  search.value = ''; kindFilter.value = ''; incoming.value = ''; messages.value = ''; sort.value = 'created_desc'; status.value = ''; filterChanged()
 }
 
 const statusLine = computed(() => store.loading ? t('正在读取') : store.loadError || filterError.value
@@ -142,7 +157,6 @@ function testLabel() {
 function printSelected() { if (!store.loading && store.selected.size && !overLimit.value) printer.value?.openLabels(filtered.value.filter(card => store.selected.has(card.id))) }
 
 async function onPlan(card: ShipmentCard, action: 'approve' | 'decline' | 'sync') {
-  if (!confirm(t(action === 'approve' ? '同意申请并加入待寄出？' : action === 'decline' ? '不同意此申请？' : '重新标记日志？'))) return
   try { await planAction(card, action); await load() } catch (error) { const message = (error as Error).message; store.message = () => message }
 }
 const showSend = (card: ShipmentCard) => (Number(card.id) > 0 || (card.plan?.approval === 'approved' && card.plan?.scheduled)) && mailAction(card, store.mailEnabled)
@@ -242,10 +256,13 @@ const cellCaption = 'mr-1.5 text-muted-foreground/80 md:hidden'
           <Filter class="size-4" />{{ t('筛选与排序') }}
           <span id="shipmentFilterCount" class="text-primary">{{ activeFilters ? `(${activeFilters})` : '' }}</span>
         </summary>
-        <div id="shipmentFilters" class="mt-3 grid gap-4 border-t pt-4 sm:grid-cols-2 xl:grid-cols-[1fr_1fr_0.8fr_1fr_auto]">
+        <div id="shipmentFilters" class="mt-3 grid gap-4 border-t pt-4 sm:grid-cols-2 xl:grid-cols-3">
           <DateParts ref="fromField" v-model="from" v-model:invalid="fromBad" id-prefix="shipmentFrom" :label="t('寄出日期起')" :labels="[t('起始年份'), t('起始月份'), t('起始日')]" />
           <DateParts ref="toField" v-model="to" v-model:invalid="toBad" id-prefix="shipmentTo" :label="t('寄出日期止')" :labels="[t('截止年份'), t('截止月份'), t('截止日')]" />
           <input id="shipmentFromDate" type="hidden" :value="from"><input id="shipmentToDate" type="hidden" :value="to">
+          <Field :label="t('类型')" for="shipmentKind">
+            <NativeSelect id="shipmentKind" v-model="kindFilter"><option value="">{{ t('全部') }}</option><option v-for="(name, key) in kindNames" :key="key" :value="key">{{ t(name) }}</option></NativeSelect>
+          </Field>
           <Field :label="t('对方来卡')" for="shipmentIncoming">
             <NativeSelect id="shipmentIncoming" v-model="incoming"><option value="">{{ t('全部') }}</option><option value="1">{{ t('已收到') }}</option><option value="0">{{ t('未收到') }}</option></NativeSelect>
           </Field>
@@ -283,6 +300,7 @@ const cellCaption = 'mr-1.5 text-muted-foreground/80 md:hidden'
           </NativeSelect>
           <Button id="shipmentExport" variant="outline" size="icon" :disabled="exportDisabled" :title="t('导出 CSV')" :aria-label="t('导出 CSV')" @click="exportCsv"><Download /></Button>
         </div>
+        <Button id="deleteSelected" variant="outline" class="text-destructive hover:bg-destructive/10 hover:text-destructive max-sm:w-full" :disabled="store.loading || !selectedCount || overLimit" @click="deleteSelected"><Trash2 />{{ t('删除所选') }}</Button>
         <Button id="printSelected" class="max-sm:w-full" :disabled="store.loading || !selectedCount || overLimit" aria-describedby="shipmentBatchLimit" @click="printSelected">
           <Printer />{{ t('打印所选') }} <span id="selectedCount" class="rounded-full bg-white/20 px-1.5 text-xs tabular-nums">{{ selectedCount }}</span>
         </Button>
@@ -309,8 +327,8 @@ const cellCaption = 'mr-1.5 text-muted-foreground/80 md:hidden'
               </td>
               <td class="min-w-0 max-md:flex-1 max-md:basis-[calc(100%-8rem)]">
                 <strong class="font-mono text-[15px] font-semibold tracking-wide [overflow-wrap:anywhere]">{{ card.call_sign }}</strong>
-                <!-- Eyeball requests sit with the QSO card requests, tagged EB -->
-                <span v-if="card.plan?.origin === 'eyeball'" class="eyeball-tag ml-1.5 inline-block rounded bg-primary/12 px-1.5 align-middle text-[11px] font-semibold text-primary" title="Eyeball">EB</span>
+                <!-- Eyeball cards and items sit with the QSO cards, tagged EB / ITEM -->
+                <KindTag :kind="kindOf(card)" class="ml-1.5" />
                 <small class="block text-xs text-muted-foreground tabular-nums">{{ card.record_no || t('申请 #{0}', [card.plan?.id]) }}</small>
                 <small v-if="card.plan" class="block text-xs text-muted-foreground">{{ origin(card) }}</small>
                 <span v-if="card.bundle" class="bundle-tag mt-1 inline-flex w-fit items-center rounded-full bg-primary/10 px-2 py-0.5 text-xs font-medium text-primary" :title="card.bundle.qsos.map(q => q.qso_time + ' ' + q.band).join('\n')">{{ bundleTag(card) }}</span>
@@ -358,7 +376,7 @@ const cellCaption = 'mr-1.5 text-muted-foreground/80 md:hidden'
                   ><Truck class="size-4" /></button>
                   <!-- Eyeball: no QSO receipt page, the other station's card is confirmed here (same style as the other actions) -->
                   <button
-                    v-if="card.plan?.origin === 'eyeball' && flow(card) !== 'declined'" type="button"
+                    v-if="card.plan?.origin === 'eyeball' && kindOf(card) === 'eyeball' && flow(card) !== 'declined'" type="button"
                     :class="['eyeball-incoming inline-flex h-8 items-center gap-1 rounded-md px-2.5 text-[13px] font-medium', Number(card.incoming_card_received) === 1 ? 'border bg-card hover:bg-accent' : 'bg-success/12 text-success hover:bg-success/20']"
                     @click="receiver?.edit(card, eyeballMailed(card) || '')"
                   ><Inbox class="size-3.5" />{{ t(Number(card.incoming_card_received) === 1 ? '修改来卡' : '确认来卡') }}</button>
@@ -368,9 +386,12 @@ const cellCaption = 'mr-1.5 text-muted-foreground/80 md:hidden'
                     <button v-if="flow(card) === 'pending'" type="button" class="inline-flex h-8 items-center gap-1 rounded-md bg-primary px-2.5 text-[13px] font-medium text-primary-foreground hover:bg-primary/90" @click="shipper?.ship(card)"><Send class="size-3.5" />{{ t('确认寄出') }}</button>
                     <button v-if="syncFailed(card)" type="button" class="h-8 rounded-md border bg-card px-2.5 text-[13px] font-medium hover:bg-accent" @click="onPlan(card, 'sync')">{{ t('重新标记') }}</button>
                   </template>
+                  <!-- a record added without a request, still to be mailed -->
+                  <button v-else-if="flow(card) === 'pending'" type="button" class="record-ship inline-flex h-8 items-center gap-1 rounded-md bg-primary px-2.5 text-[13px] font-medium text-primary-foreground hover:bg-primary/90" @click="shipper?.ship(card)"><Send class="size-3.5" />{{ t('确认寄出') }}</button>
                   <button v-if="showSend(card)" type="button" :disabled="store.mailBusy.size > 0 || store.notificationBusy" class="inline-flex h-8 items-center gap-1 rounded-md border bg-card px-2.5 text-[13px] font-medium hover:bg-accent disabled:opacity-50" @click="sendNotice(card)"><CheckCheck class="size-3.5" />{{ t(mailAction(card, store.mailEnabled)!.label) }}</button>
                   <button v-if="skipAction(card)" type="button" :disabled="store.mailBusy.size > 0 || store.notificationBusy" :data-skip="skipAction(card)!.action" class="notice-skip inline-flex h-8 items-center rounded-md border bg-card px-2.5 text-[13px] font-medium text-muted-foreground hover:bg-accent disabled:opacity-50" @click="setSkip(card)">{{ t(skipAction(card)!.label) }}</button>
                   <button v-if="showMailRefresh(card)" type="button" :disabled="refreshing.has(card.id)" class="grid size-8 place-items-center rounded-md border bg-card hover:bg-accent disabled:opacity-50" :title="t('刷新邮件状态')" :aria-label="t('刷新邮件状态')" @click="refreshMail(card)"><RefreshCw class="size-4" /></button>
+                  <button v-if="!card.plan || card.plan.origin === 'receipt' || store.requestsAllowed" type="button" class="record-delete grid size-8 place-items-center rounded-md border bg-card text-destructive hover:bg-destructive/10" :title="t('删除')" :aria-label="t('删除 {0}', [card.record_no || card.call_sign])" @click="askDelete([card])"><Trash2 class="size-4" /></button>
                 </div>
               </td>
             </tr>
@@ -395,13 +416,14 @@ const cellCaption = 'mr-1.5 text-muted-foreground/80 md:hidden'
 
     <PrintDialog ref="printer" />
     <PlanDialog ref="planner" @saved="load(); detailer?.refresh()" />
-    <RequestDetailDialog ref="detailer" @changed="load()" @edit="planner?.edit($event)" />
+    <RequestDetailDialog ref="detailer" @changed="load()" @edit="planner?.edit($event)" @remove="askDelete([$event], () => detailer?.close())" />
     <ShipDialog ref="shipper" @shipped="load()" />
     <TrackingDialog ref="tracker" @saved="load()" />
     <IncomingDialog ref="receiver" @saved="load()" />
-    <MessageDialog ref="messenger" />
+    <MessageDialog ref="messenger" @remove="askDeleteMessage" />
     <VisitorMailDialog ref="mailer" @sent="load()" />
     <RecordSheet ref="records" @changed="load()" @plan="editPlan" />
+    <DeleteDialog ref="deleter" />
     <Modal v-model:open="csvOpen" :title="t('CSV 批量导入寄送记录')">
       <CsvImport @imported="load()" />
     </Modal>

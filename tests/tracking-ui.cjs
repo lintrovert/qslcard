@@ -34,7 +34,7 @@ const meta={carriers,default:'cn_letter',statuses:['in_transit','delivered','ret
   assert.ok(await page.locator('#trackingCustomUrl').isVisible(),'Custom link field for Other');
   // new record saves default letter without barcode
   await page.selectOption('#trackingCarrier','cn_letter');await page.fill('#trackingNo','');
-  await page.fill('#callSign','JA2BBB');await page.locator('#sentYear').focus();await page.keyboard.type('20261101');await page.fill('#address','Bureau');
+  await page.fill('#callSign','JA2BBB');await page.locator('#recordState input').nth(1).check();await page.locator('#sentYear').focus();await page.keyboard.type('20261101');await page.fill('#address','Bureau');
   await page.click('button[form="cardForm"]');await page.waitForSelector('#qrImage');
   assert.deepEqual(saves[0].tracking,{carrier:'cn_letter',tracking_no:'',custom_url:'',status:'in_transit',note:''});
   // existing record: events rendered safely, link shown

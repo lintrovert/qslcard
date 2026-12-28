@@ -31,6 +31,7 @@ const value = (page, prefix) => page.locator(`#${prefix}DateParts`).getAttribute
       });
       await page.goto('http://127.0.0.1:8090/shipments');
       await page.click('#newBtn');
+      await page.locator('#recordState input').nth(1).check();   // mailed already: with a date
       await page.waitForSelector('#sentYear');
       const today = await page.evaluate(() => {
         const d = new Date(); return [d.getFullYear(), String(d.getMonth() + 1).padStart(2, '0'), String(d.getDate()).padStart(2, '0')].join('-');
@@ -104,6 +105,7 @@ const value = (page, prefix) => page.locator(`#${prefix}DateParts`).getAttribute
 
       await page.evaluate(() => sessionStorage.setItem('qsl_selected_qso', JSON.stringify({id: 9, call: 'TESTQSO', qso_date: '2026-10-01'})));
       await page.reload();
+      await page.locator('#recordState input').nth(1).check();   // still to be mailed by default
       await page.waitForSelector('#sentYear');
       assert.equal(await page.locator('#sentYear').inputValue(), '');
       assert.equal(await value(page, 'sent'), '');

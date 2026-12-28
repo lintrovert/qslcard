@@ -10,7 +10,16 @@ try {
         business_audit(db(),'eqsl_approve','eqsl_proof',(string)$proof['id'],['call_sign'=>(string)$proof['callsign']]);
         json_response(['data'=>$approved]);
     }
-    if($_SERVER['REQUEST_METHOD']!=='GET')json_response(['error'=>'仅支持 GET 或 POST。'],405);
+    // the visitor's proof and what they wrote; a reply already planned for it stays
+    if($_SERVER['REQUEST_METHOD']==='DELETE'){
+        $pdo=db();$pdo->beginTransaction();
+        $s=$pdo->prepare('SELECT callsign FROM qsl_eqsl_proofs WHERE id=? FOR UPDATE');$s->execute([$_GET['id']??'']);$call=$s->fetchColumn();
+        if($call===false){$pdo->rollBack();json_response(['error'=>'凭证不存在。'],404);}
+        $pdo->prepare('DELETE FROM qsl_eqsl_proofs WHERE id=?')->execute([$_GET['id']]);
+        business_audit($pdo,'eqsl_proof_delete','eqsl_proof',(string)$_GET['id'],['call_sign'=>(string)$call]);
+        $pdo->commit();json_response(['data'=>['deleted'=>true]]);
+    }
+    if($_SERVER['REQUEST_METHOD']!=='GET')json_response(['error'=>'仅支持 GET、POST 或 DELETE。'],405);
     if(isset($_GET['id'])){
         $stmt=db()->prepare('SELECT image_data FROM qsl_eqsl_proofs WHERE id=?');$stmt->execute([$_GET['id']]);$image=$stmt->fetchColumn();
         if($image===false)json_response(['error'=>'凭证不存在。'],404);

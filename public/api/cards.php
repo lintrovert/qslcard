@@ -8,6 +8,7 @@ require __DIR__ . '/../../backend/lib/received.php';
 require __DIR__ . '/../../backend/lib/notifications.php';
 require __DIR__ . '/../../backend/lib/qso-gallery.php';
 require __DIR__ . '/../../backend/lib/tracking.php';
+require __DIR__ . '/../../backend/lib/shipment-records.php';
 
 handle_cors();
 header('Cache-Control: no-store');
@@ -64,9 +65,13 @@ try {
 
     if ($method === 'POST') {
         $data = read_json();
-        require_fields($data, ['call_sign', 'sent_date', 'address']);
+        // a record without a request: a QSO card, an Eyeball card or an item, mailed already or ('pending') still to be mailed
+        $pending = ($data['status'] ?? '') === 'pending';
+        require_fields($data, $pending ? ['call_sign', 'address'] : ['call_sign', 'sent_date', 'address']);
+        $kind = shipment_kind_input($data['kind'] ?? 'qso');
+        if ($kind !== 'qso' && (int) ($data['qso_id'] ?? 0) > 0) throw new InvalidArgumentException('已关联 QSO 的记录不能修改类型。');
         $returnAddress = validate_return_address($data['return_address'] ?? '');
-        $incomingCardReceived = validate_incoming_card_received($data['incoming_card_received'] ?? false);
+        $incomingCardReceived = $kind === 'item' ? 0 : validate_incoming_card_received($data['incoming_card_received'] ?? false);
 
         $qsoId = (int) ($data['qso_id'] ?? 0); $linkedQso = null;
         if ($qsoId > 0) {
@@ -86,16 +91,16 @@ try {
         $recordNo = generate_record_no($pdo);
         $notice = notification_prepare($pdo, $data, $recordNo);
         $token = generate_public_token($pdo);
-        $sentDate = normalize_date((string) $data['sent_date']);
-        $receivedDate = normalize_date($data['received_date'] ?? null);
-        $status = $receivedDate ? 'received' : 'sent';
+        $sentDate = $pending ? null : normalize_date((string) $data['sent_date']);
+        $receivedDate = $pending ? null : normalize_date($data['received_date'] ?? null);
+        $status = $pending ? 'pending' : ($receivedDate ? 'received' : 'sent');
 
         $pdo->beginTransaction();
         $stmt = $pdo->prepare(
             'INSERT INTO qsl_cards
-                (record_no, call_sign, sent_date, address, received_date, return_address, incoming_card_received, visitor_message, status, public_token)
+                (record_no, call_sign, sent_date, address, received_date, return_address, incoming_card_received, visitor_message, status, public_token, card_kind)
              VALUES
-                (:record_no, :call_sign, :sent_date, :address, :received_date, :return_address, :incoming_card_received, :visitor_message, :status, :public_token)'
+                (:record_no, :call_sign, :sent_date, :address, :received_date, :return_address, :incoming_card_received, :visitor_message, :status, :public_token, :card_kind)'
         );
         $stmt->execute([
             ':record_no' => $recordNo,
@@ -108,6 +113,7 @@ try {
             ':visitor_message' => trim((string) ($data['visitor_message'] ?? '')),
             ':status' => $status,
             ':public_token' => $token,
+            ':card_kind' => $kind,
         ]);
 
         $newId = (int) $pdo->lastInsertId();
@@ -120,7 +126,7 @@ try {
             qso_gallery_adopt($pdo, qso_log_key($pdo), $qsoId, $newId, strtoupper(trim($data['call_sign'])));
         }
         if (isset($data['tracking'])) { if (!is_array($data['tracking'])) throw new InvalidArgumentException('物流信息格式不正确。'); tracking_save($pdo, $newId, $data['tracking']); }
-        business_audit($pdo, 'card_create', 'card', (string) $newId, ['call_sign' => strtoupper(trim((string) $data['call_sign'])), 'record_no' => $recordNo, 'status' => $status]);
+        business_audit($pdo, 'card_create', 'card', (string) $newId, ['call_sign' => strtoupper(trim((string) $data['call_sign'])), 'record_no' => $recordNo, 'status' => $status, 'kind' => $kind]);
         $pdo->commit();
         $stmt = $pdo->prepare($cardSelect . ' WHERE c.id = ?');
         $stmt->execute([$newId]);
@@ -136,12 +142,14 @@ try {
         $data = read_json();
         $managed=$pdo->prepare('SELECT p.id FROM qsl_reply_cards r JOIN qsl_reply_plans p ON p.id=r.plan_id WHERE r.card_id=?');$managed->execute([$id]);
         if($managed->fetchColumn())throw new InvalidArgumentException('此记录关联回卡申请，请在卡片寄送页编辑资料或确认寄出；收卡与图片请从日志编辑。');
-        require_fields($data, ['call_sign', 'sent_date', 'address']);
+        // one still to be mailed has no date yet: it gets one with 确认寄出
+        $s = $pdo->prepare('SELECT status FROM qsl_cards WHERE id=?'); $s->execute([$id]); $waiting = $s->fetchColumn() === 'pending';
+        require_fields($data, $waiting ? ['call_sign', 'address'] : ['call_sign', 'sent_date', 'address']);
         $returnAddress = validate_return_address($data['return_address'] ?? '');
         $incomingCardReceived = array_key_exists('incoming_card_received', $data)
             ? validate_incoming_card_received($data['incoming_card_received']) : null;
 
-        $sentDate = normalize_date((string) $data['sent_date']);
+        $sentDate = $waiting ? null : normalize_date((string) $data['sent_date']);
         $linked = $pdo->prepare('SELECT q.call_sign FROM qsl_card_qsos l JOIN qsl_qso_snapshots q ON q.source=l.source AND q.qso_id=l.qso_id WHERE l.card_id=?');
         $linked->execute([$id]);
         $linkedCall = $linked->fetchColumn();
@@ -155,6 +163,8 @@ try {
             json_response(['error' => '状态只能是 sent 或 received。'], 422);
         }
 
+        $kind = isset($data['kind']) ? shipment_kind_input($data['kind']) : null;
+        if ($kind !== null && $kind !== 'qso' && $linkedCall) throw new InvalidArgumentException('已关联 QSO 的记录不能修改类型。');
         $noticeChange = isset($data['notification']);
         $notice = $noticeChange ? notification_prepare($pdo, $data, '') : null;
         $pdo->beginTransaction();
@@ -184,6 +194,7 @@ try {
             'received_date' => $receivedDate, 'return_address' => $returnAddress, 'visitor_message' => trim((string) ($data['visitor_message'] ?? '')), 'status' => $status,
         ];
         if ($incomingCardReceived !== null) $newValues['incoming_card_received'] = $incomingCardReceived;
+        if ($kind !== null && $kind !== shipment_kind(null, $current)) $newValues['card_kind'] = $kind; else $kind = null;
         $changed = business_audit_changed($current, $newValues);
         if ($noticeChange) $changed[] = 'notification';
         foreach (['incoming_received_at', 'incoming_grid'] as $incomingField) if (array_key_exists($incomingField, $data)) { $changed[] = 'incoming_details'; break; }
@@ -199,7 +210,8 @@ try {
                 return_address = :return_address,
                 incoming_card_received = COALESCE(:incoming_card_received, incoming_card_received),
                 visitor_message = :visitor_message,
-                status = :status
+                status = :status,
+                card_kind = COALESCE(:card_kind, card_kind)
              WHERE id = :id'
         );
         $stmt->execute([
@@ -211,6 +223,7 @@ try {
             ':incoming_card_received' => $incomingCardReceived,
             ':visitor_message' => trim((string) ($data['visitor_message'] ?? '')),
             ':status' => $status,
+            ':card_kind' => $kind,
             ':id' => $id,
         ]);
 
@@ -232,22 +245,8 @@ try {
             json_response(['error' => '缺少记录 ID。'], 400);
         }
 
-        // Cards created from a request/reply plan are managed in the shipments page; deleting one here
-        // would silently drop its record number, receipt and images and detach the plan.
-        $managed = $pdo->prepare('SELECT plan_id FROM qsl_reply_cards WHERE card_id=?');
-        $managed->execute([$id]);
-        if ($managed->fetchColumn()) {
-            json_response(['error' => '此记录已关联回卡申请，无法在此删除；请在卡片寄送页处理该申请。'], 409);
-        }
-        $pdo->beginTransaction();
-        $old = $pdo->prepare('SELECT call_sign,record_no,status FROM qsl_cards WHERE id=? FOR UPDATE');
-        $old->execute([$id]); $old = $old->fetch();
-        $stmt = $pdo->prepare('DELETE FROM qsl_cards WHERE id = ?');
-        $stmt->execute([$id]);
-        if ($old) business_audit($pdo, 'card_delete', 'card', (string) $id, ['call_sign' => $old['call_sign'], 'record_no' => $old['record_no'], 'status' => $old['status']]);
-        $pdo->commit();
-
-        json_response(['data' => ['deleted' => $stmt->rowCount() > 0]]);
+        // one made from a request is deleted with its request (shipments.php)
+        json_response(['data' => ['deleted' => shipment_delete($pdo, [['card' => $id]]) > 0]]);
     }
 
     json_response(['error' => '不支持的请求方法。'], 405);
@@ -256,6 +255,7 @@ try {
         $pdo->rollBack();
     }
     if ($error instanceof InvalidArgumentException) { json_response(['error' => $error->getMessage()], 422); }
+    if ($error instanceof ReplyPlanConflict) { json_response(['error' => $error->getMessage()], 409); }
     error_log((string) $error);
     json_response(['error' => '服务器暂时不可用，请稍后重试。'], 500);
 }

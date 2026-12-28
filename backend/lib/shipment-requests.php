@@ -12,6 +12,9 @@ function shipment_card_select(): string {
 }
 function shipment_cards(PDO $pdo): array {
     $cards=$pdo->query(shipment_card_select().' ORDER BY c.created_at DESC,c.id DESC')->fetchAll();
+    // what each record mails (shipment-records.php); a record of a QSO stays a QSO card
+    $linked=array_flip(array_map('intval',$pdo->query('SELECT DISTINCT card_id FROM qsl_card_qsos')->fetchAll(PDO::FETCH_COLUMN)));
+    foreach($cards as &$card){$card['kind']=shipment_kind(null,$card);$card['kind_fixed']=isset($linked[(int)$card['id']]);}unset($card);
     if(!empty($GLOBALS['platform_tenant']['id']))foreach($cards as &$card)$card['tenant_id']=$GLOBALS['platform_tenant']['id'];unset($card);
     return $cards;
 }
@@ -38,7 +41,7 @@ function shipment_make_card(PDO $pdo,array $plan,string $address): int {
         if(!$qso||strcasecmp($qso['call_sign'],$plan['call_sign'])!==0||$qso['time_on']!==$plan['qso_time']||$qso['station_id']!==(int)$plan['station_id'])throw new ReplyPlanConflict('QSO 已改变或不在日志中，请刷新核对后打印。');
         card_qso_snapshot($pdo,[$qso]);
     }
-    $pdo->prepare('INSERT INTO qsl_cards(record_no,call_sign,sent_date,address,incoming_card_received,status,public_token) VALUES(?,?,?,?,?,?,?)')->execute([generate_record_no($pdo),$plan['call_sign'],$plan['replied']?$plan['dispatched_date']:null,$address,(int)$plan['received'],$plan['replied']?'sent':'pending',generate_public_token($pdo)]);$cardId=(int)$pdo->lastInsertId();
+    $pdo->prepare('INSERT INTO qsl_cards(record_no,call_sign,sent_date,address,incoming_card_received,status,public_token,card_kind) VALUES(?,?,?,?,?,?,?,?)')->execute([generate_record_no($pdo),$plan['call_sign'],$plan['replied']?$plan['dispatched_date']:null,$address,(int)$plan['received'],$plan['replied']?'sent':'pending',generate_public_token($pdo),$plan['plan_kind']??'']);$cardId=(int)$pdo->lastInsertId();
     if($plan['qso_id']){
         $pdo->prepare('INSERT INTO qsl_card_qsos(card_id,source,qso_id) VALUES(?,?,?)')->execute([$cardId,$plan['source'],$plan['qso_id']]);
         qso_gallery_adopt($pdo,$plan['source'],(int)$plan['qso_id'],$cardId,$plan['call_sign']);
@@ -127,6 +130,7 @@ function shipment_rows(PDO $pdo): array {
         if($plan['bundle_of'])continue;
         $cardId=(int)($plan['linked_card_id']??0);$key=$cardId?:-(int)$plan['id'];$card=$rows[$key]??['id'=>$key,'record_no'=>'','call_sign'=>$plan['call_sign'],'address'=>trim($plan['recipient_name']."\n".$plan['address']),'created_at'=>$plan['created_at'],'sent_date'=>$plan['dispatched_date'],'received_date'=>null,'status'=>$plan['replied']?'sent':'pending','incoming_card_received'=>(int)$plan['received']];
         unset($plan['linked_card_id']);$card['plan']=reply_public($plan);
+        $card['kind']=shipment_kind($plan,$card);$card['kind_fixed']=(bool)$plan['qso_id'];
         $card['flow_status']=shipment_flow((string)$card['status'],$plan);
         if(!$plan['replied'])$card['sent_date']=null;
         $card['notification_email']=$card['notification_email']??$plan['email'];$card['notification_status']=$card['notification_status']??($plan['email']!==''&&!$plan['replied']?'draft':'none');$card['notification_error']=$card['notification_error']??'';
@@ -143,3 +147,4 @@ function shipment_rows(PDO $pdo): array {
     }
     return array_values($rows);
 }
+require_once __DIR__.'/shipment-records.php';   // kinds, records without a request, deleting

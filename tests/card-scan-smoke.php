@@ -102,10 +102,11 @@ try {
 
     // ---- a scan
     $card = ['call' => 'ja1abc', 'grid' => 'pm95', 'qsos' => [['date' => '2026-03-05', 'date_text' => '05 Mar 2026', 'time' => '13:45', 'band' => '14 MHz', 'freq_mhz' => null, 'mode' => 'FT8', 'rst' => '-05']], 'address' => 'should be ignored',
-        'photos' => [['side' => 'picture', 'box' => [52, 88, 947, 905]], ['side' => 'data', 'box' => [120, 90, 1080, 720]]]];
+        'photos' => [['side' => 'picture', 'box' => [52, 88, 947, 905], 'top' => 'right'], ['side' => 'data', 'box' => [120, 90, 1080, 720], 'top' => 'up']]];
     service_says(reading($card)); $scan = scan(ROOT_TOKEN, 2); $data = $scan[1]['data'] ?? []; $sent = service_heard()[0]['body'];
     check($scan[0] === 200 && $data['card'] === ['call' => 'JA1ABC', 'grid' => 'PM95', 'qsos' => [['date' => '2026-03-05', 'swapped' => '', 'time' => '13:45', 'band' => '20m', 'mode' => 'FT8', 'rst' => '-05']]], 'Read: ' . $scan[2]);
     check(array_column($data['photos'], 'side') === ['picture', 'data'] && $data['photos'][0]['box'] === [0.052, 0.088, 0.947, 0.905] && $data['photos'][1]['box'] === [0.1, 0.1125, 0.9, 0.9], 'Sides and places, in pixels too: ' . json_encode($data['photos']));
+    check(array_column($data['photos'], 'turn') === [3, 0], 'Turns that make the text upright');
     check(array_column($data['matches'], 'suggested', 'qso_id') === [1 => true, 2 => false, 3 => false] && $data['matches'][0]['checks'] === ['call' => 'exact', 'date' => 'same', 'time' => 'same', 'band' => 'same', 'mode' => 'same'] && $data['matches'][0]['station_callsign'] === 'BA1TEST', 'Matched: ' . json_encode($data['matches']));
     check($data['usage'] === ['scans' => 1, 'limit' => 300] && $pdo->query('SELECT CONCAT(prompt_tokens,":",completion_tokens) FROM qsl_card_scan_usage')->fetchColumn() === '5200:180', 'Counted');
     $content = $sent['messages'][0]['content'];
@@ -164,10 +165,12 @@ try {
     check(card_scan_parse('[]') === null && card_scan_parse('{"call":null,"qsos":[]}') === null && card_scan_parse('{"call":["x"],"grid":7,"qsos":[1,{"date":{}},{"mode":"FT8"}]}') === ['call' => '', 'grid' => '', 'qsos' => [['date' => '', 'swapped' => '', 'time' => '', 'band' => '', 'mode' => 'FT8', 'rst' => '']]], 'Wrong types are dropped');
 
     $photos = static fn($value, int $count = 1): array => card_scan_photos(json_encode(['call' => 'JA1ABC', 'photos' => $value]), array_fill(0, $count, [1200, 800]));
-    $none = ['side' => '', 'box' => null];
+    $none = ['side' => '', 'box' => null, 'turn' => 0];
+    foreach (['up' => 0, 'left' => 1, 'down' => 2, 'right' => 3, 'Up' => 0, 'sideways' => 0] as $top => $turn) check($photos([['side' => 'both', 'top' => $top]])[0]['turn'] === $turn, "Top $top");
+    foreach ([null, 1, true, ['right'], ''] as $top) check($photos([['side' => 'both', 'top' => $top]])[0]['turn'] === 0, 'No direction: ' . json_encode($top));
     check($photos(null, 2) === [$none, $none] && $photos('x') === [$none] && $photos([['side' => 'front', 'box' => [1, 2, 3]], 'x', []], 2) === [$none, $none] && card_scan_photos('no json', [[1, 1]]) === [$none], 'Nothing usable about the photos');
-    foreach ([[0, 0, 1000, 1000], [-5, 0, 1000, 1000]] as $box) check($photos([['side' => 'both', 'box' => $box]]) == [['side' => 'both', 'box' => [0, 0, 1, 1]]], 'The card fills the photo');
-    foreach ([[900, 100, 100, 900], [100, 100, 200, 900], ['1', 2, 3, 4], [0, 0, null, 1000]] as $box) check($photos([['side' => 'picture', 'box' => $box]]) === [['side' => 'picture', 'box' => null]], 'Not a place: ' . json_encode($box));
+    foreach ([[0, 0, 1000, 1000], [-5, 0, 1000, 1000]] as $box) check($photos([['side' => 'both', 'box' => $box]]) == [['side' => 'both', 'box' => [0, 0, 1, 1], 'turn' => 0]], 'The card fills the photo');
+    foreach ([[900, 100, 100, 900], [100, 100, 200, 900], ['1', 2, 3, 4], [0, 0, null, 1000]] as $box) check($photos([['side' => 'picture', 'box' => $box]]) === [['side' => 'picture', 'box' => null, 'turn' => 0]], 'Not a place: ' . json_encode($box));
 
     // ---- the matching rules
     $match = static fn(string $call, array ...$qsos): array => array_map(static fn(array $m): array => [$m['qso_id'], $m['suggested'], $m['checks']], card_scan_match($pdo, $call, array_map('card_scan_qso', $qsos)));

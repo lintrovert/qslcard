@@ -22,7 +22,6 @@ async function send(commit: boolean) {
   return api<Report>('/cards-bulk.php', { method: 'POST', body })
 }
 async function run(commit: boolean) {
-  if (commit && !confirm(t('导入以上寄送记录？'))) return
   busy.value = true; report.value = null; message.value = commit ? t('正在导入') : t('正在检查')
   try {
     report.value = await send(commit); message.value = ''

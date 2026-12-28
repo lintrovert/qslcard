@@ -1,15 +1,15 @@
 <script setup lang="ts">
 // 拍照录卡 dialog (收到的 QSL): photos of one received card (front and back) → what the service read, to be corrected here
 // → the QSOs of this log it may confirm, with what agrees and what does not; the clear ones come ticked. The photos are
-// cut to the card, and only the picture side is ticked to be kept; both can be changed per photo. Nothing is
+// cut to the card and turned upright, and only the picture side is ticked to be kept; both can be changed per photo. Nothing is
 // stored until 登记收卡: each ticked QSO is then marked received and gets the kept photos, like on its receipt page. A failed
 // step can be repeated without doing the finished ones again, or that QSO unticked to go on with the others. Afterwards the dialog is ready for the next card.
 import { computed, nextTick, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { RouterLink } from 'vue-router'
-import { Camera, Check, Plus, RefreshCw, ScanText, X } from 'lucide-vue-next'
+import { Camera, Check, Crop, Plus, RefreshCw, ScanText, X } from 'lucide-vue-next'
 import { ensureThirdParty, NOT_AUTHORIZED } from '@/lib/agreement'
 import { api } from '@/lib/api'
-import { cropCard } from '@/lib/card-crop'
+import { applyEdit, findCard, untouched, WHOLE, type Edit } from '@/lib/card-crop'
 import { checkNotes, loadScan, matchCard, NOT_CONFIGURED, readCard, SCAN_PHOTO_MB, SCAN_PHOTOS, type ScanMatch, type ScanPhoto, type ScanState } from '@/lib/card-scan'
 import { t } from '@/lib/i18n'
 import { frequencyLabel } from '@/lib/qso'
@@ -20,11 +20,12 @@ import Field from '@/components/ui/Field.vue'
 import Input from '@/components/ui/Input.vue'
 import NativeDialog from '@/components/ui/NativeDialog.vue'
 import DateParts from '@/components/DateParts.vue'
+import ImageEditor from '@/components/records/ImageEditor.vue'
 import DateTimeParts from '@/components/DateTimeParts.vue'
 
 interface Entry { key: number; when: string; invalid: boolean; band: string; mode: string; rst: string; date: string; swapped: string }
-// cut: the card cut out of the photo, 'full' when there is nothing to cut, null when its edges are not clear
-interface Photo { file: File; blob: Blob; url: string; side: ScanPhoto['side']; cut: { blob: Blob; url: string } | 'full' | null; whole: boolean; keep: boolean }
+// cut: the card cut out of the photo and turned upright, 'full' when there is nothing to do, null when its edges are not clear
+interface Photo { file: File; blob: Blob; url: string; side: ScanPhoto['side']; cut: { blob: Blob; url: string; edit: Edit } | 'full' | null; whole: boolean; keep: boolean }
 interface Progress { target: { type: string; id: number } | null; images: number; done: boolean }
 const open = defineModel<boolean>('open', { default: false })
 const emit = defineEmits<{ saved: [] }>()
@@ -82,9 +83,16 @@ async function sortOut(told: ScanPhoto[]) {
   for (const [index, p] of photos.value.entries()) {
     p.side = told[index]?.side || ''; p.keep = p.side === main
     // a photo that cannot be cut is used whole
-    const cut = await cropCard(p.file, told[index]?.box || null).catch(() => null)
-    p.cut = cut instanceof Blob ? { blob: cut, url: URL.createObjectURL(cut) } : cut
+    const corners = await findCard(p.file, told[index]?.box || null).catch(() => null)
+    const edit: Edit = { corners: Array.isArray(corners) ? corners : WHOLE, turns: told[index]?.turn || 0 }
+    if (!Array.isArray(corners) && !edit.turns) { p.cut = corners; continue }
+    p.cut = await applyEdit(p.file, edit).then(blob => ({ blob, url: URL.createObjectURL(blob), edit })).catch(() => null)
   }
+}
+const editor = ref<InstanceType<typeof ImageEditor>>()
+function editPhoto(p: Photo) {
+  const now = p.cut && p.cut !== 'full' && !p.whole ? p.cut : null
+  editor.value?.show(p.file, { edit: now?.edit || untouched(), apply: (blob, edit) => { if (p.cut && p.cut !== 'full') URL.revokeObjectURL(p.cut.url); p.cut = { blob, url: URL.createObjectURL(blob), edit }; p.whole = false } })
 }
 
 const entry = (q: Partial<Entry> & { time?: string }): Entry => ({ key: nextKey++, invalid: false, when: q.date ? q.date + (q.time ? ' ' + q.time : '') : '', band: q.band || '', mode: q.mode || '', rst: q.rst || '', date: q.date || '', swapped: q.swapped || '' })
@@ -184,6 +192,7 @@ const box = 'rounded-lg border bg-card'
               <button v-if="step === 'photos'" type="button" class="cardScanDrop absolute top-1.5 right-1.5 grid size-8 place-items-center rounded-full border bg-background/95 text-destructive shadow-sm" :disabled="!!busy" :aria-label="t('移除照片 {0}', [index + 1])" @click="dropPhoto(index)"><X class="size-4" /></button>
               <div v-if="step === 'result'" class="cardScanKeep mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
                 <label class="flex cursor-pointer items-center gap-2 has-disabled:cursor-not-allowed has-disabled:opacity-60"><input v-model="item.keep" type="checkbox" class="size-4 accent-primary" :disabled="!!busy || started">{{ t(item.side === 'data' ? '保存信息面' : item.side ? '保存图案面' : '保存照片') }}</label>
+                <button type="button" class="cardScanEdit inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline disabled:opacity-60" :disabled="!!busy || started" @click="editPhoto(item)"><Crop class="size-3.5" />{{ t('编辑图片') }}</button>
                 <button v-if="item.cut && item.cut !== 'full'" type="button" class="cardScanWhole text-xs font-medium text-primary hover:underline disabled:opacity-60" :disabled="!!busy || started" @click="item.whole = !item.whole">{{ t(item.whole ? '使用裁切图' : '使用原图') }}</button>
                 <span v-else-if="!item.cut" class="text-xs text-muted-foreground">{{ t('未能确定卡片边缘，保留原图') }}</span>
               </div>
@@ -264,4 +273,5 @@ const box = 'rounded-lg border bg-card'
       </template>
     </template>
   </NativeDialog>
+  <ImageEditor ref="editor" />
 </template>

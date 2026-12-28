@@ -70,6 +70,27 @@ function qso_gallery_adopt(PDO $pdo, string $source, int $qsoId, int $cardId, st
     $pdo->prepare('DELETE FROM qsl_qso_receipts WHERE id=?')->execute([$receipt['id']]);
 }
 
+/** The reverse, before a shipping record is deleted: the card received for its QSO becomes the QSO's own receipt again. */
+function qso_gallery_release(PDO $pdo, int $cardId): void {
+    $s=$pdo->prepare('SELECT c.incoming_card_received,d.incoming_received_at,d.incoming_grid,(SELECT COUNT(*) FROM qsl_card_images i WHERE i.card_id=c.id) AS images FROM qsl_cards c LEFT JOIN qsl_incoming_details d ON d.card_id=c.id WHERE c.id=? FOR UPDATE');$s->execute([$cardId]);$card=$s->fetch();
+    if(!$card||(!(int)$card['incoming_card_received']&&!(int)$card['images']))return;
+    $source=qso_log_key($pdo);$s=$pdo->prepare('SELECT qso_id FROM qsl_card_qsos WHERE card_id=? AND source=? ORDER BY qso_id');$s->execute([$cardId,$source]);
+    foreach($s->fetchAll(PDO::FETCH_COLUMN) as $qsoId){
+        $row=logbook_qso($pdo,(int)$qsoId);if(!$row)continue;
+        $pdo->prepare('INSERT INTO qsl_qso_receipts(source,remote_source,qso_id,call_sign,qso_time,station_id,received,incoming_received_at,incoming_grid) VALUES(?,?,?,?,?,?,?,?,?) ON DUPLICATE KEY UPDATE received=VALUES(received),incoming_received_at=VALUES(incoming_received_at),incoming_grid=VALUES(incoming_grid)')
+            ->execute([$source,$source,(int)$qsoId,$row['call_sign'],$row['time_on'],$row['station_id'],(int)$card['incoming_card_received'],$card['incoming_received_at'],$card['incoming_grid']??'']);
+        $find=$pdo->prepare('SELECT id FROM qsl_qso_receipts WHERE source=? AND qso_id=?');$find->execute([$source,(int)$qsoId]);$receiptId=(int)$find->fetchColumn();
+        $copy=$pdo->prepare('INSERT INTO qsl_qso_images(receipt_id,image_data,thumbnail,width,height,created_at) SELECT ?,image_data,thumbnail,width,height,created_at FROM qsl_card_images WHERE id=?');
+        $images=$pdo->prepare('SELECT id FROM qsl_card_images WHERE card_id=? ORDER BY id');$images->execute([$cardId]);
+        $wasHidden=$pdo->prepare("SELECT 1 FROM qsl_gallery_hidden WHERE kind='card' AND image_id=?");
+        foreach($images->fetchAll(PDO::FETCH_COLUMN) as $oldId){
+            $copy->execute([$receiptId,$oldId]);$newId=(int)$pdo->lastInsertId();
+            $wasHidden->execute([$oldId]);if($wasHidden->fetchColumn())$pdo->prepare("INSERT IGNORE INTO qsl_gallery_hidden(kind,image_id) VALUES('qso',?)")->execute([$newId]);
+        }
+        return;   // the photos belong to one QSO
+    }
+}
+
 function qso_gallery_save(PDO $pdo, array $row, bool $received, array $details): void {
     $local=qso_gallery_local($pdo,$row);
     $source=qso_log_key($pdo);$qsoId=(int)$row['qso_id'];

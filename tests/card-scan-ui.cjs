@@ -101,6 +101,9 @@ const match=(id,call,time,extra={})=>({qso_id:id,call_sign:call,time_on:time,ban
   }
   // the whole photo on request; one side with everything on it; no picture side: nothing stored unless ticked
   await scan([taken('front.jpg',askew)],[{side:'both',box:roughly}]);assert.ok(await keep.nth(0).isChecked());await page.click('.cardScanWhole');assert.equal(await page.textContent('.cardScanWhole'),'使用裁切图');const whole=await look((await one())[0]);assert.deepEqual([whole.width,whole.height],[1600,1200]);
+  // photographed on its side or upside down: turned the way its text reads, also when its edges are not clear
+  await scan([taken('front.jpg',askew)],[{side:'picture',box:roughly,turn:1}]);const side=await look((await one())[0]);assert.ok(Math.abs(side.height/side.width-1072/696)<.03,'On its side: '+side.width+'×'+side.height);assert.ok(side.rim.every(c=>near(c,GREEN)));
+  await scan([taken('back.jpg',plain)],[{side:'picture',box:null,turn:3}]);assert.equal(await page.textContent('.cardScanWhole'),'使用原图');const before3=await look(plain),turned=await look((await one())[0]);assert.deepEqual([turned.width,turned.height],[before3.height,before3.width],'Whole photo turned');
   await scan([taken('back.jpg',plain)],[{side:'data',box:null}]);assert.match(await page.textContent('#cardScanKept'),/未识别到图案面/);assert.equal((await one()).length,0,'The receipt without an image');
   await scan([taken('front.jpg',askew),taken('back.jpg',plain)],[]);assert.match(await page.textContent('#cardScanKept'),/未识别到图案面/);assert.match(await page.locator('.cardScanKeep').nth(0).textContent(),/保存照片/);await page.click('#cardScanAgain');
 

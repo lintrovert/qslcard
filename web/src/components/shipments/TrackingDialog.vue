@@ -2,6 +2,7 @@
 // Tracking of one shipment from the card-shipping list: change the carrier / number / status (saved on its own) and
 // look it up now with the configured service (17TRACK / Kuaidi100). A changed number is saved before the lookup.
 import { ref } from 'vue'
+import { Trash2 } from 'lucide-vue-next'
 import { api } from '@/lib/api'
 import { t } from '@/lib/i18n'
 import type { TrackingDraft } from '@/lib/records'
@@ -39,6 +40,13 @@ async function save(): Promise<boolean> {
   } catch (error) { status.value = (error as Error).message; failed.value = true; return false }
   finally { busy.value = false }
 }
+async function clear() {
+  if (busy.value || !cardId.value || !confirm(t('清除此记录的运单号、物流状态和全部物流动态？清除后无法恢复。'))) return
+  busy.value = true; failed.value = false
+  try { await api('/tracking.php', { method: 'POST', body: JSON.stringify({ action: 'clear', card_id: cardId.value }) }); open.value = false; emit('saved') }
+  catch (error) { status.value = (error as Error).message; failed.value = true }
+  finally { busy.value = false }
+}
 // the lookup is for the number on screen: save it first when it was changed
 const beforeRefresh = async () => (changed() ? save() : true)
 </script>
@@ -48,7 +56,8 @@ const beforeRefresh = async () => (changed() ? save() : true)
     <form id="shipmentTrackingForm" class="grid gap-4" @submit.prevent="save">
       <TrackingSection v-if="open && cardId" :key="cardId" ref="section" v-model="draft" :card-id="cardId" :disabled="busy" :before-refresh="beforeRefresh" />
       <p id="shipmentTrackingStatus" role="status" :class="['text-sm empty:hidden', failed ? 'text-destructive' : 'text-muted-foreground']">{{ status }}</p>
-      <div class="flex justify-end gap-2">
+      <div class="flex flex-wrap justify-end gap-2">
+        <Button v-if="section?.saved" id="shipmentTrackingClear" variant="ghost" class="mr-auto text-destructive hover:bg-destructive/10 hover:text-destructive" :disabled="busy" @click="clear"><Trash2 />{{ t('清除物流信息') }}</Button>
         <Button variant="outline" @click="open = false">{{ t('关闭') }}</Button>
         <Button id="shipmentTrackingSave" type="submit" :disabled="busy">{{ t('保存物流信息') }}</Button>
       </div>

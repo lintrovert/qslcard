@@ -1,9 +1,9 @@
 <?php
 declare(strict_types=1);
-// Image storage quota for member accounts: card images, QSO images and eQSL proofs together.
+// Image storage quota for member accounts: card images, QSO images, eQSL images and visitors' eQSL proofs together.
 // The system administrator's own station is unlimited. Per member: NULL = platform default, 0 = unlimited.
 
-const STORAGE_TABLES = ['qsl_card_images' => 'OCTET_LENGTH(image_data)+OCTET_LENGTH(thumbnail)', 'qsl_qso_images' => 'OCTET_LENGTH(image_data)+OCTET_LENGTH(thumbnail)', 'qsl_eqsl_proofs' => 'OCTET_LENGTH(image_data)'];
+const STORAGE_TABLES = ['qsl_card_images' => 'OCTET_LENGTH(image_data)+OCTET_LENGTH(thumbnail)', 'qsl_qso_images' => 'OCTET_LENGTH(image_data)+OCTET_LENGTH(thumbnail)', 'qsl_eqsl_images' => 'OCTET_LENGTH(image_data)+OCTET_LENGTH(thumbnail)', 'qsl_eqsl_proofs' => 'OCTET_LENGTH(image_data)'];
 
 class StorageQuotaException extends InvalidArgumentException {}
 
@@ -40,7 +40,7 @@ function storage_quota_assert(PDO $pdo, int $incoming, bool $visitor = false): v
 function storage_usage_estimates(PDO $platform, array $databases): array {
     $databases = array_values(array_filter($databases, static fn($d) => is_string($d) && preg_match('/^qsl_u_[a-f0-9]{32}$/D', $d)));
     if (!$databases) return [];
-    $s = $platform->prepare('SELECT TABLE_SCHEMA,SUM(DATA_LENGTH) FROM information_schema.TABLES WHERE TABLE_SCHEMA IN (' . implode(',', array_fill(0, count($databases), '?')) . ") AND TABLE_NAME IN ('qsl_card_images','qsl_qso_images','qsl_eqsl_proofs') GROUP BY TABLE_SCHEMA");
+    $s = $platform->prepare('SELECT TABLE_SCHEMA,SUM(DATA_LENGTH) FROM information_schema.TABLES WHERE TABLE_SCHEMA IN (' . implode(',', array_fill(0, count($databases), '?')) . ") AND TABLE_NAME IN ('" . implode("','", array_keys(STORAGE_TABLES)) . "') GROUP BY TABLE_SCHEMA");
     $s->execute($databases);
     return array_map('intval', $s->fetchAll(PDO::FETCH_KEY_PAIR));
 }

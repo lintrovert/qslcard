@@ -1,43 +1,20 @@
-// Cuts a photographed card out of its photo (拍照录卡). The recognition service says roughly where the card is; its edges
+// Cuts a photographed card out of its photo. In 拍照录卡 the recognition service says roughly where the card is; its edges
 // are then looked for in the photo itself, so a tilted card is straightened and nothing is cut on the service's word
-// alone. Everything happens in the browser. Without clear edges the photo stays as it is.
-import { canvasJpeg } from './records'
+// alone. Elsewhere the card is found without help (card-outline.ts), and corners can be moved by hand
+// (components/records/ImageEditor.vue). Everything happens in the browser. Without clear edges the photo stays as it is.
+import { clamp, outline, prepare, STRONG, type Maps, type Point } from './card-outline'
+import { canvasJpeg, prepareImage } from './records'
 
-export type Point = [number, number]                    // of the photo's width and height, 0–1
 export type Box = [number, number, number, number]      // left, top, right, bottom, 0–1
 
 const WORK = 960            // long side of the copy the edges are looked for in
 const SAMPLES = 64          // points looked at along an edge
-const STRONG = 90           // colour difference (three channels together) that counts as a full edge
-const EDGE = 24             // … and the least that counts at all
+const EDGE = 24             // colour difference (three channels together) that counts at all
 const TILT = 0.2            // about 11°
 const OUT = 2400            // long side of the result, like every stored image
 
 interface Line { at: number; slope: number; score: number }   // at: position at the middle of the span
-interface Maps { w: number; h: number; soft: Float32Array; x: Float32Array; y: Float32Array }
-interface Edge { upright: boolean; outward: -1 | 1; span: [number, number]; expect: { at: number; length: number; band: number } | null }
-const clamp = (v: number, low: number, high: number) => Math.min(high, Math.max(low, v))
-
-/** The photo without its noise, and how much the colour changes across each pixel: left to right (x), top to bottom (y). */
-function prepare({ width: w, height: h, data }: ImageData): Maps {
-  const soft = new Float32Array(w * h * 3), x = new Float32Array(w * h), y = new Float32Array(w * h)
-  for (let row = 0; row < h; row++) {
-    const rows = [Math.max(0, row - 1) * w, row * w, Math.min(h - 1, row + 1) * w]
-    for (let col = 0; col < w; col++) {
-      const before = Math.max(0, col - 1), after = Math.min(w - 1, col + 1)
-      for (let c = 0; c < 3; c++) {
-        let sum = 0
-        for (const r of rows) sum += data[(r + before) * 4 + c] + data[(r + col) * 4 + c] + data[(r + after) * 4 + c]
-        soft[(row * w + col) * 3 + c] = sum / 9
-      }
-    }
-  }
-  for (let row = 0; row < h; row++) for (let col = 0; col < w; col++) for (let c = 0, i = row * w + col; c < 3; c++) {
-    if (col > 1 && col < w - 2) x[i] += Math.abs(soft[(i + 2) * 3 + c] - soft[(i - 2) * 3 + c])
-    if (row > 1 && row < h - 2) y[i] += Math.abs(soft[(i + 2 * w) * 3 + c] - soft[(i - 2 * w) * 3 + c])
-  }
-  return { w, h, soft, x, y }
-}
+interface Edge { upright: boolean; outward: -1 | 1; span: [number, number]; expect: { at: number; length: number; band: number } }
 
 /** Lines that may be this side of the card, best first: a nearly straight change of colour, the table outside it and something else inside. */
 function lines(maps: Maps, { upright, outward, span, expect }: Edge): Line[] {
@@ -52,10 +29,10 @@ function lines(maps: Maps, { upright, outward, span, expect }: Edge): Line[] {
   const outside = [8, 12, 16].map(d => d * outward), inside = [5, 8, 11].map(d => -d * outward), found: Line[] = []
   for (let slope = -TILT; slope <= TILT + 1e-9; slope += TILT / 16) {
     // the middle of a tilted edge lies inside the box around the card
-    const target = expect ? expect.at - outward * Math.abs(slope) * expect.length / 2 : 0
-    const from = expect ? target - expect.band : outward < 0 ? limit * 0.01 : limit * 0.55, to = expect ? target + expect.band : outward < 0 ? limit * 0.45 : limit * 0.99
-    // the table: beyond where the edge may be, or the rim of the photo
-    const table = along.map(t => mean(t, expect ? Math.round(clamp(target + outward * expect.band * 1.3 + slope * (t - middle), 4, limit - 5)) : outward < 0 ? 4 : limit - 5, [-3, 0, 3]))
+    const target = expect.at - outward * Math.abs(slope) * expect.length / 2
+    const from = target - expect.band, to = target + expect.band
+    // the table: beyond where the edge may be
+    const table = along.map(t => mean(t, Math.round(clamp(target + outward * expect.band * 1.3 + slope * (t - middle), 4, limit - 5)), [-3, 0, 3]))
     for (let at = Math.max(0, Math.round(from)); at <= Math.min(limit - 1, to); at++) {
       let sum = 0, clear = 0
       for (const t of along) {
@@ -68,7 +45,7 @@ function lines(maps: Maps, { upright, outward, span, expect }: Edge): Line[] {
       let out = 0, into = 0
       along.forEach((t, i) => { const p = Math.round(at + slope * (t - middle)); out += far(mean(t, p, outside), table[i]) / SAMPLES; into += far(mean(t, p, inside), table[i]) / SAMPLES })
       const score = sum / SAMPLES * (1 - 0.7 * clamp((out - 20) / 50, 0, 1)) * (0.25 + 0.75 * clamp((into - 20) / 40, 0, 1))
-      found.push({ at, slope, score: expect ? score * (1 - 0.15 * Math.abs(at - target) / expect.band) : score })
+      found.push({ at, slope, score: score * (1 - 0.15 * Math.abs(at - target) / expect.band) })
     }
   }
   const best: Line[] = []
@@ -119,14 +96,14 @@ export function findCorners(image: ImageData, box: Box | null): Point[] | null {
     const edges = ([[true, l, -1], [true, r, 1], [false, t, -1], [false, b, 1]] as const).map(([upright, at, outward]): Edge =>
       ({ upright, outward, span: upright ? tall : wide, expect: { at, length: upright ? height : width, band: (upright ? w : h) * 0.05 } }))
     // a card that goes on beyond the photo has no edge there
-    const beyond = edges.map(e => e.outward < 0 ? e.expect!.at <= (e.upright ? w : h) * 0.012 : e.expect!.at >= (e.upright ? w : h) * 0.988)
+    const beyond = edges.map(e => e.outward < 0 ? e.expect.at <= (e.upright ? w : h) * 0.012 : e.expect.at >= (e.upright ? w : h) * 0.988)
     const chosen = together(edges.map((e, i) => beyond[i] ? [] : lines(maps, e))).map((line, i) => line && settle(maps, edges[i], line))
     const sides = chosen.map((line, i): Line => {
       if (line) return line
-      if (beyond[i]) return { at: edges[i].expect!.at, slope: 0, score: 0 }
+      if (beyond[i]) return { at: edges[i].expect.at, slope: 0, score: 0 }
       // not seen: where the service said, parallel to the opposite side
       const slope = chosen[i ^ 1]?.slope ?? 0
-      return { at: edges[i].expect!.at - edges[i].outward * Math.abs(slope) * edges[i].expect!.length / 2, slope, score: 0 }
+      return { at: edges[i].expect.at - edges[i].outward * Math.abs(slope) * edges[i].expect.length / 2, slope, score: 0 }
     })
     const [left, right, upper, lower] = sides, ym = (tall[0] + tall[1]) / 2, xm = (wide[0] + wide[1]) / 2
     const cross = (v: Line, u: Line): Point => {
@@ -140,7 +117,7 @@ export function findCorners(image: ImageData, box: Box | null): Point[] | null {
     const area = Math.abs(c.reduce((sum, p, i) => { const q = c[(i + 1) % 4]; return sum + p[0] * q[1] - q[0] * p[1] }, 0)) / 2
     return turn.every(v => v > 0) && area >= least
   }
-  const told = box && around(box), own = alone()
+  const told = box && around(box), own = outline(maps)
   if (!told || told.sure < 3 || !sound(told.corners, 0.04)) return own
   if (!own) return told.sure === 4 ? told.corners : null
   // Both found something: what was told counts, unless it is the card found here in another scale (a service may answer
@@ -150,17 +127,6 @@ export function findCorners(image: ImageData, box: Box | null): Point[] | null {
     return { scale, fits: Math.abs(box![i] - scale * low) < 0.05 }
   })
   return scaled.every(s => s.fits) && scaled.some(s => Math.abs(s.scale - 1) > 0.05) ? own : told.corners
-
-  // without being told: only if all four sides are clear and it looks like a card
-  function alone(): Point[] | null {
-    const tall: [number, number] = [h * 0.35, h * 0.65], wide: [number, number] = [w * 0.35, w * 0.65]
-    const [l, r, t, b] = together([-1, 1, -1, 1].map((outward, i) => lines(maps, { upright: i < 2, outward: outward as -1 | 1, span: i < 2 ? tall : wide, expect: null })))
-    if (!l || !r || !t || !b) return null
-    const lean = (line: Line, length: number) => Math.abs(line.slope) * length / 2, height = b.at - t.at, width = r.at - l.at
-    const { corners, sure } = around([clamp((l.at - lean(l, height)) / w, 0, 1), clamp((t.at - lean(t, width)) / h, 0, 1), clamp((r.at + lean(r, height)) / w, 0, 1), clamp((b.at + lean(b, width)) / h, 0, 1)])
-    const long = (a: Point, b: Point) => Math.hypot((a[0] - b[0]) * w, (a[1] - b[1]) * h), ratio = long(corners[0], corners[1]) / long(corners[0], corners[3])
-    return sure === 4 && sound(corners, 0.15) && Math.max(ratio, 1 / ratio) > 1.2 && Math.max(ratio, 1 / ratio) < 2 ? corners : null
-  }
 }
 
 function draw(source: ImageBitmap, long: number): ImageData {
@@ -197,16 +163,45 @@ function straighten(image: ImageData, corners: Point[]): HTMLCanvasElement {
   return canvas
 }
 
-/** 'full': the card fills the photo, nothing to cut; null: its edges are not clear. */
-export async function cropCard(file: Blob, box: Box | null): Promise<Blob | 'full' | null> {
+// ---- what is done to a photo: cut to four corners, then turned ----
+export interface Edit { corners: Point[]; turns: number }   // corners in the photo as taken; turns: quarter turns to the right
+export const WHOLE: Point[] = [[0, 0], [1, 0], [1, 1], [0, 1]]
+export const untouched = (): Edit => ({ corners: WHOLE, turns: 0 })
+const rim = (corners: Point[], width: number) => corners.every(([x, y]) => (x < width || x > 1 - width) && (y < width || y > 1 - width))
+export const isWhole = (edit: Edit) => rim(edit.corners, 0.001)
+
+/** Where the card is; 'full': it fills the photo, nothing to cut; null: its edges are not clear. */
+export async function findCard(file: Blob, box: Box | null = null): Promise<Point[] | 'full' | null> {
+  const bitmap = await createImageBitmap(file)
+  try { const corners = findCorners(draw(bitmap, WORK), box); return corners && rim(corners, 0.015) ? 'full' : corners }
+  finally { bitmap.close() }
+}
+
+/** The photo cut and turned, as a JPEG ready to be stored. */
+export async function applyEdit(file: Blob, edit: Edit): Promise<Blob> {
   const bitmap = await createImageBitmap(file)
   try {
-    const corners = findCorners(draw(bitmap, WORK), box)
-    if (!corners) return null
-    if (corners.every(([x, y]) => (x < 0.015 || x > 0.985) && (y < 0.015 || y > 0.985))) return 'full'
+    const xs = edit.corners.map(p => p[0]), ys = edit.corners.map(p => p[1]), span = (v: number[]) => Math.max(...v) - Math.min(...v)
     // large enough for a result of full size, small enough for a phone's memory
-    const card = Math.max(...corners.map(p => p[0])) - Math.min(...corners.map(p => p[0])), tall = Math.max(...corners.map(p => p[1])) - Math.min(...corners.map(p => p[1]))
-    const needed = OUT / Math.max(card * bitmap.width, tall * bitmap.height) * Math.max(bitmap.width, bitmap.height)
-    return await canvasJpeg(straighten(draw(bitmap, Math.min(4096, needed)), corners))
+    const needed = OUT / Math.max(span(xs) * bitmap.width, span(ys) * bitmap.height) * Math.max(bitmap.width, bitmap.height)
+    return await canvasJpeg(turn(straighten(draw(bitmap, Math.min(4096, needed)), edit.corners), edit.turns))
   } finally { bitmap.close() }
+}
+function turn(source: HTMLCanvasElement, turns: number): HTMLCanvasElement {
+  if (!(turns % 4)) return source
+  const canvas = document.createElement('canvas'), upright = turns % 2 === 0
+  canvas.width = upright ? source.width : source.height; canvas.height = upright ? source.height : source.width
+  const ctx = canvas.getContext('2d')!
+  ctx.translate(canvas.width / 2, canvas.height / 2); ctx.rotate(turns * Math.PI / 2); ctx.drawImage(source, -source.width / 2, -source.height / 2)
+  return canvas
+}
+
+/** A photo chosen for upload: as taken, what is done to it, and the result. */
+export interface Picked { file: File; edit: Edit; blob: Blob; url: string }
+/** Checks a chosen photo; auto: a card found in it is cut out and straightened. */
+export async function pickPhoto(file: File, auto: boolean): Promise<Picked> {
+  let blob = await prepareImage(file), edit = untouched()
+  const corners = auto ? await findCard(file).catch(() => null) : null
+  if (Array.isArray(corners)) { edit = { corners, turns: 0 }; blob = await applyEdit(file, edit) }
+  return { file, edit, blob, url: URL.createObjectURL(blob) }
 }

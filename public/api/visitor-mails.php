@@ -1,7 +1,8 @@
 <?php
 declare(strict_types=1);
 // Mails to the other station, by hand from the card shipping page: what each one did so far (GET), and send one now
-// (POST). Sending again something already sent needs "confirm_resend": the page asks first.
+// (POST), or take a scheduled one off the list (action "cancel"; it can still be sent by hand). Sending again something
+// already sent needs "confirm_resend": the page asks first.
 require __DIR__ . '/../../backend/lib/bootstrap.php';
 require __DIR__ . '/../../backend/lib/visitor-mails.php';
 handle_cors(); header('Cache-Control: no-store'); require_admin();
@@ -18,6 +19,15 @@ try {
     $overview = visitor_mail_overview($pdo, $cardId, $planId);
     $mail = null; foreach ($overview['mails'] as $item) if ($item['kind'] === $kind) $mail = $item;
     if (!$mail) throw new InvalidArgumentException('该记录不适用此邮件。');
+    if (($input['action'] ?? '') === 'cancel') {
+        $s = $pdo->prepare("UPDATE qsl_mail_jobs SET status='skipped',last_error='已取消' WHERE kind=? AND target IN (?,?) AND status='pending'");
+        $s->execute([$kind, 'card:' . ($cardId ?? 0), 'plan:' . ($planId ?? 0)]);
+        if (!$s->rowCount()) json_response(['error' => '此邮件未排定或已开始发送，请刷新。'], 409);
+        // the mailing notice waits in its own table too: back to "not triggered"
+        if ($kind === 'shipping' && $cardId) $pdo->prepare("UPDATE qsl_card_notifications SET status='draft' WHERE card_id=? AND status='scheduled'")->execute([$cardId]);
+        business_audit($pdo, 'visitor_mail_cancel', $cardId ? 'card' : 'plan', (string) ($cardId ?? $planId), ['kind' => $kind]);
+        json_response(['data' => visitor_mail_overview($pdo, $cardId, $planId)]);
+    }
     if ($mail['sent_at'] && ($input['confirm_resend'] ?? false) !== true) json_response(['error' => '此邮件已发送，请确认后再次发送。', 'code' => 'ALREADY_SENT'], 409);
     $target = $cardId ? 'card:' . $cardId : 'plan:' . $planId;
     $result = visitor_mail_send($pdo, $kind, $target, true);

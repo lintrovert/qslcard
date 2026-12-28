@@ -13,7 +13,6 @@ const report = ref<ImportReport | null>(null), message = ref(''), canCommit = re
 function pick(event: Event) { file.value = (event.target as HTMLInputElement).files?.[0] || null; canCommit.value = false; report.value = null; message.value = '' }
 async function run(commit: boolean) {
   if (!file.value) { message.value = t('请选择 CSV 文件。'); return }
-  if (commit && !confirm(t('登记以上收卡记录？'))) return
   canCommit.value = false; working.value = true; report.value = null; message.value = t(commit ? '正在登记' : '正在匹配')
   try {
     const result = await upload('csv', file.value, { action: 'receipts_csv', commit })

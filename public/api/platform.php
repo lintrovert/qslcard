@@ -97,7 +97,7 @@ try {
             if(!$input['enabled'])$pdo->prepare('UPDATE qsl_platform_invites SET revoked=1 WHERE issuer=? AND used_by IS NULL')->execute([$id]);
             $auditDetails=['enabled'=>$input['enabled']];
         }else{
-            if($action==='delete_user'&&($input['confirm_username']??null)!==$user['username'])throw new InvalidArgumentException('请输入账号名称确认删除。');
+            if($action==='delete_user'&&(!is_string($input['confirm_username']??null)||strcasecmp(trim($input['confirm_username']),$user['username'])!==0))throw new InvalidArgumentException('请输入账号名称确认删除。');
             $until=null;
             if($action==='ban'&&($input['until']??'')!==''){
                 $value=$input['until'];$date=is_string($value)?DateTimeImmutable::createFromFormat('!Y-m-d\TH:i',$value,new DateTimeZone('UTC')):false;

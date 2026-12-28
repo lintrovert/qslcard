@@ -165,7 +165,8 @@ const mapSettings = {map_type: 'tianditu_c', tile_url: tianditu, origin_grid: or
         await page.locator('#incomingImages').setInputFiles({name: 'back.png', mimeType: 'image/png', buffer: png});
         await page.click('button[form="cardForm"]');
         await page.waitForFunction(() => document.querySelectorAll('#incomingImageList img').length === 2);
-        assert.equal(images[cards[0].id].length, 2, 'Image uploaded for that record');
+        for (let i = 0; i < 100 && images[cards[0].id].length < 2; i++) await page.waitForTimeout(50);
+        assert.equal(images[cards[0].id].length, 2, 'Saved right after choosing: the photo is still uploaded');
       }
 
       // map settings (Settings → Maps)

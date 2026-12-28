@@ -5,7 +5,7 @@ import { computed, ref } from 'vue'
 import { api } from '@/lib/api'
 import { t } from '@/lib/i18n'
 import { carrierName, detectCarrier, loadTracking, today, tracking } from '@/lib/records'
-import type { Plan, ShipmentCard } from '@/lib/shipments'
+import { shipRecord, type Plan, type ShipmentCard } from '@/lib/shipments'
 import Button from '@/components/ui/Button.vue'
 import DateParts from '@/components/DateParts.vue'
 import Field from '@/components/ui/Field.vue'
@@ -27,7 +27,7 @@ const carriers = computed(() => {
 const numberLabel = computed(() => t(carrier.value === 'cn_letter' ? '平信条码或运单号（选填）' : '运单号（选填）'))
 
 function ship(card: ShipmentCard) {
-  plan = card.plan!; callSign.value = card.call_sign; envelope.value = card.bundle?.qsos.length || 0
+  plan = card.plan || null; callSign.value = card.call_sign; envelope.value = card.bundle?.qsos.length || 0
   // A plan only gets a shipping record when its label is printed; tracking needs that record.
   cardId.value = Number(card.id) > 0 ? Number(card.id) : null
   date.value = today(); carrier.value = 'cn_letter'; number.value = ''; detected.value = ''; error.value = ''
@@ -42,11 +42,13 @@ function onNumber() {
 }
 
 async function submit() {
-  if (busy.value || !plan) return
+  if (busy.value || (!plan && !cardId.value)) return
   busy.value = true
   let shipped = false
   try {
-    await api('/reply-plans.php', { method: 'POST', body: JSON.stringify({ action: 'ship', id: plan.id, revision: plan.revision, sent_date: date.value }) })
+    // a record the owner added without a request has no plan
+    if (!plan) await shipRecord(cardId.value!, date.value)
+    else await api('/reply-plans.php', { method: 'POST', body: JSON.stringify({ action: 'ship', id: plan.id, revision: plan.revision, sent_date: date.value }) })
     shipped = true
     if (cardId.value && tracking.available) {
       await api('/tracking.php', { method: 'POST', body: JSON.stringify({ action: 'save', card_id: cardId.value, carrier: carrier.value, tracking_no: number.value.replace(/\s+/g, '').toUpperCase(), status: 'in_transit' }) })

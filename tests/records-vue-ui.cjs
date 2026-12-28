@@ -81,6 +81,7 @@ async function api(route) {
     await page.click('#newBtn');
     await page.waitForSelector('#callSign');
     assert.equal(await page.locator('#qrBox').count(), 0);
+    assert.equal(await page.locator('#sentYear').count(), 0, 'a new record waits to be mailed'); await page.locator('#recordState input').nth(1).check();
     assert.match(await page.inputValue('#sentYear'), /^\d{4}$/);
     await page.click('button[form="cardForm"]');
     assert.equal(writes.filter(w => w.method === 'POST').length, 0, 'invalid form not sent');

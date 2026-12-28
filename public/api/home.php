@@ -12,7 +12,7 @@ try{
     $pdo=db();$permissions=shipment_request_permissions();
     $log=$permissions['log'];
     // the single-value numbers in one round trip (the site database may be far from this server)
-    $parts=['(SELECT COUNT(*) FROM qsl_cards WHERE incoming_card_received=1) AS received_cards','(SELECT COUNT(*) FROM qsl_qso_receipts WHERE received=1) AS received_qsos'];$params=[];
+    $parts=['(SELECT COUNT(*) FROM qsl_cards WHERE incoming_card_received=1 AND card_kind<>\'item\') AS received_cards','(SELECT COUNT(*) FROM qsl_qso_receipts WHERE received=1) AS received_qsos'];$params=[];
     if($log&&$permissions['requests'])$parts[]='(SELECT COUNT(*) FROM qsl_eqsl_proofs p JOIN qsl_eqsl_targets t ON t.proof_id=p.id WHERE t.approved_at IS NULL) AS eqsl_waiting';
     if($log){$parts[]='(SELECT COUNT(*) FROM qsl_log_qsos WHERE source=?) AS log_qsos';$parts[]='(SELECT MAX(time_on) FROM qsl_log_qsos WHERE source=?) AS log_latest';$params[]=qso_log_key($pdo);$params[]=qso_log_key($pdo);}
     $s=$pdo->prepare('SELECT '.implode(',',$parts));$s->execute($params);$one=$s->fetch(PDO::FETCH_ASSOC);

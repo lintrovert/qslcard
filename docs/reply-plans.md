@@ -20,7 +20,7 @@ LogBook 的“收卡与图片”在勾选收到 QSL 卡后，增加“是否已�
 
 勾选的 QSO 跟随本申请的审核、排期和寄出状态，在列表中不单独显示（本申请那一行显示“一卡 N 个 QSO”或“同封 N 张卡”）。确认实际寄出前日志不变；寄出后这些 QSO 一并在日志中标记已寄卡（`QSL_SENT=Y`），原有申请也一并完成。已寄出的 QSO、已并入其他信封的 QSO、自己带有一并发卡的申请不能勾选。取消勾选会把原有申请恢复成独立申请；没人申请的 QSO 取消勾选后直接移除，已生成的卡片记录保留为普通记录。
 
-**删除**只用于未同意且未寄出的访客申请（含 Eyeball），无法恢复。一并勾选的 QSO 按取消勾选处理。
+**删除**可用于任何阶段的申请，删除前二次确认，无法恢复，见 [统一卡片寄送](unified-shipments.md#删除)。一并勾选的 QSO 按取消勾选处理。
 
 实现：`backend/lib/request-bundles.php`（详情、一并发卡、恢复、删除），`qsl_reply_plans` 新增 `bundle_of`（所属申请）和 `bundle_cards`（one / each），自动迁移；`GET api/shipments.php?details=编号`，`api/reply-plans.php` 新增 `bundle`、`restore`、`delete` 操作（`approve` 可同时带 `bundle`），都写操作记录（不含地址）。测试：`tests/request-details-cases.php`（随 notifications-smoke 运行）和 `tests/request-details-ui.cjs`（模拟接口）。
 

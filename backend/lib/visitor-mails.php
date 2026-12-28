@@ -60,6 +60,8 @@ function visitor_mail_enabled(PDO $pdo, string $kind): bool
 function visitor_mail_schedule(PDO $pdo, string $kind, string $target, ?string $from = null): bool
 {
     if (!visitor_mail_known($kind) || !preg_match('/^(card|plan):[1-9][0-9]*$/D', $target) || !visitor_mail_enabled($pdo, $kind)) return false;
+    require_once __DIR__ . '/shipment-records.php';
+    if (shipment_target_is_item($pdo, $target)) return false;
     $start = $from !== null && strtotime($from . (strlen($from) === 10 ? ' 00:00:00' : '') . ' UTC') ? strtotime($from . (strlen($from) === 10 ? ' 00:00:00' : '') . ' UTC') : time();
     $due = gmdate('Y-m-d H:i:s', max($start + visitor_mail_delay($pdo, $kind) * 86400, 0));
     $s = $pdo->prepare("INSERT IGNORE INTO qsl_mail_jobs (kind,target,due_at,status,created_at) VALUES (?,?,?,'pending',UTC_TIMESTAMP())");

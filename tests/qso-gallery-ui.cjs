@@ -62,10 +62,10 @@ const {chromium} = require('./playwright.cjs');
       assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
       await page.screenshot({path:path.join(os.tmpdir(),`qsl-qso-gallery-${width}-${scheme}.png`),fullPage:true});
       await page.locator('.receipt-photo > button').first().click();await page.locator('.photo-dialog').waitFor({state:'visible'});await page.keyboard.press('Escape');
-      await page.locator('#receiptKind').selectOption('eqsl');assert.equal(await page.locator('#receiptGallery').isVisible(),false);assert.equal(images.length,2);
+      await page.locator('#receiptKind').selectOption('eqsl');assert.equal(await page.locator('#receiptImageCount').textContent(),'0 / 6','eQSL pictures are kept apart from the paper card');assert.ok(await page.locator('#receiptGrid').isHidden());assert.equal(images.length,2);
       await page.locator('#receiptKind').selectOption('paper');assert.equal(await page.locator('#receiptDate').inputValue(),'2026-10-31');
       await page.locator('#receiptMap').click();await page.waitForFunction(()=>document.querySelectorAll('.received-row').length===1);
-      assert.equal(await page.locator('.received-row a:not(.received-locate)').getAttribute('href'),`qso-receipt?qso_id=7&source=${source}`);
+      await page.locator('.received-row .received-edit').click();await page.waitForFunction(()=>document.getElementById('receivedReceipt').open&&document.getElementById('receiptFields')?.disabled===false);assert.equal(new URL(page.url()).pathname,'/received','Edited on this page');await page.click('#receivedReceiptClose');await page.waitForFunction(()=>!document.getElementById('receivedReceipt').open);
       await page.getByRole('link',{name:'地图定位',exact:true}).click();await page.waitForURL(url=>url.pathname==='/card-map'&&url.searchParams.get('card')==='qso:12');   // the card map, focused on this card
       await page.waitForFunction(()=>document.querySelector('.leaflet-popup-content img')?.naturalWidth>0);
       assert.equal(await page.evaluate(()=>markers.length),1);

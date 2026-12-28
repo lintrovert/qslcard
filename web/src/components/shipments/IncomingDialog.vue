@@ -1,27 +1,31 @@
 <script setup lang="ts">
 // Eyeball requests have no QSO, so the other station's card cannot be registered on the QSO receipt page: it is
 // confirmed here, with the date it arrived (today by default), or set back to "not received". Photos of the card are
-// optional (no grid is asked for); once confirmed, the card shows in received cards and the gallery tagged EB.
+// optional (no grid is asked for); once confirmed, the card shows in received cards and the gallery tagged EB. What was
+// received may also turn out to be an item: then it leaves both.
 import { ref } from 'vue'
 import { toast } from 'vue-sonner'
 import { api } from '@/lib/api'
 import { t } from '@/lib/i18n'
 import { prepareImage, today } from '@/lib/records'
-import type { ShipmentCard } from '@/lib/shipments'
+import { kindOf, type Kind } from '@/lib/kinds'
+import { setKind, type ShipmentCard } from '@/lib/shipments'
 import Button from '@/components/ui/Button.vue'
 import DateParts from '@/components/DateParts.vue'
 import NativeDialog from '@/components/ui/NativeDialog.vue'
 import IncomingImages from '@/components/records/IncomingImages.vue'
+import KindField from '@/components/records/KindField.vue'
 
 const emit = defineEmits<{ saved: [] }>()
 const open = ref(false), busy = ref(false), error = ref('')
 const callSign = ref(''), date = ref(''), received = ref(false), mailed = ref('')
 const cardId = ref<number | null>(null), files = ref<File[]>([]), key = ref(0)
 const images = ref<InstanceType<typeof IncomingImages>>()
-let plan: { id: number; revision: number } | null = null
+let plan: { id: number; revision: number } | null = null, row: ShipmentCard | null = null
+const kind = ref<Kind>('eyeball')
 
 function edit(card: ShipmentCard, howMailed = '') {
-  plan = { id: card.plan!.id, revision: card.plan!.revision }
+  plan = card.plan!; row = card; kind.value = kindOf(card)
   callSign.value = card.call_sign; mailed.value = howMailed
   received.value = Number(card.incoming_card_received) === 1
   cardId.value = Number(card.id) > 0 ? Number(card.id) : null
@@ -32,12 +36,15 @@ function edit(card: ShipmentCard, howMailed = '') {
 defineExpose({ edit })
 
 async function save(value: boolean) {
-  if (busy.value || !plan) return
+  if (busy.value || !plan || !row) return
   busy.value = true; error.value = ''
   try {
+    if (kind.value !== kindOf(row)) { await setKind(row, kind.value); row.kind = kind.value }
+    if (kind.value !== 'eyeball') { images.value?.reset(); open.value = false; emit('saved'); return }
     const saved = await api<{ card_id?: number | null }>('/reply-plans.php', { method: 'POST', body: JSON.stringify({ id: plan.id, revision: plan.revision, action: 'incoming', received: value, ...(value ? { received_date: date.value } : {}) }) })
     // photos need the card record, which confirming creates when it is missing
     let uploadError = ''
+    await images.value?.ready()
     if (value && saved.card_id) for (const file of files.value) {
       try {
         const body = new FormData(); body.append('image', await prepareImage(file), 'qsl.jpg')
@@ -57,8 +64,9 @@ async function save(value: boolean) {
     <form id="shipmentIncomingForm" @submit.prevent="save(true)">
       <fieldset :disabled="busy" class="grid gap-4">
         <p v-if="mailed" id="shipmentIncomingMailed" class="rounded-lg bg-muted px-3 py-2.5 text-sm text-muted-foreground">{{ mailed }}</p>
-        <DateParts v-model="date" id-prefix="shipmentIncoming" required :label="t('收到日期')" :labels="[t('收到年份'), t('收到月份'), t('收到日')]" />
-        <div class="grid gap-1">
+        <KindField v-if="received" v-model="kind" id-prefix="shipmentIncoming" :kinds="['eyeball', 'item']" />
+        <DateParts v-if="kind === 'eyeball'" v-model="date" id-prefix="shipmentIncoming" required :label="t('收到日期')" :labels="[t('收到年份'), t('收到月份'), t('收到日')]" />
+        <div v-if="kind === 'eyeball'" class="grid gap-1">
           <IncomingImages :key="key" ref="images" v-model="files" :card-id="received ? cardId : null" :disabled="busy" id-prefix="eyeballIncoming" />
           <p class="text-xs text-muted-foreground">{{ t('可不上传；Eyeball 卡不需要填写网格，收卡记录和图库中标记为 EB。') }}</p>
         </div>

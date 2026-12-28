@@ -107,11 +107,11 @@ function request_details(PDO $pdo,int $id): array {
             'card'=>$card,'member'=>$member,'block'=>request_bundle_block($plan,$qso,$other,$card,$permissions)];
     }
     $cardId=shipment_plan_card($pdo,$plan);$card=null;
-    if($cardId){$s=$pdo->prepare('SELECT id,record_no,status,sent_date,received_date,visitor_message FROM qsl_cards WHERE id=?');$s->execute([$cardId]);$card=$s->fetch()?:null;if($card)$card['id']=(int)$card['id'];}
+    if($cardId){$s=$pdo->prepare('SELECT id,record_no,status,sent_date,received_date,visitor_message,card_kind FROM qsl_cards WHERE id=?');$s->execute([$cardId]);$card=$s->fetch()?:null;if($card)$card['id']=(int)$card['id'];}
     $message=request_message($plan);$review=in_array($plan['origin'],['request','both','eyeball'],true);
     return ['plan'=>reply_public($plan),'qso'=>$plan['qso_id']?($qsos[(int)$plan['qso_id']]??request_plan_qso_view($plan,$names)):null,'station_callsign'=>$names[(int)$plan['station_id']]??'',
         'message'=>$message['message'],'mailed'=>$message['mailed'],'card'=>$card,'related'=>$related,'bundle_cards'=>$plan['bundle_cards']==='each'||!$plan['qso_id']?'each':'one',
-        'can_review'=>$review&&$permissions['requests']&&!$plan['replied'],'can_delete'=>in_array($plan['origin'],['request','eyeball'],true)&&$plan['approval']==='declined'&&!$plan['replied']&&$permissions['requests']];
+        'can_review'=>$review&&$permissions['requests']&&!$plan['replied'],'can_delete'=>$plan['origin']==='receipt'||$permissions['requests'],'kind'=>shipment_kind($plan,$card)];
 }
 
 /** Saves which of the call sign's QSOs go in this request's envelope ($input: cards 'one'|'each', qsos: QSO ids).
@@ -168,16 +168,4 @@ function request_restore(PDO $pdo,array $lead): void {
     if($lead['approval']!=='declined'||$lead['replied']||!in_array($lead['origin'],['request','both','eyeball'],true))throw new ReplyPlanConflict('仅未同意的申请可恢复为待审核。');
     $pdo->prepare("UPDATE qsl_reply_plans SET approval='pending',scheduled=0,replied=0,sync_status='none',sync_error='',revision=revision+1 WHERE id=?")->execute([$lead['id']]);
     request_bundle_follow($pdo,(int)$lead['id']);
-}
-
-/** Deletes a declined request. The other QSOs of its envelope: those added only for it are dropped, joined requests
- *  stand alone again. A card record already made for it stays, as an ordinary record. Runs inside the caller's transaction. */
-function request_delete(PDO $pdo,array $lead): void {
-    if($lead['approval']!=='declined'||$lead['replied']||!in_array($lead['origin'],['request','eyeball'],true))throw new ReplyPlanConflict('仅未同意的申请可删除。');
-    foreach(request_bundle_members($pdo,(int)$lead['id'],true) as $member){
-        if($member['origin']==='extra')$pdo->prepare('DELETE FROM qsl_reply_plans WHERE id=?')->execute([$member['id']]);else request_bundle_release($pdo,$member);
-    }
-    $pdo->prepare('UPDATE qsl_eqsl_replies SET plan_id=NULL WHERE plan_id=?')->execute([$lead['id']]);
-    $pdo->prepare("DELETE FROM qsl_mail_jobs WHERE target=? AND status='pending'")->execute(['plan:'.$lead['id']]);
-    $pdo->prepare('DELETE FROM qsl_reply_plans WHERE id=?')->execute([$lead['id']]);
 }

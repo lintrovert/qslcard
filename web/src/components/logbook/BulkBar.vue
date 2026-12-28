@@ -31,7 +31,7 @@ async function preview() {
   finally { working.value = false }
 }
 async function commit() {
-  if (!previewed.value || !confirm(t('为选中的 QSO 建立寄送记录？'))) return
+  if (!previewed.value) return
   working.value = true; previewed.value = false; message.value = t('正在建立')
   try {
     const r = await api<BulkReport>('/cards-bulk.php', { method: 'POST', body: JSON.stringify(body(true)) })

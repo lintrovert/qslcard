@@ -64,7 +64,7 @@ try {
     $items = $list[1]['data']['items']; $calls = array_column($items, 'call_sign');
     gallery_check($calls === ['JA1PUB', 'BV2QSO'], 'Only received cards, newest month first: ' . json_encode($calls));
     gallery_check($items[0]['month'] === '2026-11' && $items[0]['grid'] === 'PM95' && $items[1]['grid'] === 'PL05' && count($items[0]['images']) === 2, 'Month and 4-char grid only');
-    gallery_check(array_keys($items[0]) === ['call_sign', 'month', 'grid', 'eyeball', 'images'] && $items[0]['eyeball'] === false && array_keys($items[0]['images'][0]) === ['id', 'width', 'height'], 'No extra fields exposed');
+    gallery_check(array_keys($items[0]) === ['call_sign', 'month', 'grid', 'eyeball', 'eqsl', 'images'] && $items[0]['eyeball'] === false && array_keys($items[0]['images'][0]) === ['id', 'width', 'height'], 'No extra fields exposed');
     foreach (['Secret Street', 'secret visitor note', 'SECRET-REC', '2026-11-03', 'PM95AB', 'public_token'] as $secret) gallery_check(!str_contains($list[2], $secret), 'Listing leaks ' . $secret);
     gallery_check($items[0]['images'][0]['id'] === 'c' . $i1 && $items[1]['images'][0]['id'] === 'q' . $q1, 'Opaque public image ids');
 
@@ -97,13 +97,31 @@ try {
         && (int) $pdo->query("SELECT COUNT(*) FROM qsl_gallery_hidden WHERE kind='qso'")->fetchColumn() === 0, 'Hidden mark moved with adopted image');
     gallery_check(gallery_http('gallery.php?image=c' . $moved)[0] === 404, 'Adopted hidden image stays private');
 
+    // eQSL pictures: private until chosen one by one, whatever the rule for the paper cards
+    $logKey = qso_log_key($pdo);
+    $pdo->prepare("INSERT INTO qsl_log_qsos(source,qso_id,station_id,call_sign,time_on,gridsquare,eqsl_rcvd,eqsl_rcvd_date,raw,row_hash) VALUES(?,501,1,'JA9EQ','2026-12-01 10:00:00','PM96ab','Y','2026-12-02 00:00:00','{}',?)")->execute([$logKey, str_repeat('0', 64)]);
+    $eqsl = function (string $tag) use ($pdo, $logKey): int { $pdo->prepare('INSERT INTO qsl_eqsl_images(source,qso_id,image_data,thumbnail,width,height) VALUES(?,501,?,?,640,400)')->execute([$logKey, 'FULL-' . $tag, 'THUMB-' . $tag]); return (int) $pdo->lastInsertId(); };
+    $e1 = $eqsl('E1'); $e2 = $eqsl('E2');
+    gallery_check(!str_contains(gallery_http('gallery.php')[2], 'JA9EQ') && gallery_http('gallery.php?image=e' . $e1)[0] === 404, 'eQSL images private by default');
+    gallery_check(gallery_http('gallery-settings.php', ['action' => 'show', 'image' => 'eqsl:' . $e1], 'POST')[0] === 401, 'Choosing an eQSL requires admin');
+    gallery_check(gallery_http('gallery-settings.php', ['action' => 'show', 'image' => 'eqsl:' . $e1], 'POST', 'gallery-admin')[1]['data']['hidden'] === false, 'One eQSL image made public');
+    $item = array_values(array_filter(gallery_http('gallery.php')[1]['data']['items'], static fn($i) => $i['eqsl']));
+    gallery_check($item === [['call_sign' => 'JA9EQ', 'month' => '2026-12', 'grid' => 'PM96', 'eyeball' => false, 'eqsl' => true, 'images' => [['id' => 'e' . $e1, 'width' => 640, 'height' => 400]]]], 'Only the chosen eQSL image listed: ' . json_encode($item));
+    gallery_check(gallery_http('gallery.php?image=e' . $e1)[2] === 'FULL-E1' && gallery_http('gallery.php?image=e' . $e2)[0] === 404, 'Only the chosen eQSL image served');
+    gallery_check(!str_contains(gallery_http('received.php', null, 'GET', 'gallery-admin')[2], 'eqsl:'), 'The admin list leaves eQSLs out by default');
+    $pdo->exec("UPDATE qsl_log_qsos SET eqsl_rcvd='N' WHERE qso_id=501");
+    gallery_check(gallery_http('gallery.php?image=e' . $e1)[0] === 404 && !str_contains(gallery_http('gallery.php')[2], 'JA9EQ'), 'An eQSL taken back leaves the public page');
+    $pdo->exec("UPDATE qsl_log_qsos SET eqsl_rcvd='Y' WHERE qso_id=501");
+    gallery_http('gallery-settings.php', ['action' => 'hide', 'image' => 'eqsl:' . $e1], 'POST', 'gallery-admin');
+    gallery_check(gallery_http('gallery.php?image=e' . $e1)[0] === 404, 'eQSL image private again');
+
     // Deleting an image clears its hidden mark; closing hides everything again
     gallery_http('card-images.php?id=' . $moved, null, 'DELETE', 'gallery-admin');
     gallery_check((int) $pdo->query("SELECT COUNT(*) FROM qsl_gallery_hidden WHERE kind='card' AND image_id=$moved")->fetchColumn() === 0, 'Deleted image leaves no hidden mark');
     gallery_http('gallery-settings.php', ['action' => 'switch', 'enabled' => false], 'POST', 'gallery-admin');
     gallery_check(gallery_http('gallery.php')[0] === 404 && gallery_http('gallery.php?image=c' . $i1)[0] === 404, 'Closing removes public access');
     $actions = $pdo->query("SELECT action FROM qsl_business_audit WHERE action IN ('settings_gallery','gallery_hide','gallery_show') ORDER BY id")->fetchAll(PDO::FETCH_COLUMN);
-    gallery_check($actions === ['settings_gallery', 'gallery_hide', 'gallery_hide', 'gallery_show', 'settings_gallery'], 'Gallery actions audited: ' . json_encode($actions));
+    gallery_check($actions === ['settings_gallery', 'gallery_hide', 'gallery_hide', 'gallery_show', 'gallery_show', 'gallery_hide', 'settings_gallery'], 'Gallery actions audited: ' . json_encode($actions));
     echo "PASS: public gallery closed by default, admin-only switch and hide/show, only received cards, call sign/month/4-char grid only (no address, message, record number, exact date or token), opaque ids and strict image rules, tenant refused, hidden marks follow adopted images and clear on delete, closing revokes access, audit and cache headers. Isolated DB only.\n";
 } finally {
     if (is_resource($server)) { proc_terminate($server); proc_close($server); }

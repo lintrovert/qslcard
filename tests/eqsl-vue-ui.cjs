@@ -4,8 +4,8 @@ const {chromium}=require('./playwright.cjs');
 const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==','base64');
 (async()=>{const browser=await chromium.launch({headless:true,channel:'chrome'});try{
  for(const [width,theme] of [[1280,'light'],[390,'dark']]){
-  const page=await browser.newPage({locale:'zh-CN',viewport:{width,height:900},colorScheme:theme,locale:'zh-CN'}),errors=[],posts=[];let accept=false;
-  page.on('pageerror',e=>errors.push(e.message));page.on('dialog',d=>accept?d.accept():d.dismiss());
+  const page=await browser.newPage({locale:'zh-CN',viewport:{width,height:900},colorScheme:theme,locale:'zh-CN'}),errors=[],posts=[],asked=[];
+  page.on('pageerror',e=>errors.push(e.message));page.on('dialog',d=>{asked.push(d.message());return d.dismiss();});
   await page.addInitScript(()=>sessionStorage.setItem('qsl_admin_token','fixture'));
   await page.route('**/api/**',r=>{const u=new URL(r.request().url()),name=u.pathname.split('/').pop();
    if(name==='site.php')return r.fulfill({json:{data:{site_name:'T',account_login:true,requests_available:true}}});
@@ -20,9 +20,8 @@ const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42
   assert.match(await page.locator('.eqsl-reply').textContent(),/纸卡回寄：直邮 · 1-2-3 Test/);
   await page.getByRole('button',{name:'查看凭证'}).click();await page.waitForFunction(()=>document.querySelector('#proofList img')?.complete);
   assert.equal(await page.locator('#proofQso3').inputValue(),'55');
-  await page.getByRole('button',{name:'确认eQSL卡收妥'}).click();assert.equal(posts.length,0,'Cancel sends nothing');
-  accept=true;await page.getByRole('button',{name:'确认eQSL卡收妥'}).click();await page.waitForFunction(()=>/已转入卡片寄送/.test(document.getElementById('proofList').textContent));
-  assert.equal(posts.length,1);assert.equal(posts[0].id,3);assert.equal(posts[0].qso_id,55);assert.equal(posts[0].confirm_received,true);assert.match(posts[0].received_date,/^\d{4}-\d{2}-\d{2}$/);
+  assert.match(await page.textContent('#proofList form'),/确认后更新对应 QSO/,'What happens is written beside the button');await page.getByRole('button',{name:'确认eQSL卡收妥'}).click();await page.waitForFunction(()=>/已转入卡片寄送/.test(document.getElementById('proofList').textContent));
+  assert.deepEqual(asked,[]);assert.equal(posts.length,1);assert.equal(posts[0].id,3);assert.equal(posts[0].qso_id,55);assert.equal(posts[0].confirm_received,true);assert.match(posts[0].received_date,/^\d{4}-\d{2}-\d{2}$/);
   assert.ok(await page.getByRole('button',{name:'重新确认收妥'}).isVisible());
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
   await page.screenshot({path:path.join(os.tmpdir(),`qsl-eqsl-${width}-${theme}.png`),fullPage:true});

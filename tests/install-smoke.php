@@ -63,7 +63,7 @@ try {
     ensure(http_call('/public/api/settings.php')[0] === 401, 'Unauthenticated owner address access');
     ensure(http_call('/public/api/settings.php', ['return_address' => 'forged'], '', 'PUT')[0] === 401, 'Unauthenticated settings write');
     ensure(http_call('/public/api/mail-test.php', [])[0] === 401, 'Unauthenticated mail access');
-    [$status, $login] = http_call('/public/api/auth.php', ['username' => 'testadmin', 'password' => $input['admin_password']]);
+    [$status, $login] = http_call('/public/api/auth.php', ['username' => 'TestAdmin', 'password' => $input['admin_password']]);
     ensure($status === 200, 'Login failed'); $token = $login['data']['token'];
     ensure(http_call('/public/api/cards.php', null, $token)[0] === 200, 'Authenticated access failed');
     // ---- session lifetime: not saved = an hour after the last request; saved = 30 days, renewed on use

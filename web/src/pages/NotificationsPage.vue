@@ -111,7 +111,7 @@ function insert() {
   values[el.id] = el.value; el.focus()
 }
 function restoreDefaults() {
-  if (!confirm(t('恢复当前类型的默认模板草稿？保存后才会生效。'))) return
+  if (dirty.value && !confirm(t('当前模板尚未保存，确认恢复默认内容并放弃修改？'))) return
   Object.assign(values, textsOf(defaults)); options.bilingual = defaults.bilingual === true
   status.value = t('已恢复默认草稿，尚未保存')
 }
@@ -135,7 +135,6 @@ async function save() {
 // test mail to the admin address (server rate-limits it)
 const testBusy = ref(false), testStatus = ref('')
 async function sendTest() {
-  if (!confirm(t('向已配置的管理员邮箱发送一封测试邮件？'))) return
   testBusy.value = true; testStatus.value = t('正在发送')
   try {
     const response = await fetch(`${apiBase}/mail-test.php`, { method: 'POST', headers: { 'X-Admin-Token': token() } })

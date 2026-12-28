@@ -136,9 +136,10 @@ function logbook_indicators(PDO $pdo, array $ids): array
     $s = $pdo->prepare("SELECT q.qso_id,q.qsl_rcvd,q.eqsl_rcvd,
         (EXISTS(SELECT 1 FROM qsl_card_qsos l JOIN qsl_card_images i ON i.card_id=l.card_id WHERE l.source=? AND l.qso_id=q.qso_id)
          OR EXISTS(SELECT 1 FROM qsl_qso_receipts r JOIN qsl_qso_images i ON i.receipt_id=r.id WHERE r.source=? AND r.qso_id=q.qso_id)) AS paper_image,
-        EXISTS(SELECT 1 FROM qsl_eqsl_targets t JOIN qsl_eqsl_proofs p ON p.id=t.proof_id WHERE t.source=? AND t.qso_id=q.qso_id AND t.approved_at IS NOT NULL) AS eqsl_image
+        EXISTS(SELECT 1 FROM qsl_eqsl_targets t JOIN qsl_eqsl_proofs p ON p.id=t.proof_id WHERE t.source=? AND t.qso_id=q.qso_id AND t.approved_at IS NOT NULL)
+         OR EXISTS(SELECT 1 FROM qsl_eqsl_images e WHERE e.source=? AND e.qso_id=q.qso_id) AS eqsl_image
         FROM qsl_log_qsos q WHERE q.source=? AND q.qso_id IN ($marks)");
-    $s->execute(array_merge([$key, $key, $key, $key], $ids)); $out = [];
+    $s->execute(array_merge([$key, $key, $key, $key, $key], $ids)); $out = [];
     foreach ($s->fetchAll(PDO::FETCH_ASSOC) as $r) $out[(int) $r['qso_id']] = ['paper_image' => (bool) $r['paper_image'], 'eqsl_image' => (bool) $r['eqsl_image'],
         'paper_received' => in_array($r['qsl_rcvd'], ['Y', 'V'], true), 'eqsl_received' => in_array($r['eqsl_rcvd'], ['Y', 'V'], true), 'errors' => []];
     return $out;
@@ -152,7 +153,8 @@ function logbook_links(PDO $pdo, int $qsoId): array
     if (($card = $s->fetchColumn()) !== false) $links['card_id'] = (int) $card;
     $s = $pdo->prepare('SELECT id FROM qsl_reply_plans WHERE source=? AND qso_id=? LIMIT 1'); $s->execute([$key, $qsoId]);
     if (($plan = $s->fetchColumn()) !== false) $links['plan_id'] = (int) $plan;
-    $s = $pdo->prepare('SELECT COUNT(*) FROM qsl_qso_images i JOIN qsl_qso_receipts r ON r.id=i.receipt_id WHERE r.source=? AND r.qso_id=?'); $s->execute([$key, $qsoId]);
+    $s = $pdo->prepare('SELECT (SELECT COUNT(*) FROM qsl_qso_images i JOIN qsl_qso_receipts r ON r.id=i.receipt_id WHERE r.source=? AND r.qso_id=?) + (SELECT COUNT(*) FROM qsl_eqsl_images WHERE source=? AND qso_id=?)');
+    $s->execute([$key, $qsoId, $key, $qsoId]);
     if (($images = (int) $s->fetchColumn()) > 0) $links['images'] = $images;
     return $links;
 }

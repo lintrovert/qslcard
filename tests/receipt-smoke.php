@@ -142,6 +142,36 @@ try {
     verify((int)$pdo->query('SELECT COUNT(*) FROM `'.$localName.'`.qsl_qso_receipts')->fetchColumn()===0,'Standalone receipt transferred without leftovers');
     $linked=request_test('qso-receipt.php',$change,true);verify($linked[0]===200&&$linked[1]['data']['local_receipt']['type']==='card','Linked QSO reuses card');
     verify(request_test('card-images.php?card_id='.$cardId,null,true,$root.'/proof.png')[0]===201,'Linked images still supported');
+    // pictures of a received eQSL: the upload marks the eQSL received (one already received stays as it is), listed only when asked for
+    $proof=$root.'/proof.png';$eqslUp='card-images.php?eqsl_qso_id=2';$paperBefore=[$qso(2)['qsl_rcvd'],$qso(2)['qsl_rcvd_date']];
+    verify(request_test($eqslUp,null,false,$proof)[0]===401,'eQSL upload requires authentication');
+    verify(request_test('card-images.php?eqsl_qso_id=3',null,true,$proof)[0]===422&&request_test('card-images.php?eqsl_qso_id=0',null,true,$proof)[0]===400,'eQSL upload for a QSO of this log only');
+    $up=request_test($eqslUp,null,true,$proof);verify($up[0]===201&&$up[1]['data']['received']===true&&$up[1]['data']['hidden']===true&&preg_match('/^eqsl:[1-9][0-9]*$/D',$up[1]['data']['id'])===1,'eQSL image saved: '.$up[2]);$eqslId=$up[1]['data']['id'];
+    $r=$qso(2);verify($r['eqsl_rcvd']==='Y'&&str_starts_with((string)$r['eqsl_rcvd_date'],gmdate('Y-m-d'))&&[$r['qsl_rcvd'],$r['qsl_rcvd_date']]===$paperBefore,'Upload marks the eQSL received, not the paper card');
+    $dated=['qso_id'=>2,'confirm_callsign'=>'TEST1','kind'=>'eqsl','received'=>true,'received_date'=>'2026-02-05'];verify(request_test('qso-receipt.php',$dated,true)[0]===200,'eQSL date set by hand');
+    for($i=0;$i<5;$i++){$more=request_test($eqslUp,null,true,$proof);verify($more[0]===201&&$more[1]['data']['received']===false,'Another eQSL image');}
+    verify(str_starts_with((string)$qso(2)['eqsl_rcvd_date'],'2026-02-05'),'An eQSL already received keeps its date');
+    verify(request_test($eqslUp,null,true,$proof)[0]===422,'Six eQSL images at most');
+    $plain=request_test('received.php',null,true);verify(!str_contains($plain[2],'eqsl:'),'eQSLs are not listed by default');
+    $listed=array_column(request_test('received.php?eqsl=1',null,true)[1]['data']['cards'],null,'id');
+    verify(count($listed)===count($plain[1]['data']['cards'])+1&&$listed['eqsl:2']['kind']==='eqsl'&&$listed['eqsl:2']['incoming_grid']==='OM89'&&count($listed['eqsl:2']['images'])===6&&!in_array(false,array_column($listed['eqsl:2']['images'],'hidden'),true),'eQSLs listed when asked for, none public');
+    // an edited picture takes the place of the stored one: same id, same publicity
+    $turned=$root.'/turned.png';$im=imagecreatetruecolor(40,90);imagepng($im,$turned);
+    foreach(['eqsl'=>[$eqslId,'qsl_eqsl_images',(int)substr($eqslId,5)],'card'=>[(string)$pdo->query('SELECT MAX(id) FROM qsl_card_images')->fetchColumn(),'qsl_card_images',(int)$pdo->query('SELECT MAX(id) FROM qsl_card_images')->fetchColumn()]] as $what=>[$imageId,$imageTable,$number]){
+        $countBefore=(int)$pdo->query("SELECT COUNT(*) FROM $imageTable")->fetchColumn();$editPath='card-images.php?id='.urlencode($imageId);
+        verify(request_test($editPath,null,false,$turned)[0]===401,'Editing a picture requires authentication: '.$what);
+        $edit=request_test($editPath,null,true,$turned);$size=getimagesizefromstring(request_test($editPath,null,true)[2]);
+        verify($edit[0]===200&&$edit[1]['data']===['width'=>40,'height'=>90]&&$size[0]===40&&$size[1]===90&&(int)$pdo->query("SELECT height FROM $imageTable WHERE id=$number")->fetchColumn()===90&&(int)$pdo->query("SELECT COUNT(*) FROM $imageTable")->fetchColumn()===$countBefore,'Edited picture replaces the stored one: '.$what.' '.$edit[2]);
+    }
+    verify(request_test('card-images.php?id=eqsl:999999',null,true,$turned)[0]===404&&request_test('card-images.php?id=999999',null,true,$turned)[0]===404&&request_test('card-images.php?id=qso:999999',null,true,$turned)[0]===404,'Only stored pictures can be edited');
+    verify((int)$pdo->query("SELECT COUNT(*) FROM qsl_business_audit WHERE action='image_update'")->fetchColumn()===2,'Edited pictures audited');
+    $eqslPath='card-images.php?id='.urlencode($eqslId);$bytes=request_test($eqslPath.'&size=thumb',null,true);
+    verify(request_test($eqslPath)[0]===401&&$bytes[0]===200&&getimagesizefromstring($bytes[2])[2]===IMAGETYPE_JPEG&&request_test('card-images.php?id=eqsl:999999',null,true)[0]===404,'eQSL image bytes private');
+    verify(count(request_test('qso-receipt.php?qso_id=2',null,true)[1]['data']['eqsl_images'])===6&&logbook_indicators($pdo,[2])[2]['eqsl_image']===true&&logbook_links($pdo,2)['images']===6,'Receipt page, log mark and deletion guard know the eQSL images');
+    verify(request_test('qso-receipt.php',array_replace($dated,['received'=>false]),true)[0]===200&&!str_contains(request_test('received.php?eqsl=1',null,true)[2],'eqsl:')&&count(request_test('qso-receipt.php?qso_id=2',null,true)[1]['data']['eqsl_images'])===6,'An eQSL taken back is not listed and keeps its images');
+    foreach(request_test('qso-receipt.php?qso_id=2',null,true)[1]['data']['eqsl_images'] as $image)verify(request_test('card-images.php?id='.urlencode($image['id']),null,true,null,'DELETE')[1]['data']['deleted']===true,'Delete eQSL image');
+    verify(request_test($eqslPath,null,true)[0]===404&&!isset(logbook_links($pdo,2)['images'])&&logbook_indicators($pdo,[2])[2]['eqsl_image']===false,'No eQSL image left');
+    verify((int)$pdo->query("SELECT COUNT(*) FROM qsl_business_audit WHERE action IN ('image_upload','image_delete') AND entity_id='2' AND details LIKE '%eqsl%'")->fetchColumn()===12,'eQSL images audited');
     $paper=array_replace($input,['qslroute'=>'B']);verify(request_test('oqrs.php',$paper)[0]===200,'Paper request');$stored=$pdo->query("SELECT * FROM qsl_reply_plans WHERE origin='request'")->fetch();verify($stored['band']==='20m'&&$stored['qso_time']==='2025-12-31 16:10:00'&&(int)$stored['qso_id']===1&&$stored['approval']==='pending'&&str_contains($stored['notes'],'Frequency: 14.074 MHz'),'Paper request with UTC time, band and its QSO: '.json_encode($stored));
     require __DIR__.'/reply-plan-cases.php';
     clear_limit();

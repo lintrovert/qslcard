@@ -33,6 +33,15 @@ try{
         business_audit($pdo,'shipment_edit','plan',(string)$id,['call_sign'=>$plan['call_sign'],'fields'=>$changed]);
         $pdo->commit();json_response(['data'=>['saved'=>true]]);
     }
+    if($action==='kind')json_response(['data'=>['revision'=>shipment_set_kind($pdo,$input,$input['kind']??null)]]);
+    if($action==='ship'){$id=$input['card']??null;if(!is_int($id)||$id<1)throw new InvalidArgumentException('记录编号无效。');shipment_ship_card($pdo,$id,$input['sent_date']??null);json_response(['data'=>['saved'=>true]]);}
+    if($action==='delete')json_response(['data'=>['deleted'=>shipment_delete($pdo,$input['items']??null)]]);
+    if($action==='delete_message'){
+        $id=$input['card']??null;if(!is_int($id)||$id<1)throw new InvalidArgumentException('记录编号无效。');
+        $s=$pdo->prepare("UPDATE qsl_cards SET visitor_message='' WHERE id=? AND visitor_message<>''");$s->execute([$id]);
+        if($s->rowCount())business_audit($pdo,'message_delete','card',(string)$id,[]);
+        json_response(['data'=>['deleted'=>$s->rowCount()>0]]);
+    }
     if(!in_array($action,['prepare','print'],true))throw new InvalidArgumentException('操作无效。');
     if($action==='print'&&!is_bool($input['qr']??false))throw new InvalidArgumentException('二维码打印选项无效。');
     $ids=shipment_prepare($pdo,$input['plans']??[],$action==='print');
@@ -40,7 +49,7 @@ try{
     if($action==='print'){
         if(($input['qr']??false)===true&&$permissions['notifications']&&notification_active($pdo)){
             $mailIds=[];
-            foreach($ids as $cardId){$s=$pdo->prepare('SELECT p.replied FROM qsl_reply_cards r JOIN qsl_reply_plans p ON p.id=r.plan_id WHERE r.card_id=?');$s->execute([$cardId]);if((int)$s->fetchColumn()===1)continue;notification_schedule($pdo,$cardId);$mailIds[]=$cardId;}
+            foreach($ids as $cardId){$s=$pdo->prepare('SELECT p.replied FROM qsl_reply_cards r JOIN qsl_reply_plans p ON p.id=r.plan_id WHERE r.card_id=?');$s->execute([$cardId]);if((int)$s->fetchColumn()===1||shipment_target_is_item($pdo,'card:'.$cardId))continue;notification_schedule($pdo,$cardId);$mailIds[]=$cardId;}
             register_shutdown_function(static function()use($pdo,$mailIds){if(function_exists('fastcgi_finish_request'))fastcgi_finish_request();foreach($mailIds as $cardId){try{notification_dispatch($pdo,$cardId);}catch(Throwable $e){error_log('Shipment notification requires retry');}}});
         }
         foreach($input['plans'] as $plan)reply_dispatch_after_response($pdo,$plan['id']);

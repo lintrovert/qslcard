@@ -97,7 +97,7 @@ export function create(card: LabelCard, options: Partial<LabelSettings> & { test
 const addressLayouts = [{ from: 12, to: 8, line: 1.5, gap: 1, blank: true }, { from: 10, to: 6, line: 1.2, gap: 0.4, blank: false }]
 
 /** Address label; the card ID below the address can be left out (`cardId: false`). */
-export function createAddress(card: LabelCard, options: Partial<LabelSettings> & { kind?: 'return'; returnAddress?: string; cardId?: boolean }, host: HTMLElement): HTMLElement {
+export function createAddress(card: LabelCard, options: Partial<LabelSettings> & { kind?: 'return'; returnAddress?: string; cardId?: boolean; language?: PrintLanguage }, host: HTMLElement): HTMLElement {
   const { width, height, offsetX, offsetY } = settings(options.width, options.height, options.dpi, options.offsetX ?? 0, options.offsetY ?? 0)
   const returning = options.kind === 'return'
   const raw = returning ? options.returnAddress : card.address
@@ -111,7 +111,7 @@ export function createAddress(card: LabelCard, options: Partial<LabelSettings> &
   content.style.paddingBlock = '0.1em'   // tight lines are lower than the font's own box: room for the first and last one
   const address = raw.trim().replace(/\r\n?/g, '\n').replace(/\t/g, ' ')
   const body = text('div', address, 'address-label-body')
-  content.append(text('div', returning ? 'FROM / 回邮地址' : `TO / ${card.call_sign || ''}`, 'address-label-heading'), body)
+  content.append(text('div', returning ? 'FROM / 回邮地址' : printText(labelLanguage(card, options.language), 'to') + (card.call_sign || ''), 'address-label-heading'), body)
   if (options.cardId !== false) content.append(text('div', identity, 'address-label-reference'))
   label.append(content); host.append(label)
   const fits = () => {

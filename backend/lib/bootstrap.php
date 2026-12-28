@@ -338,6 +338,8 @@ function card_public_shape(array $card): array
         'status' => $card['status'],
         'incoming_card_received' => (bool) $card['incoming_card_received'],
     ];
+    // an item is no card exchange: nothing is asked back
+    if (($card['card_kind'] ?? '') === 'item') return $result + ['item' => true];
     if ($card['status'] === 'received' && !empty($card['received_date']) && !$result['incoming_card_received']) {
         $override = trim((string) ($card['return_address'] ?? ''));
         $result['return_address'] = $override !== '' ? $override : owner_return_address();

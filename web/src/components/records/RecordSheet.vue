@@ -7,8 +7,10 @@ import { Trash2 } from 'lucide-vue-next'
 import { api } from '@/lib/api'
 import { t } from '@/lib/i18n'
 import { loadTracking, type Card, type QsoPrefill } from '@/lib/records'
+import { deletion } from '@/lib/shipments'
 import Button from '@/components/ui/Button.vue'
 import Sheet from '@/components/ui/Sheet.vue'
+import DeleteDialog from '@/components/DeleteDialog.vue'
 import RecordEditor from './RecordEditor.vue'
 
 const emit = defineEmits<{ changed: []; plan: [planId: number | string] }>()
@@ -41,16 +43,14 @@ async function onSaved(saved: Card) {
   } catch (error) { toast.error((error as Error).message) }
 }
 function onUpdated(updated: Card) { editor.value.card = updated; emit('changed') }
-async function remove() {
+const deleter = ref<InstanceType<typeof DeleteDialog>>()
+function remove() {
   const card = editor.value.card
-  if (!card || !confirm(t('确定删除此 QSL 记录？'))) return
-  editor.value.busy = true
-  try {
-    await api(`/cards.php?id=${encodeURIComponent(card.id)}`, { method: 'DELETE' })
-    toast.success(t('记录已删除。'))
-    editor.value.open = false; emit('changed')
-  } catch (error) { toast.error((error as Error).message) }
-  finally { editor.value.busy = false }
+  if (!card) return
+  deleter.value?.ask({
+    ...deletion([{ ...card, plan: null }]),
+    run: async () => { await api(`/cards.php?id=${encodeURIComponent(card.id)}`, { method: 'DELETE' }); toast.success(t('记录已删除。')); editor.value.open = false; emit('changed') },
+  })
 }
 </script>
 
@@ -72,4 +72,5 @@ async function remove() {
       <Button type="submit" form="cardForm" :disabled="editor.busy">{{ t('保存') }}</Button>
     </template>
   </Sheet>
+  <DeleteDialog id="recordDelete" ref="deleter" />
 </template>

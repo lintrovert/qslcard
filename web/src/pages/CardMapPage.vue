@@ -6,6 +6,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { RouterLink, useRoute } from 'vue-router'
 import { Globe2, Grid3x3, Image as ImageIcon, LocateFixed, MapPin, RefreshCw, Search } from 'lucide-vue-next'
 import { api } from '@/lib/api'
+import { receivedPath, useEqslShown } from '@/lib/eqsl-shown'
 import { language, t } from '@/lib/i18n'
 import { createBaseMap, labelStation, loadMapLibraries, w, type Leaflet, type MapSettings } from '@/lib/maps'
 import { photo } from '@/lib/records'
@@ -15,13 +16,13 @@ import PhotoViewer from '@/components/PhotoViewer.vue'
 import { control } from '@/components/ui/control'
 
 interface Image { id: number | string; width?: number; height?: number; hidden?: boolean }
-interface Received { id: number | string; eyeball?: boolean; call_sign: string; incoming_grid?: string | null; incoming_received_at?: string | null; images: Image[] }
+interface Received { id: number | string; kind?: string; eyeball?: boolean; call_sign: string; incoming_grid?: string | null; incoming_received_at?: string | null; images: Image[] }
 interface Payload { cards: Received[]; origin_grid?: string; map: MapSettings }
 
 const route = useRoute()
 const cards = ref<Received[]>([])
 const loading = ref(true), loadError = ref(''), mapError = ref('')
-const search = ref(''), showGrid = ref(true)
+const search = ref(''), showGrid = ref(true), eqslShown = useEqslShown(), switching = ref(false)
 const mapEl = ref<HTMLElement>()
 
 const center = (grid?: string | null) => (w.QslGrid ? w.QslGrid.center(grid) : null)
@@ -46,7 +47,7 @@ function photoButton(card: Received, index: number) {
 }
 function popup(card: Received) {
   const box = document.createElement('div'); box.className = 'qsl-map-popup'
-  box.append(text('strong', card.call_sign), text('p', card.incoming_grid || ''))
+  box.append(text('strong', card.call_sign + (card.kind === 'eqsl' ? ' · eQSL' : '')), text('p', card.incoming_grid || ''))
   box.append(card.images.length ? photoButton(card, 0) : text('p', t('尚未上传图片')))
   box.append(text('p', card.incoming_received_at?.slice(0, 10) || t('收卡日期未填写')))
   return box
@@ -121,7 +122,7 @@ watch(language, () => labelStation(origin, t('台站位置')))
 async function load() {
   loading.value = true; loadError.value = ''
   try {
-    const [data] = await Promise.all([api<Payload>('/received.php', { cache: 'no-store' }), loadMapLibraries()])
+    const [data] = await Promise.all([api<Payload>(receivedPath(), { cache: 'no-store' }), loadMapLibraries()])
     cards.value = Array.isArray(data?.cards) ? data.cards : []
     homeGrid = w.QslGrid.center(data.origin_grid) ? data.origin_grid! : 'OM89XP'
     loading.value = false
@@ -131,6 +132,14 @@ async function load() {
     if (!wanted || !focusCard(wanted)) fitAll()
   } catch (error) { loadError.value = (error as Error).message }
   finally { loading.value = false }
+}
+// 显示 eQSL: other markers on the same map, where the user is looking
+async function switchEqsl() {
+  if (!map) return load()
+  switching.value = true; loadError.value = ''
+  try { const data = await api<Payload>(receivedPath(), { cache: 'no-store' }); cards.value = Array.isArray(data?.cards) ? data.cards : []; map.closePopup(); renderMap() }
+  catch (error) { eqslShown.value = !eqslShown.value; loadError.value = (error as Error).message }
+  finally { switching.value = false }
 }
 onMounted(load)
 onBeforeUnmount(() => { map?.remove(); map = null })
@@ -148,6 +157,9 @@ onBeforeUnmount(() => { map?.remove(); map = null })
         </label>
         <label class="map-grid-toggle flex cursor-pointer items-center gap-2 rounded-md px-2 py-1 text-sm text-muted-foreground hover:bg-accent">
           <input id="mapGrid" v-model="showGrid" type="checkbox" class="size-4 accent-primary"><Grid3x3 class="size-4" />{{ t('网格') }}
+        </label>
+        <label class="flex cursor-pointer items-center gap-2 rounded-md px-2 py-1 text-sm text-muted-foreground hover:bg-accent">
+          <input id="mapEqsl" v-model="eqslShown" type="checkbox" class="size-4 accent-primary" :disabled="loading || switching" @change="switchEqsl">{{ t('显示 eQSL') }}
         </label>
         <Button id="mapHome" variant="ghost" size="icon" class="size-8" :title="t('台站位置')" :aria-label="t('台站位置')" @click="goHome"><LocateFixed /></Button>
         <Button id="mapAll" variant="outline" size="sm" @click="fitAll"><Globe2 />{{ t('全局概览') }}</Button>

@@ -19,10 +19,10 @@ function recovery_target(PDO $pdo, string $identifier, bool $byOwner = false, bo
 {
     $root = $GLOBALS['platform_root_config'];
     $app = $root['app']; $database = $root['db']['database']; $owner = 'root';
-    if (($byOwner && $identifier !== 'root') || (!$byOwner && $identifier !== ($app['admin_username'] ?? ''))) {
+    if (($byOwner && $identifier !== 'root') || (!$byOwner && strcasecmp($identifier, $app['admin_username'] ?? '') !== 0)) {
         $stmt = $pdo->prepare('SELECT * FROM ' . recovery_root_table('qsl_platform_users') . ' WHERE ' . ($byOwner ? 'id' : 'username') . '=? FOR UPDATE');
         $stmt->execute([$identifier]); $user = $stmt->fetch(PDO::FETCH_ASSOC);
-        if (!$user || (!$byOwner && !hash_equals($user['username'], $identifier))) return null;
+        if (!$user || (!$byOwner && strcasecmp($user['username'], $identifier) !== 0)) return null;
         $expiredBan = $user['status'] === 'banned' && $user['ban_until'] && strtotime($user['ban_until'] . ' UTC') <= time();
         if ($user['status'] !== 'active' && !$expiredBan && !($includeBanned && $user['status']==='banned')) return null;
         if (!preg_match('/^qsl_u_[a-f0-9]{32}$/D', $user['database_name'] ?? '')) return null;

@@ -59,7 +59,8 @@ try {
     $username = $input['username'] ?? '';
     $password = $input['password'] ?? '';
     $validPassword = is_string($password) && strlen($password) <= 72 && password_verify($password, $account['password_hash']);
-    if (!is_string($username) || !hash_equals($app['admin_username'], $username) || !$validPassword) {
+    // account names are not case-sensitive; passwords are
+    if (!is_string($username) || strcasecmp($app['admin_username'], trim($username)) !== 0 || !$validPassword) {
         $failures = (int) $attempt['blocked_until'] > 0 ? 1 : (int) $attempt['failures'] + 1;
         $stmt = $pdo->prepare('UPDATE admin_login_attempts SET failures=?,blocked_until=? WHERE client_hash=?');
         $stmt->execute([$failures, $failures >= 5 ? time() + 900 : 0, $client]);

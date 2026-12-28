@@ -28,7 +28,6 @@ async function run(label: string, action: () => Promise<string>) {
 }
 const initKey = () => run('正在生成', async () => { backup.state = await request({ action: 'init_key' }); return t('备份密钥已生成。请尽快通过 SSH 复制到离线安全位置。') })
 function create() {
-  if (!confirm(t('备份期间站点将短暂进入维护状态。确定开始备份？'))) return
   void run('正在备份并校验，请勿关闭页面', async () => { const d = await request({ action: 'create' }); backup.state = d; return t('备份完成并已校验：{0} 行。', [d.result?.rows]) })
 }
 const verify = (item: Backup) => run('正在校验', async () => { const d = await request({ action: 'verify', name: item.name }); backup.state = d; return t('校验通过：{0} 行。', [d.result?.rows]) })

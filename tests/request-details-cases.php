@@ -28,7 +28,7 @@ verify_notice(notice_http('shipments.php?details='.$leadId,null,'GET',false)[0]=
 $details=notice_http('shipments.php?details='.$leadId);verify_notice($details[0]===200,'Details readable: '.$details[2]);$d=$details[1]['data'];
 verify_notice($d['qso']['qso_id']===401&&$d['qso']['freq']==='14.074'&&$d['qso']['rst_sent']==='59'&&$d['qso']['rst_rcvd']==='57'&&$d['qso']['grid']==='PM74'&&$d['station_callsign']==='BA1TEST','Details show the requested QSO from the log');
 verify_notice($d['message']==='Thanks for the QSO 73'&&$d['plan']['address']==='Bundle street 5'&&$d['plan']['email']==='bundle@example.test','Details show address, e-mail and the message');
-verify_notice($d['can_review']===true&&$d['can_delete']===false&&!isset($d['requests']),'Details name the allowed actions');
+verify_notice($d['can_review']===true&&$d['can_delete']===true&&!isset($d['requests']),'Details name the allowed actions');
 $related=array_column($d['related'],null,'qso_id');$keys=array_keys($related);sort($keys);
 verify_notice($keys===[402,403,404],'Related QSOs: the call sign in this account\'s log, without the request itself: '.json_encode($keys));
 verify_notice($related[402]['block']===''&&$related[403]['block']===''&&$related[404]['block']==='sent'&&$related[403]['freq']==='21.25'&&$related[403]['freq_rx']==='21.3'&&$related[402]['qsl_rcvd']==='Y','Related QSOs: mailed ones blocked, split frequency and received card shown');
@@ -81,12 +81,12 @@ $homeMatches('envelope mailed');
 // restore and delete: another request joins the envelope, the envelope is declined, restored, declined, deleted
 $del=$planOf(410);$delId=(int)$del['id'];
 verify_notice($envelope($delId,'one',[411])[0]===200&&(int)$planOf(411)['bundle_of']===$delId&&$planOf(411)['origin']==='request','Another request joins the envelope and stays a request');
-verify_notice($act($delId,['action'=>'restore'])[0]===409&&$act($delId,['action'=>'delete'])[0]===409,'Only declined requests can be restored or deleted');
+verify_notice($act($delId,['action'=>'restore'])[0]===409,'Only declined requests can be restored');
 verify_notice($act($delId,['action'=>'decline'])[0]===200&&$planOf(411)['approval']==='declined','Declining declines the envelope');
 $d=notice_http('shipments.php?details='.$delId)[1]['data'];verify_notice($d['can_delete']===true&&$d['message']==='Please QSL','Declined request may be deleted');
 verify_notice($act($delId,['action'=>'restore'])[0]===200&&$planOf(410)['approval']==='pending'&&$planOf(411)['approval']==='pending','Restore returns the envelope to review');
 verify_notice($act($delId,['action'=>'decline'])[0]===200,'Declined again');
-$r=$act($delId,['action'=>'delete']);verify_notice($r[0]===200&&$r[1]['data']===['deleted'=>true],'Declined request deleted: '.$r[2]);
+$r=notice_http('shipments.php',['action'=>'delete','items'=>[['plan'=>$delId,'revision'=>(int)$planOf(410)['revision']]]],'POST');verify_notice($r[0]===200&&$r[1]['data']===['deleted'=>1],'Declined request deleted: '.$r[2]);
 $k=$planOf(411);verify_notice(!$planOf(410)&&$k&&$k['bundle_of']===null&&$k['approval']==='declined','Deleted; the joined request stands alone again');
 $homeMatches('after delete');
 

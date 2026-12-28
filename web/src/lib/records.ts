@@ -9,7 +9,7 @@ export interface Card {
   sent_date: string | null; received_date: string | null; address: string; return_address: string | null
   incoming_card_received: number | string | boolean; incoming_received_at: string | null; incoming_grid: string | null
   visitor_message: string | null; public_token: string; tenant_id?: string | null
-  qso_id: number | string | null; reply_plan_id?: number | string | null
+  qso_id: number | string | null; reply_plan_id?: number | string | null; kind?: string; card_kind?: string
   tracking_carrier?: string | null; tracking_no?: string | null; tracking_status?: string | null
   notification_status?: string | null; notification_email?: string | null; notification_error?: string | null; notification_sent_at?: string | null
 }
@@ -80,6 +80,15 @@ export function photo(id: number | string, size: 'thumb' | 'full'): Promise<stri
   }
   return photos.get(key)!
 }
+/** The stored picture itself, to be edited. */
+export const photoFile = (id: number | string) => blob(`/card-images.php?id=${encodeURIComponent(id)}&size=full`)
+/** Puts an edited picture in the place of a stored one. */
+export async function replacePhoto(id: number | string, image: Blob): Promise<{ width: number; height: number }> {
+  const form = new FormData(); form.append('image', image, 'qsl.jpg')
+  const size = await api<{ width: number; height: number }>(`/card-images.php?id=${encodeURIComponent(id)}`, { method: 'POST', body: form })
+  for (const key of [`${id}:thumb`, `${id}:full`]) { photos.get(key)?.then(URL.revokeObjectURL).catch(() => {}); photos.delete(key) }
+  return size
+}
 window.addEventListener('pagehide', () => { for (const task of photos.values()) task.then(URL.revokeObjectURL).catch(() => {}); photos.clear() })
 
 /** ≤ 1.8 MB, whatever quality that takes. */
@@ -91,8 +100,10 @@ export async function canvasJpeg(canvas: HTMLCanvasElement): Promise<Blob> {
   return result
 }
 
-// Uploads are re-encoded as JPEG (max 2400 px, ≤ 1.8 MB) before they leave the browser.
+// Uploads are re-encoded as JPEG (max 2400 px, ≤ 1.8 MB) before they leave the browser; what is ready goes as it is.
+export const readyImages = new WeakSet<Blob>()
 export async function prepareImage(file: File, maxMb = 8): Promise<Blob> {
+  if (readyImages.has(file)) return file
   if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type) || file.size > maxMb * 1024 * 1024) throw new Error(t('请选择不超过 {0}MB 的 JPEG、PNG 或 WebP 图片。', [maxMb]))
   const bitmap = await createImageBitmap(file)
   try {

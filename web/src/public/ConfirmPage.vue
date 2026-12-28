@@ -14,7 +14,7 @@ interface Tracking {
   // live: the owner lets visitors see current tracking; otherwise this is the owner's last manual lookup (a snapshot)
   live?: boolean; updated_at?: string | null; events?: { occurred_at: string; description: string; location?: string }[]
 }
-interface Card { call_sign: string; record_no: string; sent_date?: string; status: string; received_date?: string | null; incoming_card_received?: boolean; return_address?: string; tracking?: Tracking | null }
+interface Card { call_sign: string; record_no: string; sent_date?: string; status: string; received_date?: string | null; incoming_card_received?: boolean; item?: boolean; return_address?: string; tracking?: Tracking | null }
 
 const token = new URLSearchParams(location.search).get('token') || ''
 const card = ref<Card | null>(null), loadError = ref(''), message = ref(''), busy = ref(false), result = ref(''), failed = ref(false)
@@ -33,7 +33,8 @@ const tracking = computed(() => {
   return { heading: t('物流信息'), link: t('查看物流'), url: info.url || '', lines, note, snapshot: !info.live, events: info.events || [] }
 })
 const confirmed = computed(() => card.value?.status === 'received' && !!card.value.received_date)
-const showAddress = computed(() => confirmed.value && !card.value?.incoming_card_received)
+// an item asks for no card in return
+const showAddress = computed(() => confirmed.value && !card.value?.incoming_card_received && !card.value?.item)
 
 async function call(options: RequestInit = {}) {
   return publicApi<Card>('public.php', { ...options, query: { token }, tenant: true })

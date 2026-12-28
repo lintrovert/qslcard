@@ -19,6 +19,7 @@ export interface ShipmentCard {
   incoming_card_received?: number | string | boolean; incoming_received_at?: string | null; incoming_grid?: string | null
   address?: string | null; return_address?: string | null; visitor_message?: string | null; qso_id?: number | string | null
   postal_code?: string; postcode?: string; plan?: Plan | null; bundle?: Bundle
+  kind?: string; kind_fixed?: boolean   // what it mails (lib/kinds.ts); fixed: it belongs to a QSO
   notification_email?: string | null; notification_status?: string | null; notification_error?: string | null
   notification_stale?: boolean | number | null; notification_unavailable?: boolean
   notification_sent_at?: string | null; notification_attempted_at?: string | null; notification_attempts?: number | null
@@ -166,11 +167,12 @@ document.addEventListener('visibilitychange', () => {
 })
 window.addEventListener('pagehide', stopMailWatch)
 
-// Send / continue / retry one card's notice (asks first; uncertain results need explicit consent).
-export async function sendNotice(card: ShipmentCard) {
+// Send / continue / retry one card's notice. ask: from the list, where the address is not in view, the first sending is
+// asked about; an uncertain result always needs explicit consent.
+export async function sendNotice(card: ShipmentCard, ask = true) {
   const choice = mailAction(card, store.mailEnabled), key = card.id
   if (!choice || store.mailBusy.size || store.notificationBusy || store.printing) return
-  if (!confirm(choice.confirm ? t('发送结果不确定。请先核查收件箱及邮件服务日志；确认再次发送可能产生重复邮件，是否继续？') : t('向 {0} 发送寄卡通知？', [card.notification_email]))) return
+  if ((ask || choice.confirm) && !confirm(choice.confirm ? t('发送结果不确定。请先核查收件箱及邮件服务日志；确认再次发送可能产生重复邮件，是否继续？') : t('向 {0} 发送寄卡通知？', [card.notification_email]))) return
   let feedback: Text = null
   store.mailBusy.add(key)
   try {
@@ -258,6 +260,34 @@ export async function prepare(cards: ShipmentCard[], action: 'prepare' | 'print'
 }
 export const planAction = (card: ShipmentCard, action: 'approve' | 'decline' | 'sync') => post('/reply-plans.php', { id: card.plan!.id, revision: card.plan!.revision, action })
 
+// ---- any record, with or without a request (shipment-records.php) ----
+const target = (card: ShipmentCard) => (card.plan ? { plan: card.plan.id, revision: card.plan.revision } : { card: Number(card.id) })
+/** Changes what the record mails; the plan at hand gets its new revision. */
+export async function setKind(card: ShipmentCard, kind: string) {
+  const { revision } = await post<{ revision: number | null }>('/shipments.php', { action: 'kind', ...target(card), kind })
+  if (card.plan && revision) card.plan.revision = revision
+}
+export const shipRecord = (id: number, date: string) => post('/shipments.php', { action: 'ship', card: id, sent_date: date })
+export const deleteRecords = (cards: ShipmentCard[]) => post<{ deleted: number }>('/shipments.php', { action: 'delete', items: cards.map(target) })
+export const deleteMessage = (id: number) => post('/shipments.php', { action: 'delete_message', card: id })
+
+/** What the delete window says about these records. A received card belongs to its QSO and stays with it; without a QSO it goes. */
+export function deletion(cards: ShipmentCard[]) {
+  const one = cards.length === 1 ? cards[0] : null
+  const linked = (card: ShipmentCard) => !!(card.kind_fixed || card.qso_id || card.plan?.qso_id)
+  const requests = cards.filter(card => card.plan && card.plan.origin !== 'receipt').length
+  const envelope = cards.reduce((sum, card) => sum + (card.bundle?.qsos.filter(q => q.origin === 'extra').length || 0), 0)
+  const received = cards.filter(card => Number(card.incoming_card_received) === 1 && !linked(card)).length
+  const goes = [t('寄送记录：收件地址、物流信息、寄卡通知和访客留言')]
+  if (requests) goes.push(one ? t('访客提交的申请') : t('访客提交的申请（{0} 条）', [requests]))
+  if (envelope) goes.push(t('同一信封中另外 {0} 个 QSO 的寄送安排', [envelope]))
+  if (received) goes.push(one ? t('对方来卡的登记和图片') : t('无 QSO 记录的对方来卡登记和图片（{0} 条）', [received]))
+  return {
+    title: t('删除寄送记录'), subject: one ? [one.call_sign, one.record_no || (one.plan ? t('申请 #{0}', [one.plan.id]) : '')].filter(Boolean).join(' · ') : t('已选 {0} 条记录', [cards.length]),
+    goes, several: !one, stays: cards.some(linked) ? t('日志中的 QSO、已收到的来卡及图片保留；已寄出的卡片在日志中仍标记为已寄卡。') : '',
+  }
+}
+
 // ---- request details (request-bundles.php) ----
 export interface DetailQso {
   qso_id: number; call_sign: string; time: string; band: string; mode: string; submode: string; freq: string; freq_rx: string; rst_sent: string; rst_rcvd: string; grid: string
@@ -274,10 +304,10 @@ export interface RequestDetails {
   qso: DetailQso | null; station_callsign: string; message: string; mailed: string
   card: { id: number; record_no: string; status: string; sent_date: string | null; received_date: string | null; visitor_message: string | null } | null
   related: RelatedQso[]; bundle_cards: 'one' | 'each'
-  can_review: boolean; can_delete: boolean
+  can_review: boolean; can_delete: boolean; kind?: string
 }
 export const requestDetails = (planId: number) => api<RequestDetails>('/shipments.php?details=' + planId, { cache: 'no-store' })
-export type DetailAction = 'approve' | 'decline' | 'restore' | 'delete' | 'bundle'
+export type DetailAction = 'approve' | 'decline' | 'restore' | 'bundle'
 export const detailAction = (plan: Plan, action: DetailAction, bundle?: { cards: 'one' | 'each'; qsos: number[] }) =>
   post('/reply-plans.php', { id: plan.id, revision: plan.revision, action, ...(bundle ? { bundle } : {}) })
 

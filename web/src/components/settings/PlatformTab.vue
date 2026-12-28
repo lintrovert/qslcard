@@ -60,11 +60,12 @@ async function createUser(event: Event) {
   if (result) { Object.assign(newUser, { callsign: '', username: '', password: '', email: '' }); (event.target as HTMLFormElement).reset() }
 }
 async function createInvite() { const result = await act({ action: 'invite' }) as { code?: string } | undefined; if (result?.code) inviteCode.value = result.code }
-function inviteAction(label: string, input: Record<string, unknown>) { if (confirm(t('确认{0}？', [t(label)]))) void act(input) }
 
 const inviteState = (invite: Invite) => (Number(invite.deleted) ? '已删除' : Number(invite.banned) ? '已封禁' : Number(invite.revoked) ? '已废弃' : invite.used_by ? '已使用'
   : Date.parse(invite.expires_at.replace(' ', 'T') + 'Z') < Date.now() ? '已过期' : !Number(data.value?.invites_enabled) ? '全局暂停' : '可用')
 const stateTone = (state: string) => (state === '可用' ? 'bg-success/15 text-success' : state === '已使用' ? 'bg-primary/12 text-primary' : 'bg-muted text-muted-foreground')
+// a code somebody may still be about to use is asked about; one that no longer works is not
+function inviteAction(label: string, invite: Invite, action: string) { if (inviteState(invite) !== '可用' || confirm(t('确认{0}？', [t(label)]))) void act({ action, token_hash: invite.token_hash }) }
 // sign-up address to hand to new members
 const registerUrl = new URL('/register', location.origin).href
 const copied = ref(false)
@@ -103,7 +104,7 @@ const heading = 'flex items-center gap-2 text-sm font-semibold'
           <form :class="card" @submit.prevent="act(settings.quota(), ['quota'])">
             <h2 :class="heading"><HardDrive class="size-4 text-muted-foreground" />{{ t('图片存储配额') }}</h2>
             <Field :label="t('成员默认配额（MB，0 表示不限）')" for="defaultQuota" :dirty="edits.dirty('quota')" :save="() => saveItem('quota')"><Input id="defaultQuota" v-model="policy.quota" type="number" min="0" max="1048576" step="1" required /></Field>
-            <p class="text-xs leading-relaxed text-muted-foreground">{{ t('统计范围为 QSL 卡图片、QSO 收卡图片和 eQSL 凭证，系统管理员自己的站点不限。达到上限后，成员无法上传图片，访客无法提交 eQSL 凭证。') }}</p>
+            <p class="text-xs leading-relaxed text-muted-foreground">{{ t('统计范围为 QSL 卡图片、QSO 收卡图片、eQSL 图片和 eQSL 凭证，系统管理员自己的站点不限。达到上限后，成员无法上传图片，访客无法提交 eQSL 凭证。') }}</p>
             <div><Button type="submit">{{ t('保存默认配额') }}</Button></div>
           </form>
         </div>
@@ -144,11 +145,11 @@ const heading = 'flex items-center gap-2 text-sm font-semibold'
             </div>
             <p class="text-xs text-muted-foreground [overflow-wrap:anywhere]">{{ t('{0} · 生成者：{1} {2} · 注册者呼号：{3} · 到期：{4} UTC', [t(inviteState(invite)), invite.issuer_name || invite.issuer, invite.issuer_callsign || '', invite.recipient_callsign || t('未使用'), invite.expires_at]) }}</p>
             <div v-if="!Number(invite.deleted)" class="flex flex-wrap items-end gap-2">
-              <Button variant="outline" size="sm" @click="inviteAction('废弃', { action: 'revoke_invite', token_hash: invite.token_hash })">{{ t('废弃') }}</Button>
-              <Button variant="ghost" size="sm" class="text-destructive hover:bg-destructive/10 hover:text-destructive" @click="inviteAction('删除邀请码', { action: 'delete_invite', token_hash: invite.token_hash })">{{ t('删除邀请码') }}</Button>
+              <Button variant="outline" size="sm" @click="inviteAction('废弃', invite, 'revoke_invite')">{{ t('废弃') }}</Button>
+              <Button variant="ghost" size="sm" class="text-destructive hover:bg-destructive/10 hover:text-destructive" @click="inviteAction('删除邀请码', invite, 'delete_invite')">{{ t('删除邀请码') }}</Button>
               <template v-if="data?.is_admin">
                 <Button v-if="Number(invite.banned)" variant="outline" size="sm" @click="act({ action: 'unban_invite', token_hash: invite.token_hash })">{{ t('解除封禁') }}</Button>
-                <Button v-else variant="outline" size="sm" @click="inviteAction('封禁邀请码', { action: 'ban_invite', token_hash: invite.token_hash })">{{ t('封禁邀请码') }}</Button>
+                <Button v-else variant="outline" size="sm" @click="act({ action: 'ban_invite', token_hash: invite.token_hash })">{{ t('封禁邀请码') }}</Button>
                 <form v-if="!invite.used_by" class="flex flex-wrap items-end gap-2" @submit.prevent="act({ action: 'invite_expiry', token_hash: invite.token_hash, expires_at: (expiry[invite.token_hash] || '').replace(' ', 'T') })">
                   <div class="grid gap-1 text-xs text-muted-foreground">{{ t('有效期截止（UTC）') }}<DateTimeParts :id-prefix="`inviteExpiry_${invite.token_hash.slice(0, 8)}`" v-model="expiry[invite.token_hash]" required /></div>
                   <Button type="submit" variant="outline" size="sm">{{ t('修改有效期') }}</Button>

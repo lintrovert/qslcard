@@ -336,7 +336,8 @@ function card_scan_parse(string $content): ?array
 
 /**
  * Which side each photo shows and roughly where the card lies in it, one entry per photo sent: ['side' => 'picture' |
- * 'data' | 'both' | '', 'box' => [left, top, right, bottom] from 0 to 1, or null]. $sizes: [width, height] of the photos.
+ * 'data' | 'both' | '', 'box' => [left, top, right, bottom] from 0 to 1, or null, 'turn' => quarter turns to the right that
+ * make its text upright, 0 when not told]. $sizes: [width, height] of the photos.
  * The page looks for the exact edges itself.
  */
 function card_scan_photos(string $content, array $sizes): array
@@ -346,12 +347,13 @@ function card_scan_photos(string $content, array $sizes): array
     return array_map(static function (array $size, int $i) use ($data): array {
         $photo = is_array($data[$i] ?? null) ? $data[$i] : [];
         $side = in_array($photo['side'] ?? null, ['picture', 'data', 'both'], true) ? $photo['side'] : '';
+        $turn = (int) array_search($photo['top'] ?? null, ['up', 'left', 'down', 'right'], true);
         $box = is_array($photo['box'] ?? null) ? array_values($photo['box']) : [];
-        if (count($box) !== 4 || count(array_filter($box, static fn($v): bool => is_int($v) || is_float($v))) !== 4) return ['side' => $side, 'box' => null];
+        if (count($box) !== 4 || count(array_filter($box, static fn($v): bool => is_int($v) || is_float($v))) !== 4) return ['side' => $side, 'box' => null, 'turn' => $turn];
         // 0 to 1000 is expected; larger numbers can only be pixels
         $of = max($box) > 1000 ? $size : [1000, 1000];
         $box = array_map(static fn($v, int $k): float => round(min(1, max(0, $v / $of[$k % 2])), 4), $box, array_keys($box));
-        return ['side' => $side, 'box' => $box[2] - $box[0] >= 0.15 && $box[3] - $box[1] >= 0.15 ? $box : null];
+        return ['side' => $side, 'box' => $box[2] - $box[0] >= 0.15 && $box[3] - $box[1] >= 0.15 ? $box : null, 'turn' => $turn];
     }, $sizes, array_keys($sizes));
 }
 

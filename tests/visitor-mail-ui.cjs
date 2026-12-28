@@ -19,6 +19,7 @@ try{
   else if(url.pathname.endsWith('visitor-mails.php')){
    if(req.method()==='GET'){assert.equal(url.searchParams.get('card_id'),'3');data={email:'ja1@example.test',mail_ready:true,mails};}
    else{const input=req.postDataJSON();posts.push(input);const m=mails.find(x=>x.kind===input.kind);
+    if(input.action==='cancel'){m.queued_at=null;return route.fulfill({json:{data:{email:'ja1@example.test',mail_ready:true,mails}}});}
     if(m.sent_at&&!input.confirm_resend)return route.fulfill({status:409,json:{error:'此邮件已发送，请确认后再次发送。'}});
     m.sent_at='2026-11-24 08:00:00';m.queued_at=null;data={email:'ja1@example.test',mail_ready:true,mails};}
   }else if(url.pathname.endsWith('notification-settings.php')){
@@ -38,11 +39,14 @@ try{
  assert.match(await item('card_mailed').textContent(),/已排定：2026-11-25 00:00 UTC/);
  assert.match(await item('receipt_reminder').textContent(),/未发送.*|自动发送已关闭/);
  assert.equal((await item('shipping').locator('button').textContent()).trim(),'补发');
- // send (first time): asks, then sends
+ // a scheduled one can be taken off the list; it can still be sent by hand, so nothing is asked
+ assert.equal(await page.locator('.visitor-mail-cancel').count(),1,'Only what is scheduled');await item('card_mailed').locator('.visitor-mail-cancel').click();await page.waitForFunction(()=>document.getElementById('visitorMailNotice').textContent.includes('已取消排定'));
+ assert.deepEqual(posts.at(-1),{card_id:3,kind:'card_mailed',action:'cancel'});assert.equal(dialogs.length,0);assert.match(await item('card_mailed').textContent(),/未发送/);
+ // send (first time): the window shows the address, so it is sent at once
  await item('receipt_reminder').locator('button').click();
  await page.waitForFunction(()=>document.getElementById('visitorMailNotice').textContent.includes('已提交发信服务'));
  assert.deepEqual(posts.at(-1),{card_id:3,kind:'receipt_reminder',confirm_resend:false});
- assert.match(dialogs.at(-1),/将“确认收卡提醒”发送给 ja1@example\.test/);
+ assert.equal(dialogs.length,0);
  // send again: cancelled → nothing; confirmed → sent with confirm_resend
  answer=false;const n=posts.length;await item('shipping').locator('button').click();
  assert.equal(posts.length,n,'Cancelled resend sends nothing');assert.match(dialogs.at(-1),/已发送过（2026-11-19 10:00 UTC）/);
@@ -60,5 +64,5 @@ try{
  assert.equal(puts.at(-1).delay_days,45);
  assert.ok(await page.locator('#cardMailedTemplateTab, [id="card_mailedTemplateTab"]').count()>=1,'Card mailed listed');
  assert.deepEqual(errors,[]);
- console.log('PASS: per-row mail dialog (sent / queued / not sent, send with confirmation, send again only after a second confirmation, cancel sends nothing) and template timing (trigger point, delay saved, new types listed). Mock APIs only.');
+ console.log('PASS: per-row mail dialog (sent / queued / not sent, sent at once, send again only after a confirmation, cancel sends nothing) and template timing (trigger point, delay saved, new types listed). Mock APIs only.');
 }finally{await browser.close();}})().catch(e=>{console.error(e);process.exitCode=1;});

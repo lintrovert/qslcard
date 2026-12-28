@@ -52,6 +52,9 @@ try {
         $result = [];
         foreach (array_unique(array_map('intval', $ids)) as $id) {
             shipment_notification_allowed($pdo,$id);
+            // items: printing mails nobody, the text speaks of a QSL card (it can still be sent by hand)
+            require_once __DIR__ . '/../../backend/lib/shipment-records.php';
+            if (shipment_target_is_item($pdo, 'card:' . $id)) { $result[] = ['id' => $id, 'status' => 'none']; continue; }
             // a delay set in Mail templates: the notice waits ('scheduled') and goes out once when due
             require_once __DIR__ . '/../../backend/lib/visitor-mails.php';
             if (visitor_mail_delay($pdo, 'shipping') > 0) {

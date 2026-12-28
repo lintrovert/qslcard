@@ -6,7 +6,7 @@ class QslSchemaException extends RuntimeException {}
 function qsl_schema_manifest(): array
 {
     return [
-        'schema.sql' => ['qsl_cards' => 'id,record_no,call_sign,sent_date,address,received_date,return_address,incoming_card_received,visitor_message,status,public_token,created_at,updated_at'],
+        'schema.sql' => ['qsl_cards' => 'id,record_no,call_sign,sent_date,address,received_date,return_address,incoming_card_received,visitor_message,status,public_token,created_at,updated_at,card_kind'],
         'account-mail.sql'=>['qsl_account_mail'=>'owner,envelope,updated_at'],
         'mail-oauth.sql'=>['qsl_mail_oauth'=>'owner,provider,email,envelope,status,updated_at','qsl_mail_oauth_pending'=>'state_hash,owner,mailbox,verifier,redirect_uri,expires_at'],
         'login-oauth.sql'=>['qsl_login_oauth'=>'provider,subject,owner,email,created_at,last_used_at','qsl_login_oauth_pending'=>'state_hash,purpose,provider,owner,browser_hash,verifier,redirect_uri,expires_at','qsl_login_oauth_tickets'=>'ticket_hash,owner,provider,browser_hash,expires_at'],
@@ -28,12 +28,13 @@ function qsl_schema_manifest(): array
         'oqrs.sql' => ['qsl_oqrs_rate_limits' => 'client_hash,window_start,attempts'],
         'received.sql' => ['qsl_incoming_details' => 'card_id,incoming_received_at,incoming_grid', 'qsl_card_images' => 'id,card_id,image_data,thumbnail,width,height,created_at', 'qsl_map_settings' => 'id,map_type,tile_url,origin_grid,attribution,show_labels,use_site_map'],
         'qso-gallery.sql' => ['qsl_qso_receipts'=>'id,source,remote_source,qso_id,call_sign,qso_time,station_id,received,incoming_received_at,incoming_grid,created_at','qsl_qso_images'=>'id,receipt_id,image_data,thumbnail,width,height,created_at'],
-        'reply-plans.sql' => ['qsl_reply_plans'=>'id,source,remote_source,qso_id,call_sign,qso_time,station_id,origin,approval,band,mode,qsl_route,dispatched_date,sync_status,sync_error,received,replied,scheduled,planned_date,recipient_name,address,email,notes,address_source,revision,notice_status,notice_email,notice_language,notice_subject,notice_body,notice_attempts,notice_attempted_at,notice_sent_at,notice_error,created_at,updated_at,request_mail_at,bundle_of,bundle_cards','qsl_reply_mail_templates'=>'language,subject,body'],
+        'reply-plans.sql' => ['qsl_reply_plans'=>'id,plan_kind,source,remote_source,qso_id,call_sign,qso_time,station_id,origin,approval,band,mode,qsl_route,dispatched_date,sync_status,sync_error,received,replied,scheduled,planned_date,recipient_name,address,email,notes,address_source,revision,notice_status,notice_email,notice_language,notice_subject,notice_body,notice_attempts,notice_attempted_at,notice_sent_at,notice_error,created_at,updated_at,request_mail_at,bundle_of,bundle_cards','qsl_reply_mail_templates'=>'language,subject,body'],
         'shipment-requests.sql'=>['qsl_reply_cards'=>'plan_id,card_id'],
         'business-audit.sql'=>['qsl_business_audit'=>'id,actor,entity,entity_id,action,details,created_at'],
         'receipt-alerts.sql'=>['qsl_receipt_alerts'=>'id,enabled,include_message,updated_at'],
         'qso-log.sql'=>['qsl_log_qsos'=>'id,source,qso_id,station_id,call_sign,time_on,band,mode,submode,freq_hz,freq_rx_hz,rst_sent,rst_rcvd,gridsquare,qsl_sent,qsl_sent_date,qsl_rcvd,qsl_rcvd_date,eqsl_rcvd,eqsl_rcvd_date,raw,row_hash,created_at,updated_at'],
         'public-gallery.sql'=>['qsl_gallery_settings'=>'id,public_enabled,updated_at','qsl_gallery_hidden'=>'kind,image_id,hidden_at'],
+        'eqsl-images.sql'=>['qsl_eqsl_images'=>'id,source,qso_id,is_public,image_data,thumbnail,width,height,created_at'],
         'tracking.sql'=>['qsl_card_tracking'=>'card_id,carrier,tracking_no,custom_url,status,status_source,status_at,last_event,provider_registered,last_checked_at,check_error,updated_at,manual_checked_at','qsl_tracking_events'=>'id,card_id,occurred_at,description,location,source,event_hash,created_at','qsl_tracking_settings'=>'id,provider,interval_hours,secret,updated_at,public_tracking,auto_query'],
         'eqsl-replies.sql'=>['qsl_eqsl_replies'=>'proof_id,qsl_route,address,language,plan_id'],
         'public-log.sql'=>['qsl_public_log_settings'=>'id,enabled,show_time,search_enabled,map_enabled,recent_count,updated_at'],
@@ -83,6 +84,9 @@ function qsl_platform_columns(): array {
         'use_site_map'=>['qsl_map_settings','TINYINT NULL'],
         // Eyeball cards: 1 = mailed only after the visitor's card arrives (default), 0 = may be mailed first
         'eyeball_requires_card'=>['qsl_request_options','TINYINT NOT NULL DEFAULT 1'],
+        // what is mailed (shipment-records.php): qso, eyeball, item; '' = as the request says, else a QSO card
+        'card_kind'=>['qsl_cards',"VARCHAR(8) NOT NULL DEFAULT ''"],
+        'plan_kind'=>['qsl_reply_plans',"VARCHAR(8) NOT NULL DEFAULT ''"],
         // when the applicant was told their request has been received (request-mails.php); NULL = not yet
         'request_mail_at'=>['qsl_reply_plans','DATETIME NULL'],
         // one-envelope bundles (request-bundles.php): a member's lead request; on a lead, 'one' card listing every QSO or 'each' QSO its own card

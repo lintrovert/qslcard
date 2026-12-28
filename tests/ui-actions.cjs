@@ -5,7 +5,7 @@ const {chromium}=require('./playwright.cjs');
  try{
   for(const width of [1440,390])for(const theme of ['light','dark']){
    const page=await browser.newPage({locale:'zh-CN',viewport:{width,height:1000},locale:'zh-CN'}),errors=[];
-   let mails=0,accept=false,mailReady=true,mailStatus=200;
+   let mails=0,accept=true,mailReady=true,mailStatus=200;
    await page.addInitScript(theme=>{localStorage.setItem('qsl_theme',theme);sessionStorage.setItem('qsl_admin_token','fixture');},theme);
    page.on('pageerror',e=>errors.push(e.message));page.on('dialog',d=>accept?d.accept():d.dismiss());
    await page.route('**/api/**',async route=>{
@@ -41,7 +41,6 @@ const {chromium}=require('./playwright.cjs');
    await page.goto('http://127.0.0.1:8090/notifications');await page.waitForFunction(()=>document.getElementById('notificationMailTest')?.disabled===false);
    assert.equal(await page.locator('header').getByRole('button',{name:'发送测试邮件',exact:true}).count(),0);
    assert.equal(await page.getByRole('button',{name:'发送测试邮件',exact:true}).count(),1);assert.equal(mails,0);
-   await page.locator('#notificationMailTest').click();assert.equal(mails,0,'Cancel sends nothing');accept=true;
    await page.locator('#notificationMailTest').click();await page.waitForFunction(()=>document.getElementById('notificationMailTestStatus').textContent.includes('已提交'));assert.equal(mails,1);
    mailStatus=429;await page.locator('#notificationMailTest').click();await page.waitForFunction(()=>document.getElementById('notificationMailTestStatus').textContent.includes('一分钟'));
    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));assert.deepEqual(errors,[]);

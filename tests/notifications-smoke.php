@@ -25,7 +25,7 @@ try {
     require __DIR__.'/vault-fixture.php';copy_vault_fixture($root);
     foreach (glob(__DIR__ . '/../database/*.sql') as $file) copy($file, $root . '/database/' . basename($file));
     foreach (glob(__DIR__ . '/../backend/lib/*.php') as $file) copy($file, $root . '/backend/lib/' . basename($file));
-    foreach (['cards.php', 'public.php', 'oqrs.php', 'notification-settings.php', 'notifications.php','shipments.php','reply-plans.php','business-audit.php','home.php'] as $file) copy(__DIR__ . '/../public/api/' . $file, $root . '/public/api/' . $file);
+    foreach (['cards.php', 'public.php', 'oqrs.php', 'notification-settings.php', 'notifications.php','shipments.php','reply-plans.php','business-audit.php','home.php','received.php','tracking.php','eqsl-proofs.php','visitor-mails.php'] as $file) copy(__DIR__ . '/../public/api/' . $file, $root . '/public/api/' . $file);
     $db = ['host' => '127.0.0.1', 'port' => 3306, 'database' => $name, 'username' => getenv('QSL_TEST_DB_USER') ?: 'root', 'password' => getenv('QSL_TEST_DB_PASSWORD') ?: ''];
     $config = ['db' => $db, 'app' => ['site_name' => 'QSL Test', 'admin_token' => 'notice-test-token'], 'mail' => ['enabled' => true, 'from_address' => 'fixture@example.test'], 'notifications' => ['enabled' => true]];
     file_put_contents($root . '/backend/config.php', '<?php return ' . var_export($config, true) . ';');
@@ -165,6 +165,7 @@ PHP
     verify_notice(notice_http('cards.php', $none, 'POST')[0] === 201, 'Disabled mail blocked ordinary cards');
     require __DIR__.'/shipment-request-cases.php';
     require __DIR__.'/request-details-cases.php';
+    require __DIR__.'/shipment-records-cases.php';
     require __DIR__.'/notification-status-cases.php';
     echo "PASS: automatic language, request recipient protection, create/edit remain draft, first print/manual send, repeated print/send deduplication, custom templates, public privacy, connection failure and uncertain retry, disable switch and unified shipment requests. Isolated local databases and mock mailer only.\n";
 } finally {

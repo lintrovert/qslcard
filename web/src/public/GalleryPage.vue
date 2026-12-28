@@ -12,7 +12,7 @@ import { publicApi, PublicError } from './publicApi'
 import PhotoViewer from '@/components/PhotoViewer.vue'
 import Button from '@/components/ui/Button.vue'
 
-interface Item { call_sign: string; month?: string; grid?: string; eyeball?: boolean; images: { id: string | number }[] }
+interface Item { call_sign: string; month?: string; grid?: string; eyeball?: boolean; eqsl?: boolean; images: { id: string | number }[] }
 interface Payload { site_name?: string; items: Item[]; origin_grid?: string; map: { map_type: string; tile_url: string; attribution?: string } & Record<string, unknown> }
 
 const imageUrl = (id: string | number, size: 'thumb' | 'full') => `${apiBase}/gallery.php?image=${encodeURIComponent(id)}${size === 'thumb' ? '&size=thumb' : ''}`
@@ -125,6 +125,7 @@ const status = computed(() => {
           <figcaption class="flex flex-wrap items-center gap-x-2 gap-y-0.5 px-3 py-2.5 text-sm">
             <strong class="font-mono tracking-wide [overflow-wrap:anywhere]">{{ item.call_sign }}</strong>
             <span v-if="item.eyeball" class="eyeball-tag rounded bg-primary/12 px-1.5 text-[11px] font-semibold text-primary" title="Eyeball">EB</span>
+            <span v-if="item.eqsl" class="eqsl-tag rounded bg-primary/12 px-1.5 text-[11px] font-semibold text-primary">eQSL</span>
             <span class="text-xs text-muted-foreground tabular-nums">{{ caption(item) }}</span>
             <span v-if="item.images.length > 1" class="public-card-count ml-auto rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground">{{ t('{0} 张', [item.images.length]) }}</span>
           </figcaption>

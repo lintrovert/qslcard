@@ -6,6 +6,7 @@ declare(strict_types=1);
 require __DIR__.'/../../backend/lib/bootstrap.php';
 require __DIR__.'/../../backend/lib/logbook.php';
 require __DIR__.'/../../backend/lib/qso-gallery.php';
+require __DIR__.'/../../backend/lib/eqsl-images.php';
 require __DIR__.'/../../backend/lib/reply-plans.php';
 handle_cors();header('Cache-Control: no-store');require_admin();
 $view=static function(array $q): array {
@@ -51,6 +52,7 @@ try {
     $out['station_callsign']=station_names($pdo)[$row['station_id']]??'';
     $out['gallery_allowed']=$gallery;
     $out['local_receipt']=$gallery?qso_gallery_local($pdo,$row):null;
+    $out['eqsl_images']=$gallery?eqsl_images($pdo,$id):[];
     $out['reply_allowed']=reply_allowed();$out['reply_mail_allowed']=reply_mail_allowed();
     $out['reply_plan']=reply_allowed()?reply_get($pdo,qso_log_key($pdo),$id):null;
     json_response(['data'=>$out]);

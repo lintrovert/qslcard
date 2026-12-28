@@ -43,6 +43,15 @@ try {
     $s = $pdo->prepare('SELECT id FROM qsl_cards WHERE id=?'); $s->execute([$id]);
     if (!$s->fetchColumn()) json_response(['error' => '记录不存在。'], 404);
     if ($action === 'refresh') { agreement_require_third_party($pdo); @set_time_limit(60); json_response(['data' => ['tracking' => tracking_refresh($pdo, $id, null, true), 'auto' => true]]); }
+    if ($action === 'clear') {   // carrier, number, status and every event of this record
+        $pdo->beginTransaction();
+        try {
+            foreach (['qsl_tracking_events', 'qsl_card_tracking'] as $table) $pdo->prepare("DELETE FROM $table WHERE card_id=?")->execute([$id]);
+            business_audit($pdo, 'tracking_delete', 'card', (string) $id, []);
+            $pdo->commit();
+        } catch (Throwable $error) { if ($pdo->inTransaction()) $pdo->rollBack(); throw $error; }
+        json_response(['data' => ['tracking' => null, 'auto' => tracking_settings_public($pdo)['provider'] !== 'none']]);
+    }
     if ($action !== 'save') throw new InvalidArgumentException('不支持的操作。');
     $pdo->beginTransaction();
     try { tracking_save($pdo, $id, $input); $pdo->commit(); }

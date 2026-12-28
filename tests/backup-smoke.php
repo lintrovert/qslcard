@@ -71,6 +71,7 @@ try {
         $pdo->prepare("INSERT INTO qsl_card_notifications (card_id,email,language,subject,body,status,created_at) VALUES (1,'fixture@example.test','zh',?,?,'draft',UTC_TIMESTAMP())")->execute(['卡片已寄出：BG5TEST',$text]);
         $pdo->prepare('INSERT INTO qsl_card_images (card_id,image_data,thumbnail,width,height) VALUES (1,?,?,400,300)')->execute([$binary,substr($binary,0,256)]);
         $pdo->exec("INSERT INTO qsl_qso_receipts(source,remote_source,qso_id,call_sign,qso_time,station_id,received,incoming_received_at,incoming_grid) VALUES(REPEAT('a',64),REPEAT('b',64),123,'JA1TEST','2026-01-01',1,1,'2026-11-13','PM95')");
+        $pdo->prepare('INSERT INTO qsl_eqsl_images(source,qso_id,is_public,image_data,thumbnail,width,height) VALUES(?,9,1,?,?,400,300)')->execute([str_repeat('e',64),substr($binary,0,256),substr($binary,0,128)]);
         $pdo->prepare('INSERT INTO qsl_qso_images(receipt_id,image_data,thumbnail,width,height) VALUES(1,?,?,400,300)')->execute([substr($binary,0,256),substr($binary,0,128)]);
         $pdo->prepare('INSERT INTO admin_sessions (token_hash,auth_version,expires_at) VALUES (?,?,DATE_ADD(UTC_TIMESTAMP(),INTERVAL 1 DAY))')->execute([str_repeat('e',64),str_repeat('a',64)]);
         $pdo->prepare('INSERT INTO admin_session_details (token_hash,created_at,last_seen_at,user_agent) VALUES (?,UTC_TIMESTAMP(),UTC_TIMESTAMP(),?)')->execute([str_repeat('e',64),'Backup Fixture Browser']);
@@ -142,6 +143,7 @@ try {
         $pending=$pdo->query('SELECT c.status,c.sent_date FROM qsl_reply_cards r JOIN qsl_cards c ON c.id=r.card_id WHERE r.plan_id=1')->fetch();
         backup_check($pending['status']==='pending'&&$pending['sent_date']===null,'Pending status, nullable dispatch date and request/card link preserved');
         backup_check($pdo->query('SELECT image_data FROM qsl_qso_images WHERE receipt_id=1')->fetchColumn()===substr($binary,0,256),'QSO receipt image preserved');
+        backup_check($pdo->query('SELECT image_data FROM qsl_eqsl_images WHERE qso_id=9 AND is_public=1')->fetchColumn()===substr($binary,0,256),'eQSL image preserved');
         backup_check($pdo->query('SELECT incoming_grid FROM qsl_qso_receipts WHERE id=1')->fetchColumn()==='PM95','QSO receipt grid preserved');
         backup_check(hash('sha256',$pdo->query('SELECT image_data FROM qsl_card_images LIMIT 1')->fetchColumn())===hash('sha256',$binary),'Binary image preserved');
         backup_check($pdo->query('SELECT body_zh FROM qsl_notification_settings WHERE id=1 AND enabled=1')->fetchColumn()===$noticeBody,'Notification template preserved');

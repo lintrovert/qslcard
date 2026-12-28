@@ -37,12 +37,18 @@ async function send(mail: Mail) {
   if (busy.value) return
   const again = !!mail.sent_at
   if (again && !confirm(t('“{0}”已发送过（{1}），确认再次发送给 {2}？', [t(mail.name), mail.sent_at === 'yes' ? t('时间未记录') : mail.sent_at!.slice(0, 16) + ' UTC', data.value?.email || '']))) return
-  if (!again && !confirm(t('将“{0}”发送给 {1}？', [t(mail.name), data.value?.email || '']))) return
   busy.value = mail.kind; error.value = ''; notice.value = ''
   try {
     data.value = await api<Overview>('/visitor-mails.php', { method: 'POST', body: JSON.stringify({ ...ids, kind: mail.kind, confirm_resend: again }) })
     notice.value = t('“{0}”已提交发信服务。', [t(mail.name)]); emit('sent')
   } catch (err) { error.value = (err as Error).message }
+  finally { busy.value = '' }
+}
+async function cancel(mail: Mail) {
+  if (busy.value) return
+  busy.value = mail.kind; error.value = ''; notice.value = ''
+  try { data.value = await api<Overview>('/visitor-mails.php', { method: 'POST', body: JSON.stringify({ ...ids, kind: mail.kind, action: 'cancel' }) }); notice.value = t('已取消排定。'); emit('sent') }
+  catch (err) { error.value = (err as Error).message }
   finally { busy.value = '' }
 }
 </script>
@@ -62,6 +68,7 @@ async function send(mail: Mail) {
               {{ mail.sent_at ? sentText(mail.sent_at) : mail.queued_at ? t('已排定：{0} UTC', [mail.queued_at.slice(0, 16)]) : mail.last_status === 'failed' ? t('上次发送失败') : t('未发送') }}
             </span>
           </div>
+          <Button v-if="mail.queued_at && !mail.sent_at" variant="ghost" size="sm" class="visitor-mail-cancel text-destructive hover:bg-destructive/10 hover:text-destructive" :disabled="!!busy" @click="cancel(mail)">{{ t('取消排定') }}</Button>
           <Button
             variant="outline" size="sm" class="visitor-mail-send" :disabled="!!busy || !data.email || data.mail_ready === false"
             @click="send(mail)"

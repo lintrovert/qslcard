@@ -1,9 +1,9 @@
 <script setup lang="ts">
 // eQSL card proofs sent with QSL requests: check the visitor's proof image, then confirm it — that marks the eQSL
-// card received on the QSO in this site's log and moves the paper reply card into "Card shipping".
+// card received on the QSO in this site's log and moves the paper reply card into "Card shipping". A proof can be deleted.
 import { onBeforeUnmount, onMounted, reactive, ref } from 'vue'
 import { toast } from 'vue-sonner'
-import { CheckCircle2, Image as ImageIcon, Inbox, Mail, Radio, Send } from 'lucide-vue-next'
+import { CheckCircle2, Image as ImageIcon, Inbox, Mail, Radio, Send, Trash2 } from 'lucide-vue-next'
 import { api, blob } from '@/lib/api'
 import { t } from '@/lib/i18n'
 import { today } from '@/lib/records'
@@ -11,6 +11,7 @@ import { site, siteLoaded } from '@/lib/site'
 import Badge from '@/components/ui/Badge.vue'
 import Button from '@/components/ui/Button.vue'
 import DateParts from '@/components/DateParts.vue'
+import DeleteDialog from '@/components/DeleteDialog.vue'
 import Field from '@/components/ui/Field.vue'
 import Input from '@/components/ui/Input.vue'
 
@@ -44,7 +45,6 @@ async function view(row: Proof) {
 async function confirmProof(row: Proof) {
   const s = state[row.id]
   if (!s.qsoId || !s.date) { toast.error(t('请填写 QSO 编号和收卡日期。')); return }
-  if (!confirm(t('确认已核对此凭证？将更新对应 QSO 的eQSL卡收妥状态，并把回寄纸卡转入“卡片寄送”待寄列表；不上传图片。'))) return
   s.busy = true
   try {
     const result = await api<{ plan_created?: boolean; plan_error?: string }>('/eqsl-proofs.php', { method: 'POST', body: JSON.stringify({ id: row.id, qso_id: Number(s.qsoId), received_date: s.date, confirm_received: true }) })
@@ -57,6 +57,12 @@ async function confirmProof(row: Proof) {
   } catch (err) { toast.error((err as Error).message) }
   finally { s.busy = false }
 }
+const deleter = ref<InstanceType<typeof DeleteDialog>>()
+const remove = (row: Proof) => deleter.value?.ask({
+  title: t('删除 eQSL 凭证'), subject: `${row.callsign} · ${row.qso_utc} UTC`, goes: [t('访客上传的凭证图片、邮箱、留言和回寄地址')],
+  stays: row.plan_id ? t('已转入“卡片寄送”的回寄记录和日志中的收妥状态保留。') : '',
+  run: async () => { await api(`/eqsl-proofs.php?id=${encodeURIComponent(row.id)}`, { method: 'DELETE' }); const s = state[row.id]; if (s?.image) URL.revokeObjectURL(s.image); proofs.value = proofs.value.filter(item => item.id !== row.id) },
+})
 onMounted(load)
 onBeforeUnmount(() => { for (const s of Object.values(state)) if (s.image) URL.revokeObjectURL(s.image) })
 const band = (row: Proof) => (row.frequency ? `${row.frequency} MHz` : row.band || '-')
@@ -92,6 +98,7 @@ const band = (row: Proof) => (row.frequency ? `${row.frequency} MHz` : row.band 
             </div>
           </div>
           <Badge v-if="state[row.id]?.confirmed" tone="success"><CheckCircle2 class="size-3.5" />{{ t('已确认收妥') }}</Badge>
+          <button type="button" class="proof-delete grid size-8 place-items-center rounded-md text-destructive hover:bg-destructive/10" :title="t('删除')" :aria-label="t('删除 {0}', [row.callsign])" @click="remove(row)"><Trash2 class="size-4" /></button>
         </header>
 
         <div class="grid gap-5 p-5 md:grid-cols-[minmax(0,1fr)_minmax(0,18rem)]">
@@ -112,9 +119,11 @@ const band = (row: Proof) => (row.frequency ? `${row.frequency} MHz` : row.band 
             <Field :label="t('QSO 编号')" :for="`proofQso${row.id}`"><Input :id="`proofQso${row.id}`" v-model="state[row.id].qsoId" type="number" min="1" required inputmode="numeric" /></Field>
             <DateParts v-model="state[row.id].date" :id-prefix="`proofDate${row.id}`" required :label="t('收卡日期')" :labels="[t('收卡年份'), t('收卡月份'), t('收卡日')]" />
             <Button type="submit" :disabled="state[row.id]?.busy"><CheckCircle2 />{{ state[row.id]?.confirmed ? t('重新确认收妥') : t('确认eQSL卡收妥') }}</Button>
+            <p class="text-xs leading-relaxed text-muted-foreground">{{ t('确认后更新对应 QSO 的 eQSL卡收妥状态，回寄纸卡转入“卡片寄送”的待寄列表；凭证图片不加入收卡图片。') }}</p>
           </form>
         </div>
       </article>
     </div>
+    <DeleteDialog ref="deleter" />
   </div>
 </template>

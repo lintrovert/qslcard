@@ -22,7 +22,7 @@ try {
         if (!is_string($image)) throw new InvalidArgumentException('图片编号无效。');
         [$kind, $id] = public_gallery_parse_admin_id($image);
         if (public_gallery_set_hidden($pdo, $kind, $id, $action === 'hide')) {
-            business_audit($pdo, $action === 'hide' ? 'gallery_hide' : 'gallery_show', $kind, (string) $id, ['ids' => [$id]]);
+            business_audit($pdo, $action === 'hide' ? 'gallery_hide' : 'gallery_show', $kind === 'eqsl' ? 'qso' : $kind, (string) $id, ['ids' => [$id]]);
         }
         json_response(['data' => ['image' => $image, 'hidden' => $action === 'hide']]);
     }

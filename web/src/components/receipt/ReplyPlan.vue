@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // Reply-card plan for a received paper QSL: already replied? if not, schedule a reply (recipient, e-mail, address,
 // planned date, notes) and optionally send a "QSL received, reply scheduled" mail. Rules as public/reply-plan.js.
-import { computed, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { CalendarClock } from 'lucide-vue-next'
 import { t } from '@/lib/i18n'
 import DateParts from '@/components/DateParts.vue'
@@ -32,7 +32,7 @@ function fill(plan: PlanData | null) {
   replied.value = plan?.replied === true ? 'yes' : plan?.replied === false ? 'no' : ''
   scheduledValue.value = plan?.scheduled ? 'yes' : 'no'
   name.value = plan?.recipient_name || ''; address.value = plan?.address || ''; email.value = plan?.email || ''; notes.value = plan?.notes || ''
-  planned.value = plan?.planned_date || ''; mail.value = false
+  planned.value = plan?.planned_date || ''; mail.value = false; touched.value = false
 }
 function value() {
   if (replied.value === '' && !saved.value) return null
@@ -43,11 +43,17 @@ function value() {
   }
 }
 defineExpose({ fill, value })
-function openTemplate(event: Event) { if (!confirm(t('打开回卡邮件模板设置？请先保存当前页面；尚未保存的收卡或回卡资料不会保留。'))) event.preventDefault() }
+// leaving for the template settings asks only when something in the form was changed since it was read or saved
+const root = ref<HTMLElement>(), touched = ref(false)
+let form: HTMLFormElement | null = null
+const touch = () => { touched.value = true }
+onMounted(() => { form = root.value?.closest('form') || null; form?.addEventListener('input', touch) })
+onBeforeUnmount(() => form?.removeEventListener('input', touch))
+function openTemplate(event: Event) { if (touched.value && !confirm(t('打开回卡邮件模板设置？请先保存当前页面；尚未保存的收卡或回卡资料不会保留。'))) event.preventDefault() }
 </script>
 
 <template>
-  <div class="grid gap-4">
+  <div ref="root" class="grid gap-4">
     <h3 class="flex items-center gap-2 text-sm font-semibold"><CalendarClock class="size-4 text-primary" />{{ t('回卡安排') }}</h3>
     <div class="grid gap-4 sm:grid-cols-2">
       <Field :label="t('是否已经回卡')" :for="`${prefix}Replied`">

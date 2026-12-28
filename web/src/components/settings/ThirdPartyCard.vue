@@ -13,7 +13,6 @@ const busy = ref(false), problem = ref('')
 const text = computed(() => (agreed.value ? t('已于 {0} 授权本站向你启用的第三方服务发送资料。', [agreedOn(agreement.value?.third_party_at)])
   : agreement.value?.third_party === 'declined' ? t('未授权，本站不向以下服务发送任何资料。启用或使用前需先授权。') : t('尚未授权。启用或使用以下服务时需先确认。')))
 async function withdraw() {
-  if (!confirm(t('撤回授权？撤回后停止向以下服务发送资料，已保存的设置和密钥保留。'))) return
   busy.value = true; problem.value = ''
   try { await answerThirdParty(false) } catch (error) { problem.value = (error as Error).message } finally { busy.value = false }
 }

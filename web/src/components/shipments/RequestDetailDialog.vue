@@ -1,8 +1,8 @@
 <script setup lang="ts">
 // A request's details (卡片寄送 → 详情): its QSO from the log, the recipient, the visitor's message, and the call sign's
 // other QSOs, which can be ticked to go in the same envelope, either on one card listing them all or a card each.
-// The review buttons sit at the bottom: approve / decline, and for a declined request restore to review, approve or
-// delete. Other QSOs in an envelope follow the request.
+// The review buttons sit at the bottom: approve / decline, and for a declined request restore to review or approve; any
+// request can be deleted (the page asks again). Other QSOs in an envelope follow the request.
 import { computed, ref } from 'vue'
 import { Check, Inbox, Mail, MessageSquareText, Pencil, RadioTower, RotateCcw, Save, Trash2, X } from 'lucide-vue-next'
 import { languages, t } from '@/lib/i18n'
@@ -11,7 +11,7 @@ import Badge from '@/components/ui/Badge.vue'
 import Button from '@/components/ui/Button.vue'
 import NativeDialog from '@/components/ui/NativeDialog.vue'
 
-const emit = defineEmits<{ changed: []; edit: [card: ShipmentCard] }>()
+const emit = defineEmits<{ changed: []; edit: [card: ShipmentCard]; remove: [card: ShipmentCard] }>()
 const open = ref(false), loading = ref(false), busy = ref(''), error = ref(''), notice = ref('')
 const details = ref<RequestDetails | null>(null)
 const picked = ref(new Set<number>()), cards = ref<'one' | 'each'>('one')
@@ -35,7 +35,7 @@ async function reload() {
   finally { if (mine === version) loading.value = false }
 }
 const refresh = () => { if (open.value) void reload() }
-defineExpose({ show, refresh })
+defineExpose({ show, refresh, close: () => { open.value = false } })
 
 const plan = computed(() => details.value?.plan)
 const stage = computed(() => {
@@ -98,29 +98,23 @@ const sentState = (q: DetailQso) => (q.qsl_sent === 'Y' ? (q.qsl_sent_date ? t('
 const rcvdState = (q: DetailQso) => (q.qsl_rcvd === 'Y' || q.qsl_rcvd === 'V' ? (q.qsl_rcvd_date ? t('已收到 {0}', [q.qsl_rcvd_date]) : t('已收到')) : t('未收到'))
 
 // ---- actions ----
-const confirms: Record<DetailAction, string> = {
-  approve: '同意申请并加入待寄出？', decline: '不同意此申请？', restore: '恢复为待审核？', bundle: '', delete: '',
-}
-const done: Record<DetailAction, string> = { approve: '已同意', decline: '已设为未同意', restore: '已恢复待审核', bundle: '一并发卡已保存', delete: '' }
+const done: Record<DetailAction, string> = { approve: '已同意', decline: '已设为未同意', restore: '已恢复待审核', bundle: '一并发卡已保存' }
 async function act(action: DetailAction) {
   const current = details.value
   if (!current || busy.value) return
-  if (action === 'delete') {
-    if (!confirm(t('删除 {0} 的申请？删除后无法恢复。', [current.plan.call_sign]))) return
-  } else if (confirms[action] && !confirm(t(confirms[action]))) return
   // ticks travel with 同意 and 保存; any other button leaves them unsaved
   const withBundle = action === 'bundle' || (action === 'approve' && changed.value)
-  if (!withBundle && changed.value && action !== 'delete' && !confirm(t('一并发卡的勾选尚未保存，继续将放弃这些更改。'))) return
+  if (!withBundle && changed.value && !confirm(t('一并发卡的勾选尚未保存，继续将放弃这些更改。'))) return
   busy.value = action; error.value = ''; notice.value = ''
   try {
     await detailAction(current.plan, action, withBundle ? bundle() : undefined)
     emit('changed')
-    if (action === 'delete') { open.value = false; return }
     await reload()
     notice.value = t(done[action])
   } catch (err) { error.value = (err as Error).message }
   finally { busy.value = '' }
 }
+const remove = () => { if (row && details.value) emit('remove', { ...row, plan: details.value.plan }) }
 // the recipient is edited in the usual window, with the plan as just read (its current revision)
 const editAddress = () => { if (row && details.value) emit('edit', { ...row, plan: details.value.plan }) }
 const cell = 'grid gap-0.5'
@@ -160,7 +154,7 @@ const label = 'text-xs text-muted-foreground'
             <div :class="cell"><dt :class="label">{{ t('本台寄卡') }}</dt><dd>{{ details.qso.from_log ? sentState(details.qso) : '-' }}</dd></div>
             <div :class="cell"><dt :class="label">{{ t('对方来卡') }}</dt><dd>{{ details.qso.from_log ? rcvdState(details.qso) : '-' }}</dd></div>
           </dl>
-          <p v-else class="rounded-xl border bg-card p-3 text-muted-foreground">{{ t('Eyeball 申请不含 QSO。') }}</p>
+          <p v-else class="rounded-xl border bg-card p-3 text-muted-foreground">{{ t(details.kind === 'item' ? '物品记录不含 QSO。' : 'Eyeball 申请不含 QSO。') }}</p>
           <p v-if="details.mailed" class="flex items-start gap-1.5 text-muted-foreground"><Inbox class="mt-0.5 size-4 shrink-0" />{{ details.mailed }}</p>
         </section>
 
@@ -229,7 +223,7 @@ const label = 'text-xs text-muted-foreground'
     </div>
     <template #footer>
       <template v-if="details && plan">
-        <Button v-if="details.can_delete" id="requestDetailDelete" variant="ghost" size="sm" class="text-destructive hover:bg-destructive/10 hover:text-destructive" :disabled="!!busy" @click="act('delete')"><Trash2 />{{ t('删除') }}</Button>
+        <Button v-if="details.can_delete" id="requestDetailDelete" variant="ghost" size="sm" class="text-destructive hover:bg-destructive/10 hover:text-destructive" :disabled="!!busy" @click="remove"><Trash2 />{{ t('删除') }}</Button>
         <span class="flex-1" />
         <Button v-if="changed && editable" id="requestDetailSave" variant="outline" size="sm" :disabled="!!busy || problems > 0" @click="act('bundle')"><Save />{{ t('保存一并发卡') }}</Button>
         <template v-if="details.can_review">

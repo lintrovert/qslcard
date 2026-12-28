@@ -33,19 +33,13 @@ try {
         reply_save($pdo,$qso,(bool)$row['received'],$input['reply_plan']);
     } else {
         $action=$input['action']??'';
-        if(in_array($action,['approve','decline','ship','sync','incoming','restore','delete','bundle'],true)){
+        if(in_array($action,['approve','decline','ship','sync','incoming','restore','bundle'],true)){
             if(($input['revision']??null)!==(int)$row['revision'])throw new ReplyPlanConflict('记录已在其他页面更新，请刷新后重试。');
             // a QSO mailed in another request's envelope is handled through that request (request-bundles.php)
             if($row['bundle_of'])throw new ReplyPlanConflict('该 QSO 已并入另一申请一并寄出，请在该申请中操作。');
             if($action==='bundle'||($action==='approve'&&array_key_exists('bundle',$input))){
                 if($row['origin']!=='receipt'&&!$requestsAllowed)throw new InvalidArgumentException('当前账号无申请审核权限。');
                 request_plan_for($pdo,$id);$bundled=request_bundle_save($pdo,$row,$input['bundle']??null);
-            }
-            if($action==='delete'){
-                if(!$requestsAllowed)throw new InvalidArgumentException('当前账号无申请审核权限。');
-                request_plan_for($pdo,$id);request_delete($pdo,$row);
-                business_audit($pdo,'plan_delete','plan',(string)$id,['call_sign'=>$row['call_sign']]);
-                $pdo->commit();json_response(['data'=>['deleted'=>true]]);
             }
             if($action==='restore'){if(!$requestsAllowed)throw new InvalidArgumentException('当前账号无申请审核权限。');request_restore($pdo,$row);}
             if(in_array($action,['approve','decline'],true)){
@@ -77,7 +71,7 @@ try {
                 // the gallery, and its photos can be added
                 if(!$linked&&$received){
                     require_once __DIR__.'/../../backend/lib/shipment-requests.php';require_once __DIR__.'/../../backend/lib/notifications.php';
-                    $pdo->prepare('INSERT INTO qsl_cards(record_no,call_sign,sent_date,address,incoming_card_received,status,public_token) VALUES(?,?,?,?,1,?,?)')->execute([generate_record_no($pdo),$row['call_sign'],$row['replied']?$row['dispatched_date']:null,trim($row['recipient_name']."\n".$row['address']),$row['replied']?'sent':'pending',generate_public_token($pdo)]);
+                    $pdo->prepare('INSERT INTO qsl_cards(record_no,call_sign,sent_date,address,incoming_card_received,status,public_token,card_kind) VALUES(?,?,?,?,1,?,?,?)')->execute([generate_record_no($pdo),$row['call_sign'],$row['replied']?$row['dispatched_date']:null,trim($row['recipient_name']."\n".$row['address']),$row['replied']?'sent':'pending',generate_public_token($pdo),$row['plan_kind']]);
                     $linked=(int)$pdo->lastInsertId();
                     $pdo->prepare('INSERT INTO qsl_reply_cards(plan_id,card_id) VALUES(?,?)')->execute([$id,$linked]);
                     $fresh=$pdo->prepare('SELECT * FROM qsl_reply_plans WHERE id=?');$fresh->execute([$id]);shipment_notice_draft($pdo,$fresh->fetch(),$linked);

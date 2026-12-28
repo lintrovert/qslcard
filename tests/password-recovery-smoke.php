@@ -116,9 +116,11 @@ try {
  $created=recovery_http('platform.php',['action'=>'create','username'=>'member_a','password'=>'MemberPassword!123','email'=>'member@example.test','callsign'=>'BA1TEST'],$token);
  recovery_check($created[0]===201,'Create member: '.$created[2]);$member=$created[1]['data']['id'];$bind->execute(['microsoft','m-member',$member,'m@example.test']);
  $memberRow=$pdo->query('SELECT * FROM qsl_platform_users WHERE id='.$pdo->quote($member))->fetch();$memberDatabases[]=$memberRow['database_name'];
+ foreach(['MEMBER_A',' Member_a '] as $typed)recovery_check(recovery_http('auth.php',['username'=>$typed,'password'=>'MemberPassword!123'])[0]===200,'Account names are not case-sensitive');
+ recovery_check(recovery_http('auth.php',['username'=>'member_a','password'=>'memberpassword!123'])[0]===401,'Passwords stay case-sensitive');
  $memberLogin=recovery_http('auth.php',['username'=>'member_a','password'=>'MemberPassword!123']);recovery_check($memberLogin[0]===200,'Member login');$memberToken=$memberLogin[1]['data']['token'];
  $pdo->prepare('INSERT INTO `'.$memberRow['database_name'].'`.admin_email_verifications (install_version,verified_email_hash,verified_at) VALUES (?,?,UTC_TIMESTAMP())')->execute([$memberRow['install_version'],hash('sha256','member@example.test')]);
- $memberCode=recovery_fresh('member_a','member@example.test',$member);
+ $memberCode=recovery_fresh('Member_A','member@example.test',$member);
  $memberMail=json_decode(array_slice(file($root.'/mail.jsonl',FILE_IGNORE_NEW_LINES|FILE_SKIP_EMPTY_LINES),-1)[0],true);
  recovery_check(($memberMail[3]??null)==='BA1TEST','Member reset mail signed with the member\'s own call sign');
  $pdo->prepare("UPDATE qsl_platform_users SET status='banned' WHERE id=?")->execute([$member]);

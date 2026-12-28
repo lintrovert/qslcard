@@ -34,7 +34,7 @@ function fixture() {
     ] : id === 9 ? [related(qso(402, '2026-02-03 11:00:00', '40m', 'CW'))] : [];
     for (const item of list) item.member = m.has(item.qso_id);
     return {plan: {...plan}, qso: qso(plan.qso_id, '2026-02-01 10:00:00', '20m', 'FT8', {call_sign: plan.call_sign}), station_callsign: 'BA1TEST', message: id === 7 ? 'Thanks for the QSO 73\nSee you' : '', mailed: '',
-      card: null, requests: [{id: 30 + id, status: 0}], related: list, bundle_cards: plan.bundle_cards, can_review: !plan.replied, can_delete: plan.approval === 'declined'};
+      card: null, requests: [{id: 30 + id, status: 0}], related: list, bundle_cards: plan.bundle_cards, can_review: !plan.replied, can_delete: true};
   };
   return {plans, members, rows, details};
 }
@@ -59,6 +59,7 @@ function fixture() {
           if (url.searchParams.has('details')) data = state.details(Number(url.searchParams.get('details')));
           else if (!input) data = {cards: state.rows(), requests_allowed: true, mail_enabled: true, sync_error: ''};
           else if (input.action === 'edit') { posts.push(['edit', input.id, input.revision]); Object.assign(state.plans[input.id], {address: input.address, revision: state.plans[input.id].revision + 1}); data = {saved: true}; }
+          else if (input.action === 'delete') { posts.push(['delete', JSON.stringify(input.items)]); for (const i of input.items) { assert.equal(i.revision, state.plans[i.plan].revision); delete state.plans[i.plan]; } data = {deleted: input.items.length}; }
           else { posts.push([input.action]); data = state.rows().filter(r => input.plans.some(p => p.id === r.plan?.id)); }
         } else if (url.pathname.endsWith('reply-plans.php')) {
           const plan = state.plans[input.id];
@@ -68,8 +69,7 @@ function fixture() {
           if (input.action === 'approve') plan.approval = 'approved', plan.scheduled = true;
           if (input.action === 'decline') plan.approval = 'declined';
           if (input.action === 'restore') plan.approval = 'pending';
-          if (input.action === 'delete') { delete state.plans[input.id]; data = {deleted: true}; }
-          else { plan.revision++; data = {...plan}; }
+          plan.revision++; data = {...plan};
         } else throw Error('Unexpected ' + url.pathname);
         await route.fulfill({json: {data}});
       });
@@ -101,7 +101,7 @@ function fixture() {
       assert.match(await page.locator('#requestDetailRelated li[data-qso-id="403"]').textContent(), /其他电台呼号，仅支持每个 QSO 一张卡/);
       assert.equal(await page.locator('#requestDetailSave').count(), 0);
       assert.ok(await page.locator('#requestDetailApprove').isVisible() && await page.locator('#requestDetailDecline').isVisible());
-      assert.equal(await page.locator('#requestDetailDelete').count(), 0);
+      assert.equal(await page.locator('#requestDetailDelete').count(), 1);
       // a card each: the other station and the QSO with a card may come along
       await box(402).check();
       await dialog.locator('input[name=requestDetailCards][value=each]').check();
@@ -120,7 +120,7 @@ function fixture() {
       await page.locator('#requestDetailApprove').click();
       await page.waitForFunction(() => document.getElementById('requestDetailStatus').textContent.includes('已同意'));
       assert.deepEqual(posts.at(-1), ['approve', 7, 1, JSON.stringify({cards: 'one', qsos: [402]})]);
-      assert.ok(dialogs.includes('同意申请并加入待寄出？'));
+      assert.deepEqual(dialogs, [], 'a decision that can be changed is not asked about');
       assert.equal(await page.locator('#requestDetailApprove').count(), 0, 'approved: no review buttons');
       assert.equal(await box(402).isChecked(), true, 'the saved envelope is read back');
       assert.match(await page.locator('#requestDetailStage').textContent(), /待寄出/);
@@ -144,13 +144,15 @@ function fixture() {
       await page.locator('#requestDetailRestore').click();
       await page.waitForFunction(() => document.getElementById('requestDetailStatus').textContent.includes('已恢复待审核'));
       assert.equal(posts.at(-1)[0], 'restore');
-      assert.equal(await page.locator('#requestDetailDelete').count(), 0, 'only declined requests can be deleted');
+      assert.equal(await page.locator('#requestDetailDelete').count(), 1, 'a request can be deleted at any stage');
       await page.locator('#requestDetailDecline').click();
       await page.waitForFunction(() => document.getElementById('requestDetailStatus').textContent.includes('已设为未同意'));
       await page.locator('#requestDetailDelete').click();
-      await page.waitForFunction(() => !document.getElementById('requestDetailDialog').open);
+      await page.waitForFunction(() => document.getElementById('deleteDialog').open);
+      assert.match(await page.locator('#deleteDialog').textContent(), /JA6DEL[\s\S]*访客提交的申请/); // asked a second time
+      await page.locator('#deleteDialogRun').click();
+      await page.waitForFunction(() => !document.getElementById('requestDetailDialog').open && !document.getElementById('deleteDialog').open);
       assert.equal(posts.at(-1)[0], 'delete');
-      assert.ok(dialogs.some(m => m === '删除 JA6DEL 的申请？删除后无法恢复。'));
       await page.waitForFunction(() => document.getElementById('countAll').textContent === '2');
 
       // an envelope with a card each prints a QR label per card and one address label
