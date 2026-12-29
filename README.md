@@ -122,6 +122,7 @@ php -d memory_limit=256M backend/cli/backup.php verify --file=/srv/qsl-backups/s
 | 内容 | 位置 |
 | --- | --- |
 | 站点名称、数据库、管理员、时区、CORS | `backend/config.php`（参考 `backend/config.example.php`） |
+| 数据库连接加密 | `backend/config.php` 的 `db`：`ssl_ca` 填写 CA 证书路径，加密并校验证书和主机名；`ssl` 设为 `true` 则只加密，用于证书未包含主机名的数据库服务 |
 | 发信服务器（SMTP） | 安装器，或登录后在「系统设置 → 发信服务器」修改 |
 | 前端接口地址、公开签收页地址 | `public/config.js`（参考 `public/config.example.js`） |
 | 台站、回邮地址、地图底图（默认和每张地图）、公开日志、控件、发信邮箱、物流查询、拍照录卡 | 登录后在「用户设置」中修改，保存在数据库 |

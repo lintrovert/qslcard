@@ -37,7 +37,7 @@ try {
             if(empty($options['apply'])||!isset($options['target-config'],$options['files-dir']))throw new RuntimeException('RESTORE_CONFIRMATION_AND_TARGET_REQUIRED');
             $path=realpath($options['target-config']);if(!$path||!is_file($path)||backup_inside($path,$root)||filesize($path)>16384)throw new RuntimeException('RESTORE_TARGET_CONFIG_INVALID');
             $target=json_decode(file_get_contents($path),true,16,JSON_THROW_ON_ERROR);
-            if(!is_array($target)||array_diff(array_keys($target),['host','port','username','password','ssl_ca'])||!is_string($target['host']??null)||!is_string($target['username']??null)||!is_string($target['password']??null)||!is_int($target['port']??null)||$target['port']<1||$target['port']>65535||isset($target['ssl_ca'])&&!is_string($target['ssl_ca']))throw new RuntimeException('RESTORE_TARGET_CONFIG_INVALID');
+            if(!is_array($target)||array_diff(array_keys($target),['host','port','username','password','ssl_ca','ssl'])||!is_string($target['host']??null)||!is_string($target['username']??null)||!is_string($target['password']??null)||!is_int($target['port']??null)||$target['port']<1||$target['port']>65535||isset($target['ssl_ca'])&&!is_string($target['ssl_ca'])||isset($target['ssl'])&&!is_bool($target['ssl']))throw new RuntimeException('RESTORE_TARGET_CONFIG_INVALID');
             $result=backup_restore($root,$input,$password,$target,$options['files-dir']);
         }
     }

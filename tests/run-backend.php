@@ -10,7 +10,7 @@ $root = dirname(__DIR__);
 $tests = ['schema-smoke', 'install-smoke', 'platform-smoke', 'notifications-smoke', 'receipt-smoke', 'oqrs-smoke', 'performance-smoke',
     'backup-smoke', 'mail-smoke', 'mail-settings-smoke', 'mail-oauth-smoke', 'receipt-alert-smoke', 'public-gallery-smoke', 'web-backup-smoke', 'logbook-smoke',
     'legacy-upgrade-smoke', 'member-settings-smoke', 'site-features-smoke', 'public-log-smoke', 'visitor-limits-smoke', 'widgets-smoke', 'tracking-smoke', 'registration-quota-smoke', 'mail-bilingual', 'password-policy-smoke', 'password-recovery-smoke',
-    'vault-smoke', 'net-guard-smoke', 'http-security-smoke',
+    'vault-smoke', 'db-tls-smoke', 'net-guard-smoke', 'http-security-smoke',
     'request-notice-smoke', 'public-cache-smoke', 'request-mails-smoke', 'mail-templates-smoke', 'dxcc-smoke', 'visitor-mails-smoke', 'audit-archive-smoke',
     'diagnostics-smoke', 'worker-smoke', 'card-scan-smoke', 'agreement-smoke', 'card-number-smoke'];
 $tests = array_map(static fn(string $name): string => 'tests/' . $name . '.php', $tests);

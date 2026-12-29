@@ -3,7 +3,7 @@
 // and the bundled country file (stations look up their DXCC entity in it).
 function copy_vault_fixture(string $root): void {
     $dir=$root.'/backend/tenant-config';if(!is_dir($dir))mkdir($dir,0700,true);
-    foreach(['credential-vault.php','operations-lock.php','http-security.php','password-policy.php','local-cache.php','public-cache.php','business-audit.php','request-mails.php','rate-limit.php','mail-content.php','mail-templates.php','notification-language.php','stations.php','dxcc-lookup.php','legacy-upgrade.php'] as $name)copy(__DIR__.'/../backend/lib/'.$name,$root.'/backend/lib/'.$name);
+    foreach(['credential-vault.php','operations-lock.php','http-security.php','password-policy.php','local-cache.php','db-tls.php','public-cache.php','business-audit.php','request-mails.php','rate-limit.php','mail-content.php','mail-templates.php','notification-language.php','stations.php','dxcc-lookup.php','legacy-upgrade.php'] as $name)copy(__DIR__.'/../backend/lib/'.$name,$root.'/backend/lib/'.$name);
     if(!is_dir($root.'/backend/data'))mkdir($root.'/backend/data',0700,true);
     copy(__DIR__.'/../backend/data/cty.csv',$root.'/backend/data/cty.csv');
 }

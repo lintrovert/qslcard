@@ -4,6 +4,7 @@ require_once __DIR__.'/backup-archive.php';
 require_once __DIR__.'/schema.php';
 require_once __DIR__.'/credential-vault.php';
 require_once __DIR__.'/operations-lock.php';
+require_once __DIR__.'/db-tls.php';
 
 function backup_tables(): array {
     $tables=[];foreach(qsl_schema_manifest() as $group)foreach(array_keys($group) as $table)$tables[]=$table;
@@ -26,8 +27,7 @@ function backup_identifier(string $value): string {
 }
 
 function backup_connection(array $db): PDO {
-    $options=[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION,PDO::ATTR_DEFAULT_FETCH_MODE=>PDO::FETCH_ASSOC,PDO::ATTR_EMULATE_PREPARES=>false,PDO::ATTR_STRINGIFY_FETCHES=>true];
-    if(!empty($db['ssl_ca'])){$options[PDO::MYSQL_ATTR_SSL_CA]=$db['ssl_ca'];$options[PDO::MYSQL_ATTR_SSL_VERIFY_SERVER_CERT]=true;}
+    $options=[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION,PDO::ATTR_DEFAULT_FETCH_MODE=>PDO::FETCH_ASSOC,PDO::ATTR_EMULATE_PREPARES=>false,PDO::ATTR_STRINGIFY_FETCHES=>true]+db_tls_options($db);
     $pdo=new PDO(sprintf('mysql:host=%s;port=%d;charset=utf8mb4',$db['host'],(int)($db['port']??3306)),$db['username'],$db['password'],$options);
     $pdo->exec("SET time_zone='+00:00'");return $pdo;
 }

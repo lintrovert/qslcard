@@ -80,7 +80,7 @@ php -d extension=sodium -d memory_limit=256M backend/cli/backup.php help
 }
 ```
 
-可选 `ssl_ca` 指向可信 CA 文件，开启证书校验；不要将此 JSON 放进网站目录。数据库名称从备份清单读取，不支持借恢复重命名或合并账号库。
+可选 `ssl_ca` 指向可信 CA 文件，开启加密与证书校验；或以 `"ssl": true` 仅加密连接；不要将此 JSON 放进网站目录。数据库名称从备份清单读取，不支持借恢复重命名或合并账号库。
 
 ```sh
 php -d memory_limit=256M backend/cli/backup.php restore --file=/srv/qsl-backups/site.qslbackup --password-file=/srv/qsl-private/backup-password.txt --target-config=/srv/qsl-private/restore-target.json --files-dir=/srv/qsl-recovered --apply

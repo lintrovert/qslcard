@@ -1,13 +1,14 @@
 <?php
 declare(strict_types=1);
 require_once __DIR__.'/platform-audit.php';
+require_once __DIR__.'/db-tls.php';
 
 // Each member gets a separate business schema. No caller-supplied schema is accepted.
 function platform_db(): PDO {
     static $pdo;
     if ($pdo) return $pdo;
     $db = $GLOBALS['platform_root_config']['db'];
-    $pdo = new PDO(sprintf('mysql:host=%s;port=%d;dbname=%s;charset=utf8mb4', $db['host'],$db['port'],$db['database']),$db['username'],$db['password'],[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION,PDO::ATTR_DEFAULT_FETCH_MODE=>PDO::FETCH_ASSOC,PDO::ATTR_EMULATE_PREPARES=>false,PDO::ATTR_PERSISTENT=>PHP_SAPI==='fpm-fcgi']);   // reused per PHP-FPM worker (see db())
+    $pdo = new PDO(sprintf('mysql:host=%s;port=%d;dbname=%s;charset=utf8mb4', $db['host'],$db['port'],$db['database']),$db['username'],$db['password'],[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION,PDO::ATTR_DEFAULT_FETCH_MODE=>PDO::FETCH_ASSOC,PDO::ATTR_EMULATE_PREPARES=>false,PDO::ATTR_PERSISTENT=>PHP_SAPI==='fpm-fcgi']+db_tls_options($db));   // reused per PHP-FPM worker (see db())
     qsl_schema_cached($pdo, dirname(__DIR__,2), $db);
     return $pdo;
 }
@@ -29,7 +30,7 @@ function platform_clear_sessions(array $user): void {
     if (!$user['database_name']) return;
     if (!preg_match('/^qsl_u_[a-f0-9]{32}$/D',$user['database_name'])) throw new RuntimeException('Invalid schema');
     $db=$GLOBALS['platform_root_config']['db'];
-    $pdo=new PDO(sprintf('mysql:host=%s;port=%d;dbname=%s;charset=utf8mb4',$db['host'],$db['port'],$user['database_name']),$db['username'],$db['password'],[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION]);
+    $pdo=new PDO(sprintf('mysql:host=%s;port=%d;dbname=%s;charset=utf8mb4',$db['host'],$db['port'],$user['database_name']),$db['username'],$db['password'],[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION]+db_tls_options($db));
     $pdo->exec('DELETE FROM admin_sessions');
 }
 function platform_invite_key(): string {
@@ -166,7 +167,7 @@ function platform_provision(string $id, string $actor = 'root'): void {
         if (platform_user($id)['status']!=='provisioning') throw new RuntimeException('Provisioning cancelled');
         $pdo->exec('CREATE DATABASE IF NOT EXISTS `'.$name.'` CHARACTER SET utf8mb4');
         $db=$GLOBALS['platform_root_config']['db'];
-        $business=new PDO(sprintf('mysql:host=%s;port=%d;dbname=%s;charset=utf8mb4',$db['host'],$db['port'],$name),$db['username'],$db['password'],[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION,PDO::ATTR_DEFAULT_FETCH_MODE=>PDO::FETCH_ASSOC]);
+        $business=new PDO(sprintf('mysql:host=%s;port=%d;dbname=%s;charset=utf8mb4',$db['host'],$db['port'],$name),$db['username'],$db['password'],[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION,PDO::ATTR_DEFAULT_FETCH_MODE=>PDO::FETCH_ASSOC]+db_tls_options($db));
         ensure_qsl_schema($business,dirname(__DIR__,2));
         // the registered call sign is the account's first station (a sign-up from before call signs needed a digit adds its own)
         require_once __DIR__.'/stations.php';if(preg_match('/\d/',(string)$user['callsign']))station_first($business,(string)$user['callsign']);

@@ -8,6 +8,8 @@ return [
         'username' => 'qsl_user',
         'password' => 'change_me',
         'charset' => 'utf8mb4',
+        // 'ssl' => true,                 // encrypt the connection (certificate not checked)
+        // 'ssl_ca' => '/path/to/ca.pem', // encrypt and check the certificate and its host name
     ],
     'app' => [
         'admin_email' => '',

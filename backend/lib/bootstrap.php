@@ -7,6 +7,7 @@ qsl_security_headers();
 qsl_request_limits();
 require_once __DIR__ . '/schema.php';
 require_once __DIR__ . '/local-cache.php';
+require_once __DIR__ . '/db-tls.php';
 require_once __DIR__.'/operations-lock.php';
 require_once __DIR__.'/business-audit.php';
 try {$GLOBALS['qsl_operations_lock']=new QslOperationsLock(dirname(__DIR__,2));}
@@ -94,7 +95,7 @@ function db(): PDO
         // PHP-FPM: each worker reuses its connection (checked with a ping) instead of reconnecting to a database that
         // may be far away; a new connection costs 0.3–1.4 s, a reused one one round trip. Locks: qso_gallery_lock.
         PDO::ATTR_PERSISTENT => PHP_SAPI === 'fpm-fcgi',
-    ]);
+    ] + db_tls_options($db));
     try { qsl_schema_cached($connection, dirname(__DIR__, 2), $db); }
     catch (QslSchemaException $error) {
         if (PHP_SAPI === 'cli') throw $error;
