@@ -2,10 +2,17 @@
 <html lang="zh-Hans" data-public>
   <head>
     <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
     <meta name="referrer" content="no-referrer">
     <title>QSL</title>
     <link rel="icon" href="/assets/qsl-logo.svg" type="image/svg+xml">
+    <link rel="apple-touch-icon" sizes="180x180" href="/assets/app-icon-180.png">
+    <!-- app:start (sign-in page only, see scripts/publish.mjs: other visitor pages keep their own address on the Home Screen) -->
+    <link rel="manifest" href="/api/manifest.php">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-title" content="QSL">
+    <!-- app:end -->
     <!-- visitor pages: theme before first paint, then the site's runtime config (not part of the build) -->
     <script src="/theme-boot.js"></script>
     <script src="/config.example.js"></script>

@@ -11,7 +11,7 @@ defineProps<{ title: string; description?: string }>()
   <DialogRoot v-model:open="open">
     <DialogPortal>
       <DialogOverlay class="fixed inset-0 z-50 bg-black/40 backdrop-blur-[2px]" />
-      <DialogContent class="fixed top-1/2 left-1/2 z-50 flex max-h-[90dvh] w-[calc(100%-2rem)] max-w-lg -translate-x-1/2 -translate-y-1/2 flex-col rounded-xl border bg-background shadow-2xl outline-none">
+      <DialogContent class="fixed top-1/2 left-1/2 z-50 flex max-h-[min(90dvh,calc(100dvh-1.5rem-2*var(--safe-y)))] w-[calc(100%-2rem-2*var(--safe-x))] max-w-lg -translate-x-1/2 -translate-y-1/2 flex-col rounded-xl border bg-background shadow-2xl outline-none">
         <header class="flex items-start gap-3 px-5 pt-5 pb-3">
           <div class="flex-1">
             <DialogTitle class="text-base font-semibold">{{ title }}</DialogTitle>

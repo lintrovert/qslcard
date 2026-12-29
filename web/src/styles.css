@@ -30,6 +30,15 @@ html[data-signin="checking"] #app { visibility: hidden; }
   --ring: oklch(0.546 0.215 262.9 / 45%);
   --sidebar: oklch(0.985 0.003 260);
   --radius: 0.65rem;
+  /* what a phone's status bar, camera cut-out and home bar cover (viewport-fit=cover); 0 elsewhere */
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-left: env(safe-area-inset-left, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
+  --safe-x: max(var(--safe-left), var(--safe-right));
+  --safe-y: max(var(--safe-top), var(--safe-bottom));
+  --header: calc(4rem + var(--safe-top));   /* height of the sticky top bar */
+  --below-header: calc(var(--header) + 1rem);
 }
 [data-theme=dark] {
   --background: oklch(0.16 0.01 265);
@@ -83,6 +92,14 @@ html[data-signin="checking"] #app { visibility: hidden; }
   --radius-lg: var(--radius);
   --radius-xl: calc(var(--radius) + 4px);
   --font-sans: system-ui, -apple-system, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif;
+}
+
+/* Phones held sideways: the page keeps clear of the cut-out. Panels at the screen's edge do so themselves. */
+body { padding-right: var(--safe-right); padding-left: var(--safe-left); }
+[data-sonner-toaster][data-y-position=top] { margin-top: var(--safe-top); }
+/* Opened from the Home Screen: text fields of 16px, so that the phone does not zoom in on them (there is no bar to zoom out with). */
+@media (pointer: coarse) {
+  [data-app] :is(input:not([type=checkbox], [type=radio], [type=file], [type=range]), select, textarea) { font-size: 16px; }
 }
 
 /* ---- printed labels and envelopes (millimetre geometry, always black on white) ---- */

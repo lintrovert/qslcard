@@ -20,7 +20,8 @@ try {
     foreach (['backend/lib','public/api','public/vendor/x','tests','docs','database'] as $dir) mkdir($root.'/'.$dir, 0700, true);
     require __DIR__.'/vault-fixture.php';copy_vault_fixture($root);
     foreach (['bootstrap.php','schema.php','http-security.php'] as $name) copy(__DIR__.'/../backend/lib/'.$name, $root.'/backend/lib/'.$name);
-    copy(__DIR__.'/../public/api/public.php', $root.'/public/api/public.php');
+    copy(__DIR__.'/../public/api/public.php', $root.'/public/api/public.php');copy(__DIR__.'/../public/api/manifest.php', $root.'/public/api/manifest.php');
+    mkdir($root.'/public/assets');copy(__DIR__.'/../public/assets/app-icon-180.png', $root.'/public/assets/app-icon-180.png');
     copy(__DIR__.'/../dev-router.php', $root.'/dev-router.php');copy(__DIR__.'/../public/.htaccess', $root.'/public/.htaccess');
     file_put_contents($root.'/backend/config.php', '<?php return ["app"=>["admin_token"=>""]];');
     file_put_contents($root.'/public/api/cards.php', '<?php require __DIR__."/../../backend/lib/bootstrap.php";handle_cors();require_admin();json_response(["data"=>"authorized"]);');
@@ -54,6 +55,16 @@ try {
         $r=security_call($port,$old);security_check($r[0]===301&&str_ends_with(security_location($r),$new),'Old address not redirected: '.$old.' -> '.security_location($r));
     }
     security_check(security_call($port,'/backend/api/cards.php')[0]===security_call($port,'/api/cards.php')[0],'Old API address does not answer like the new one');
+    // the web app manifest: public name and icons only, no sign-in needed
+    $manifest=security_call($port,'/api/manifest.php');$app=json_decode($manifest[1],true);
+    security_check($manifest[0]===200&&stripos($manifest[2],'Content-Type: application/manifest+json')!==false&&stripos($manifest[2],'Cache-Control: no-cache')!==false,'Manifest not served');
+    security_check([$app['start_url'],$app['scope'],$app['display'],$app['short_name'],$app['name']]===['/','/','standalone','QSL','QSL 卡片寄送管理'],'Manifest without a site name');
+    foreach($app['icons'] as $icon)security_check(is_file(__DIR__.'/../public'.$icon['src']),'Manifest icon missing: '.$icon['src']);
+    file_put_contents($root.'/backend/config.php', '<?php return ["app"=>["admin_token"=>"","site_name"=>"BA1TEST </script>\"QSL"],"db"=>["password"=>"PRIVATE-FIXTURE"]];');
+    $named=security_call($port,'/api/manifest.php');security_check(json_decode($named[1],true)['short_name']==='BA1TEST </script>"QSL'&&!str_contains($named[1],'PRIVATE-FIXTURE'),'Manifest does not carry the site name');
+    security_check(security_call($port,'/api/manifest.php','{}')[0]===405,'Manifest accepts POST');
+    security_check(stripos(security_call($port,'/assets/app-icon-180.png')[2],'Content-Type: image/png')!==false,'Home Screen icon not served');
+    file_put_contents($root.'/backend/config.php', '<?php return ["app"=>["admin_token"=>""]];');
     // fail-closed authentication, headers, bounded JSON
     $anonymous=security_call($port,'/api/cards.php');security_check($anonymous[0]===503,'Empty credentials allowed loopback access');
     security_check(security_call($port,'/api/cards.php',null,['X-Forwarded-For: 127.0.0.1','Origin: http://localhost'])[0]===503,'Forwarded/local origin bypass');

@@ -44,7 +44,7 @@ function clear() { selected.value = new Map(); invalidate() }
 </script>
 
 <template>
-  <section v-show="shown" id="bulkBar" class="grid gap-4 rounded-xl border border-primary/30 bg-primary/5 p-4 shadow-sm md:sticky md:top-20 md:z-10 md:bg-card/95 md:backdrop-blur">
+  <section v-show="shown" id="bulkBar" class="grid gap-4 rounded-xl border border-primary/30 bg-primary/5 p-4 shadow-sm md:sticky md:top-(--below-header) md:z-10 md:bg-card/95 md:backdrop-blur">
     <form id="bulkForm" class="grid gap-4" @submit.prevent="preview">
       <div class="flex items-center gap-3">
         <span class="grid size-8 place-items-center rounded-lg bg-primary/12 text-primary"><PackagePlus class="size-4" /></span>

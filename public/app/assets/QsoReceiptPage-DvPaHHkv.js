@@ -1,1 +1,0 @@
-import{R as e,S as t,ht as n,m as r}from"./i18n-qRMMwx44.js";import{x as i}from"./SiteFooter-CruxTsxk.js";import{t as a}from"./ReceiptForm-BoQTOmqk.js";var o=t({__name:`QsoReceiptPage`,setup(t){let o=i();return(t,i)=>(e(),r(a,{"qso-id":String(n(o).query.qso_id||``),kind:n(o).query.kind===`eqsl`?`eqsl`:`paper`},null,8,[`qso-id`,`kind`]))}});export{o as default};

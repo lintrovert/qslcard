@@ -3,6 +3,7 @@
 import { reactive } from 'vue'
 import { api, apiBase, token, ApiError } from './api'
 import { t } from './i18n'
+import { saveFile, serverFileName } from './save-file'
 import type { Station } from './stations'
 
 export interface LogStatus { total?: number; stations_used?: number; latest?: string | null; stations?: Station[]; bands?: string[] }
@@ -87,12 +88,9 @@ export async function upload(field: 'adif' | 'csv', file: File, data: Record<str
 export async function exportAdif(query: URLSearchParams) {
   const response = await fetch(`${apiBase}/qso-log.php?${query}`, { headers: { 'X-Admin-Token': token() } })
   if (!response.ok) { const r = await response.json().catch(() => ({})); throw new Error(t(r.error || '导出失败')) }
-  const url = URL.createObjectURL(await response.blob()), a = document.createElement('a')
-  a.href = url; a.download = (response.headers.get('Content-Disposition') || '').match(/filename="([^"]+)"/)?.[1] || 'qsl-log.adi'
-  document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 1000)
+  await saveFile(serverFileName(response, 'qsl-log.adi'), await response.blob())
 }
 
 export function downloadText(name: string, text: string, type = 'text/csv') {
-  const url = URL.createObjectURL(new Blob([text], { type })), a = document.createElement('a')
-  a.href = url; a.download = name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 1000)
+  void saveFile(name, new Blob([text], { type }))
 }

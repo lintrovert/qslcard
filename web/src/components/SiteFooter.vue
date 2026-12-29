@@ -21,7 +21,7 @@ const copyright = computed(() => site.footer?.copyright_text || `© ${new Date()
 </script>
 
 <template>
-  <footer id="siteFooter" class="flex flex-wrap items-center gap-x-4 gap-y-1 border-t px-4 py-4 text-xs text-muted-foreground sm:px-6 lg:px-8">
+  <footer id="siteFooter" class="flex flex-wrap items-center gap-x-4 gap-y-1 border-t px-4 pt-4 pb-[calc(1rem+var(--safe-bottom))] text-xs text-muted-foreground sm:px-6 lg:px-8">
     <span>{{ copyright }}</span>
     <template v-for="item in footerLinks" :key="item.text">
       <a v-if="item.url" :href="item.url" target="_blank" rel="noopener noreferrer" class="hover:text-foreground">{{ item.text }}</a>

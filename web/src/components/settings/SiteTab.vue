@@ -1,5 +1,6 @@
 <script setup lang="ts">
-// 个性化: whether eQSL card requests are accepted (and the public notice when not) and this account's Public Log.
+// 个性化: whether eQSL card requests are accepted (and the public notice when not), this account's Public Log and how to
+// add the site to a phone's Home Screen.
 // The request box for other sites (QRZ.com) is set up under 控件; the
 // footer and the site-wide Public Log switch are site matters (系统设置 → 系统功能).
 import { onMounted, reactive } from 'vue'
@@ -17,6 +18,7 @@ import Textarea from '@/components/ui/Textarea.vue'
 import SettingsCard from './SettingsCard.vue'
 import StatusLine from './StatusLine.vue'
 import PublicLogCard from './PublicLogCard.vue'
+import HomeScreenCard from './HomeScreenCard.vue'
 import SiteFeatureNote from './SiteFeatureNote.vue'
 
 // the public "eQSL not accepted" notice in the five site languages; a blank language uses the built-in text
@@ -82,10 +84,7 @@ async function saveEqsl() {
       <p class="border-t pt-4 text-sm text-muted-foreground">{{ t('在 QRZ.com 或其他网站放置来卡申请框：') }}<RouterLink id="qrzWidgetLink" :to="{ hash: '#tab-widgets' }" class="font-medium text-primary hover:underline">{{ t('设置 → 控件') }}</RouterLink></p>
     </SettingsCard>
 
-
     <PublicLogCard />
-
-
-
+    <HomeScreenCard />
   </div>
 </template>

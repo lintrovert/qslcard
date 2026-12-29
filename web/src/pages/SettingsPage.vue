@@ -80,8 +80,8 @@ function show(id: string) { active.value = id; void router.replace({ hash: '#' +
     <SettingsTabs :tabs="tabs" :active="active" :label="t('用户设置')" @select="show" />
     <section v-show="active === 'tab-account'" id="tab-account" role="tabpanel" aria-labelledby="tab-account-button">
       <AccountTab v-if="visited.has('tab-account')">
-        <div id="tab-stations" class="scroll-mt-20"><StationsCard /></div>
-        <div id="tab-address" class="scroll-mt-20"><ReturnAddressCard /></div>
+        <div id="tab-stations" class="scroll-mt-(--below-header)"><StationsCard /></div>
+        <div id="tab-address" class="scroll-mt-(--below-header)"><ReturnAddressCard /></div>
         <AgreementCard />
       </AccountTab>
     </section>
@@ -98,7 +98,7 @@ function show(id: string) { active.value = id; void router.replace({ hash: '#' +
     <section v-show="active === 'tab-mail'" id="tab-mail" role="tabpanel" aria-labelledby="tab-mail-button">
       <div v-if="visited.has('tab-mail')" class="grid gap-5">
         <MailTab />
-        <div id="tab-templates" class="grid scroll-mt-20 gap-4 border-t pt-6">
+        <div id="tab-templates" class="grid scroll-mt-(--below-header) gap-4 border-t pt-6">
           <h2 class="flex items-center gap-2 text-base font-semibold"><FileText class="size-4.5 text-muted-foreground" aria-hidden="true" />{{ t('邮件模板') }}</h2>
           <NotificationsPage />
         </div>

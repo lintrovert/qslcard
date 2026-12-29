@@ -14,6 +14,8 @@ import { checkNotes, loadScan, matchCard, NOT_CONFIGURED, readCard, SCAN_PHOTO_M
 import { t } from '@/lib/i18n'
 import { frequencyLabel } from '@/lib/qso'
 import { prepareImage, today } from '@/lib/records'
+import { showPhotos } from '@/lib/viewer'
+import { standalone } from '@/lib/home-screen'
 import Badge from '@/components/ui/Badge.vue'
 import Button from '@/components/ui/Button.vue'
 import Field from '@/components/ui/Field.vue'
@@ -90,6 +92,8 @@ async function sortOut(told: ScanPhoto[]) {
   }
 }
 const editor = ref<InstanceType<typeof ImageEditor>>()
+// opened from the Home Screen there are no tabs: the page's own photo viewer instead
+function zoom(event: Event, index: number) { if (standalone) { event.preventDefault(); showPhotos(photos.value.map(p => ({ id: shown(p).url })), index) } }
 function editPhoto(p: Photo) {
   const now = p.cut && p.cut !== 'full' && !p.whole ? p.cut : null
   editor.value?.show(p.file, { edit: now?.edit || untouched(), apply: (blob, edit) => { if (p.cut && p.cut !== 'full') URL.revokeObjectURL(p.cut.url); p.cut = { blob, url: URL.createObjectURL(blob), edit }; p.whole = false } })
@@ -186,7 +190,7 @@ const box = 'rounded-lg border bg-card'
           <h3 id="cardScanPhotosTitle" class="text-sm font-semibold">{{ t('卡片照片') }}</h3>
           <div id="cardScanPhotos" class="grid grid-cols-2 gap-3">
             <div v-for="(item, index) in photos" :key="item.url" class="relative">
-              <a :href="shown(item).url" target="_blank" rel="noopener" class="cardScanZoom block cursor-zoom-in rounded-lg outline-none focus-visible:ring-[3px] focus-visible:ring-ring" :title="t('在新标签页查看大图')">
+              <a :href="shown(item).url" target="_blank" rel="noopener" class="cardScanZoom block cursor-zoom-in rounded-lg outline-none focus-visible:ring-[3px] focus-visible:ring-ring" :title="t('在新标签页查看大图')" @click="zoom($event, index)">
                 <img :src="shown(item).url" :alt="t('卡片照片 {0}', [index + 1])" class="aspect-[3/2] w-full rounded-lg border bg-muted object-contain">
               </a>
               <button v-if="step === 'photos'" type="button" class="cardScanDrop absolute top-1.5 right-1.5 grid size-8 place-items-center rounded-full border bg-background/95 text-destructive shadow-sm" :disabled="!!busy" :aria-label="t('移除照片 {0}', [index + 1])" @click="dropPhoto(index)"><X class="size-4" /></button>

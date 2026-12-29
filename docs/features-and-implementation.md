@@ -89,6 +89,7 @@ PHP 通过 PHPMailer 调用 SMTP 或 mail()
 | F39 | 网页打印校准 | 无真实记录也能生成测试标签，复用尺寸/偏移验证；偏移归零按钮 | 虚拟 example.com 链接，明确非签收凭据，不写库，不自动出纸 |
 | F40 | 管理员邮箱修改 | `account-security.php` action=email，当前密码验证，允许清空 | 不验证邮箱归属、不自动发信；手动测试邮件使用生效邮箱 |
 | F41 | 管理员密码修改 | action=password，至少 8 个字符、大小写字母/数字/符号中任意两类，最多 72 字节；确认新密码、账号级限流、事务锁和会话版本更新；独立邮箱找回流程 | 撤销当前账号旧会话；不支持修改用户名；找回说明见 password-recovery.md |
+| F42 | 添加到主屏幕 | `public/api/manifest.php`、`web/src/lib/home-screen.ts`、`HomeScreenDialog.vue`；从图标打开时适配状态栏与底部横条，文件经系统共享菜单保存 | 需要 HTTPS；无离线功能；部分 iOS 版本从图标打开时不能打印，见 [home-screen.md](home-screen.md) |
 
 ## 三、关键业务规则
 

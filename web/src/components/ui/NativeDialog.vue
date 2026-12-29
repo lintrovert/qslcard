@@ -28,7 +28,7 @@ function onBackdrop(event: MouseEvent) { if (event.target === el.value && !props
   <dialog
     :id="id" ref="el" :aria-labelledby="`${id}Title`"
     :class="[
-      'm-auto max-h-[calc(100dvh-1.5rem)] w-[calc(100%-1.5rem)] overflow-hidden rounded-2xl border bg-background p-0 text-foreground shadow-2xl backdrop:bg-black/45 backdrop:backdrop-blur-[2px]',
+      'm-auto max-h-[calc(100dvh-1.5rem-2*var(--safe-y))] w-[calc(100%-1.5rem-2*var(--safe-x))] overflow-hidden rounded-2xl border bg-background p-0 text-foreground shadow-2xl backdrop:bg-black/45 backdrop:backdrop-blur-[2px]',
       'open:flex open:flex-col',
       size === 'xl' ? 'max-w-5xl' : size === 'lg' ? 'max-w-3xl' : 'max-w-lg',
     ]"

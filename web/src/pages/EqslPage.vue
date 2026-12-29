@@ -115,7 +115,7 @@ const band = (row: Proof) => (row.frequency ? `${row.frequency} MHz` : row.band 
             <img v-if="state[row.id]?.image" :src="state[row.id].image" :alt="t('发卡凭证')" class="max-h-[400px] w-full rounded-lg border bg-muted object-contain">
           </div>
 
-          <form class="grid content-start gap-4 self-start rounded-xl border bg-muted/30 p-4 md:sticky md:top-20" @submit.prevent="confirmProof(row)">
+          <form class="grid content-start gap-4 self-start rounded-xl border bg-muted/30 p-4 md:sticky md:top-(--below-header)" @submit.prevent="confirmProof(row)">
             <Field :label="t('QSO 编号')" :for="`proofQso${row.id}`"><Input :id="`proofQso${row.id}`" v-model="state[row.id].qsoId" type="number" min="1" required inputmode="numeric" /></Field>
             <DateParts v-model="state[row.id].date" :id-prefix="`proofDate${row.id}`" required :label="t('收卡日期')" :labels="[t('收卡年份'), t('收卡月份'), t('收卡日')]" />
             <Button type="submit" :disabled="state[row.id]?.busy"><CheckCircle2 />{{ state[row.id]?.confirmed ? t('重新确认收妥') : t('确认eQSL卡收妥') }}</Button>

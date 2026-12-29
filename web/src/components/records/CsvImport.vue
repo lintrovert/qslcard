@@ -4,6 +4,7 @@ import { ref } from 'vue'
 import { Download, FileCheck2, Upload } from 'lucide-vue-next'
 import { api } from '@/lib/api'
 import { t } from '@/lib/i18n'
+import { saveFile } from '@/lib/save-file'
 import Button from '@/components/ui/Button.vue'
 import Input from '@/components/ui/Input.vue'
 
@@ -32,9 +33,7 @@ async function run(commit: boolean) {
 function choose(event: Event) { file.value = (event.target as HTMLInputElement).files?.[0] || null; report.value = null; message.value = '' }
 function template() {
   const text = '﻿呼号,寄出日期,寄送地址,回邮地址,留言,QSO编号\r\nJA1ABC,2026-03-01,经卡片局（QSL Bureau）,,,\r\nBV2XYZ,2026-03-01,"No. 1 Example Rd, Taipei",,TNX QSO,\r\n'
-  const url = URL.createObjectURL(new Blob([text], { type: 'text/csv' })), link = document.createElement('a')
-  link.href = url; link.download = 'qsl-shipping-template.csv'; document.body.append(link); link.click(); link.remove()
-  setTimeout(() => URL.revokeObjectURL(url), 1000)
+  void saveFile('qsl-shipping-template.csv', new Blob([text], { type: 'text/csv' }))
 }
 </script>
 

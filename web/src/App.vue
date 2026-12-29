@@ -3,11 +3,12 @@
 import { computed, onBeforeUnmount, onMounted, ref, watchEffect } from 'vue'
 import { RouterLink, START_LOCATION, useRoute, useRouter } from 'vue-router'
 import { Toaster, toast } from 'vue-sonner'
-import { ChevronDown, LogOut, Menu, X } from 'lucide-vue-next'
+import { ChevronDown, LogOut, Menu, RotateCw, X } from 'lucide-vue-next'
 import { t } from '@/lib/i18n'
 import { loadSite, logout, site, siteLoaded, siteName, systemAdmin, theme } from '@/lib/site'
 import { navSections, type NavEntry } from '@/lib/nav'
 import { watchSession } from '@/lib/session'
+import { standalone } from '@/lib/home-screen'
 import Button from '@/components/ui/Button.vue'
 import LanguageMenu from '@/components/LanguageMenu.vue'
 import ThemeToggle from '@/components/ThemeToggle.vue'
@@ -54,6 +55,7 @@ function toggleGroup(entry: NavEntry) {
 }
 const requestHref = computed(() => (site.tenant_id ? `/request?tenant=${encodeURIComponent(site.tenant_id)}` : '/request'))
 
+const reload = () => location.reload()
 const signingOut = ref(false)
 async function signOut() {
   signingOut.value = true
@@ -77,7 +79,7 @@ onBeforeUnmount(() => stopWatch())
     <nav
       id="siteNavigation"
       :aria-label="t('主导航')"
-      :class="['fixed inset-y-0 left-0 z-40 flex w-64 flex-col border-r bg-sidebar transition-transform max-lg:shadow-xl lg:sticky lg:top-0 lg:h-dvh lg:w-auto lg:translate-x-0', navOpen ? 'translate-x-0' : '-translate-x-full max-lg:invisible']"
+      :class="['fixed inset-y-0 left-0 z-40 flex w-[calc(16rem+var(--safe-left))] flex-col border-r bg-sidebar pt-(--safe-top) pb-(--safe-bottom) pl-(--safe-left) transition-transform max-lg:shadow-xl lg:sticky lg:top-0 lg:h-dvh lg:w-auto lg:pl-0 lg:translate-x-0', navOpen ? 'translate-x-0' : '-translate-x-full max-lg:invisible']"
     >
       <a href="/" class="flex h-16 items-center gap-2.5 px-5 font-semibold" :title="t('返回主页')">
         <img :src="logo" alt="" width="30" height="30" class="rounded-md">
@@ -128,12 +130,14 @@ onBeforeUnmount(() => stopWatch())
     </nav>
 
     <div class="flex min-w-0 flex-col">
-      <header class="sticky top-0 z-30 flex h-16 items-center gap-2 border-b bg-background/85 px-4 backdrop-blur sm:px-6">
+      <header class="sticky top-0 z-30 flex h-(--header) items-center gap-2 max-sm:in-data-app:gap-0.5 border-b bg-background/85 px-4 pt-(--safe-top) backdrop-blur sm:px-6">
         <Button id="navigationToggle" variant="ghost" size="icon" class="-ml-2 lg:hidden" :aria-label="t('主导航')" :title="t('主导航')" aria-controls="siteNavigation" :aria-expanded="String(navOpen)" @click="navOpen = !navOpen">
           <X v-if="navOpen" /><Menu v-else />
         </Button>
-        <a href="/" class="shrink-0 lg:hidden" :title="t('返回主页')"><img :src="logo" alt="" width="28" height="28" class="rounded-md"></a>
+        <a href="/" :class="['shrink-0 lg:hidden', standalone && 'max-sm:hidden']" :title="t('返回主页')"><img :src="logo" alt="" width="28" height="28" class="rounded-md"></a>
         <h1 class="min-w-0 flex-1 truncate text-lg font-semibold">{{ pageTitle }}</h1>
+        <!-- opened from the Home Screen there is no browser button to reload with -->
+        <Button v-if="standalone" id="appReload" variant="ghost" size="icon" :aria-label="t('刷新')" :title="t('刷新')" @click="reload"><RotateCw /></Button>
         <LanguageMenu />
         <ThemeToggle />
         <Button v-if="site.account_login" variant="ghost" size="sm" :disabled="signingOut" @click="signOut">

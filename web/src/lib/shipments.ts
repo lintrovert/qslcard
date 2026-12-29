@@ -3,6 +3,7 @@
 import { reactive } from 'vue'
 import { api } from './api'
 import { t } from './i18n'
+import { saveFile } from './save-file'
 
 export interface Plan {
   id: number; revision: number; approval: string; replied: boolean; scheduled: boolean; origin?: string
@@ -331,10 +332,8 @@ export const csv = (cards: ShipmentCard[]) =>
   '﻿' + [columns.map(([title]) => t(title)), ...cards.map(card => columns.map(([, value]) => value(card)))].map(row => row.map(cell).join(',')).join('\r\n') + '\r\n'
 export function download(cards: ShipmentCard[]) {
   if (!cards.length) throw new Error(t('暂无可导出的卡片。'))
-  const href = URL.createObjectURL(new Blob([csv(cards)], { type: 'text/csv;charset=utf-8' }))
-  const link = document.createElement('a'), now = new Date(), pad = (n: number) => String(n).padStart(2, '0')
-  link.href = href; link.download = `QSL-${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}-${cards.length}.csv`
-  document.body.append(link); link.click(); link.remove(); setTimeout(() => URL.revokeObjectURL(href), 30000)
+  const now = new Date(), pad = (n: number) => String(n).padStart(2, '0')
+  void saveFile(`QSL-${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}-${cards.length}.csv`, new Blob([csv(cards)], { type: 'text/csv;charset=utf-8' }))
 }
 // Kept on window for the CSV regression test (the old page exposed the same object).
 Object.assign(window, { QslShipmentExport: { csv, download } })

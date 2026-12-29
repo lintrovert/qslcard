@@ -7,6 +7,7 @@ import { computed, reactive, ref, watch } from 'vue'
 import { Archive, Download, Eye } from 'lucide-vue-next'
 import { api, apiBase, token } from '@/lib/api'
 import { t } from '@/lib/i18n'
+import { saveFile, serverFileName } from '@/lib/save-file'
 import Button from '@/components/ui/Button.vue'
 import Field from '@/components/ui/Field.vue'
 import Input from '@/components/ui/Input.vue'
@@ -89,9 +90,7 @@ async function download() {
   try {
     const response = await fetch(`${apiBase}/audit-archive.php?` + query({ format: 'csv' }, false), { headers: { 'X-Admin-Token': token() }, cache: 'no-store' })
     if (!response.ok) { const body = await response.json().catch(() => ({})); throw new Error(t(body.error || '导出失败')) }
-    const url = URL.createObjectURL(await response.blob()), a = document.createElement('a')
-    a.href = url; a.download = (response.headers.get('Content-Disposition') || '').match(/filename="([^"]+)"/)?.[1] || `qsl-${props.log}-log.csv`
-    document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 1000)
+    await saveFile(serverFileName(response, `qsl-${props.log}-log.csv`), await response.blob())
     view.text = t('已导出 CSV。')
   } catch (error) { view.text = (error as Error).message; view.error = true }
   finally { view.busy = false }

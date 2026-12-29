@@ -12,6 +12,8 @@ import type { OAuthProvider } from '@/lib/mail-providers'
 import { loginOAuthNames, loginOAuthResultText, newBrowserSecret, takeBrowserSecret, takeLoginOAuthResult, takeLoginTicket } from '@/lib/login-oauth'
 import AuthCard from './AuthCard.vue'
 import AuthLink from './AuthLink.vue'
+import HomeScreenDialog from '@/components/HomeScreenDialog.vue'
+import { canAdd } from '@/lib/home-screen'
 import Field from '@/components/ui/Field.vue'
 import Input from '@/components/ui/Input.vue'
 import Button from '@/components/ui/Button.vue'
@@ -20,6 +22,7 @@ const username = ref(''), password = ref(''), busy = ref(false), error = ref('')
 let changed = false
 try { changed = sessionStorage.getItem('qsl_password_changed') === '1'; sessionStorage.removeItem('qsl_password_changed') } catch { /* private mode */ }
 const passwordChanged = ref(changed)
+const homeScreen = ref(false)   // the steps to add the site to a phone's Home Screen
 let idle = false
 try { idle = sessionStorage.getItem('qsl_signed_out_idle') === '1'; sessionStorage.removeItem('qsl_signed_out_idle') } catch { /* private mode */ }
 const signedOutIdle = ref(idle)
@@ -120,6 +123,8 @@ async function choose(remember: boolean) {
     <template #links>
       <AuthLink to="/password-reset">{{ t('忘记密码') }}</AuthLink>
       <AuthLink to="/register">{{ t('注册账号') }}</AuthLink>
+      <AuthLink v-if="canAdd" id="homeScreenLink" @click="homeScreen = true">{{ t('添加到主屏幕') }}</AuthLink>
     </template>
   </AuthCard>
+  <HomeScreenDialog v-if="canAdd" v-model:open="homeScreen" />
 </template>

@@ -37,7 +37,7 @@ watch(onRequest, async on => {
 
 <template>
   <div class="flex min-h-dvh flex-col bg-[radial-gradient(ellipse_at_top,color-mix(in_oklab,var(--primary)_8%,transparent),transparent_60%)]">
-    <header class="app-header sticky top-0 z-30 border-b bg-background/80 backdrop-blur">
+    <header class="app-header sticky top-0 z-30 border-b bg-background/80 pt-(--safe-top) backdrop-blur">
       <div class="mx-auto flex h-16 max-w-6xl items-center gap-1 px-4 sm:px-6">
         <a href="/" class="site-home-link mr-auto flex min-w-0 items-center gap-2.5 font-semibold" :title="t('返回主页')">
           <img class="qsl-logo shrink-0 rounded-md" :src="logo" alt="" width="30" height="30">

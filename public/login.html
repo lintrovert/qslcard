@@ -2,23 +2,30 @@
 <html lang="zh-Hans" data-public>
   <head>
     <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
     <meta name="referrer" content="no-referrer">
     <title>QSL</title>
     <link rel="icon" href="/assets/qsl-logo.svg" type="image/svg+xml">
+    <link rel="apple-touch-icon" sizes="180x180" href="/assets/app-icon-180.png">
+    <!-- app:start (sign-in page only, see scripts/publish.mjs: other visitor pages keep their own address on the Home Screen) -->
+    <link rel="manifest" href="/api/manifest.php">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-title" content="QSL">
+    <!-- app:end -->
     <!-- visitor pages: theme before first paint, then the site's runtime config (not part of the build) -->
-    <script src="/theme-boot.js?v=532e764048"></script>
+    <script src="/theme-boot.js?v=51390095f1"></script>
     <script src="/config.example.js?v=80fc2b90b8"></script>
     <script src="/config.js"></script>
-    <script type="module" crossorigin src="/app/assets/public-Dtud1WXg.js"></script>
-    <link rel="modulepreload" crossorigin href="/app/assets/i18n-qRMMwx44.js">
-    <link rel="modulepreload" crossorigin href="/app/assets/runtime-dom.esm-bundler-Bm9aPEBF.js">
-    <link rel="modulepreload" crossorigin href="/app/assets/Button-Cv9Xb7xA.js">
-    <link rel="modulepreload" crossorigin href="/app/assets/usePrimitiveElement-blOaE1e9.js">
-    <link rel="modulepreload" crossorigin href="/app/assets/Teleport-DvjZ0jkd.js">
-    <link rel="modulepreload" crossorigin href="/app/assets/SiteFooter-CruxTsxk.js">
-    <link rel="modulepreload" crossorigin href="/app/assets/log-in-C1jp21n9.js">
-    <link rel="stylesheet" crossorigin href="/app/assets/SiteFooter-DLQ6ugOJ.css">
+    <script type="module" crossorigin src="/app/assets/public-BbNN2lOI.js"></script>
+    <link rel="modulepreload" crossorigin href="/app/assets/i18n-4atHbl_M.js">
+    <link rel="modulepreload" crossorigin href="/app/assets/runtime-dom.esm-bundler-CvrrW5r8.js">
+    <link rel="modulepreload" crossorigin href="/app/assets/Button-BBFRnZi0.js">
+    <link rel="modulepreload" crossorigin href="/app/assets/usePrimitiveElement-DF2k827R.js">
+    <link rel="modulepreload" crossorigin href="/app/assets/Teleport-CCodnu7C.js">
+    <link rel="modulepreload" crossorigin href="/app/assets/SiteFooter-B9C2BfBY.js">
+    <link rel="modulepreload" crossorigin href="/app/assets/log-in-CJTlgHAO.js">
+    <link rel="stylesheet" crossorigin href="/app/assets/SiteFooter-B0hEtEP-.css">
   </head>
   <body>
     <div id="app"></div>

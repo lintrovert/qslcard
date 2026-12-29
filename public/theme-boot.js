@@ -11,5 +11,12 @@
     if (tab === 'dark' || tab === 'light') preference = tab;
   } catch (_) {}
   const dark = preference === 'auto' ? matchMedia('(prefers-color-scheme: dark)').matches : preference === 'dark';
-  document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+  const root = document.documentElement;
+  root.dataset.theme = dark ? 'dark' : 'light';
+  // opened from a phone's Home Screen: styles and pages adapt to the missing browser bars
+  if (navigator.standalone === true || matchMedia('(display-mode: standalone)').matches) root.dataset.app = '';
+  // the phone's status bar takes the page's background colour (--background in styles.css), also after a switch
+  const bar = document.head.appendChild(Object.assign(document.createElement('meta'), { name: 'theme-color' }));
+  const paint = () => { bar.content = root.dataset.theme === 'dark' ? '#0b0d11' : '#ffffff'; };
+  paint(); new MutationObserver(paint).observe(root, { attributes: true, attributeFilter: ['data-theme'] });
 })();

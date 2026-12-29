@@ -1,0 +1,1 @@
+import{ot as e}from"./i18n-4atHbl_M.js";import{T as t}from"./SiteFooter-B9C2BfBY.js";var n=e(!1);function r(){return t(e=>{e.path!==`/received`&&e.path!==`/card-map`&&(n.value=!1)}),n}var i=()=>n.value?`/received.php?eqsl=1`:`/received.php`;export{r as n,i as t};

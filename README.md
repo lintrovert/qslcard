@@ -5,6 +5,7 @@
 - 后端为 PHP 8.2+ 原生实现的 JSON API，数据和图片存入 MySQL / MariaDB；不需要 Composer，也不需要系统级的定时任务或守护进程。
 - 前端为 Vue 3 + Tailwind CSS，源码在 `web/`，构建结果已包含在 `public/` 中，运行时不需要 Node.js。
 - 界面和邮件支持中文、英文、日文、法文、俄文。
+- 可以添加到 iPhone、iPad 或 Android 手机的主屏幕，从图标全屏打开。
 
 ## 快速启动
 
@@ -60,7 +61,7 @@ php -d extension=gd -d upload_max_filesize=8M -d post_max_size=10M -S 127.0.0.1:
 | 栏目 | 内容 |
 | --- | --- |
 | 账号与安全 | 管理员邮箱、修改密码、绑定 Google / Microsoft 账号用于登录、登录安全和账号安全记录；台站的呼号、名称、网格、DXCC 与分区，是否接受来卡申请，默认台站；默认回邮地址；最终用户协议 |
-| 个性化 | 来卡申请与 eQSL 卡、公开日志 |
+| 个性化 | 来卡申请与 eQSL 卡、公开日志、添加到主屏幕的步骤 |
 | 控件 | QSL 卡片申请、QSO 日志两个可嵌入控件的开关、外观、大小、链接和嵌入代码 |
 | 地图 | 默认底图和每张地图的底图；成员可以直接使用系统管理员的站点地图（看不到其地址和密钥），也可以改用自己的地图 |
 | 第三方接口 | 第三方服务授权（可随时撤回）、拍照录卡（识别服务、密钥和每月上限）、物流自动查询 |
@@ -176,7 +177,7 @@ node tests/shipments-ui.cjs
 - [账号管理与恢复](docs/account-security.md)、[忘记密码与自动发信](docs/password-recovery.md)
 - [发信邮箱与账号授权](docs/mail-oauth.md)、[用 Google / Microsoft 账号登录](docs/login-oauth.md)
 - [备份与恢复](docs/backup-and-restore.md)、[上线安全检查](docs/security-release.md)
-- [语言](docs/languages.md)
+- [添加到主屏幕](docs/home-screen.md)、[语言](docs/languages.md)
 
 ## 安全提示
 

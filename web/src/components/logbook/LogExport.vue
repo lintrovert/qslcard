@@ -6,6 +6,7 @@ import { computed, ref } from 'vue'
 import { Download, FileSpreadsheet, ImageDown } from 'lucide-vue-next'
 import { t } from '@/lib/i18n'
 import { downloadText, loadRows, log, type ExportRow, type LogFilter } from '@/lib/qsolog'
+import { saveFile } from '@/lib/save-file'
 import { stationLabel } from '@/lib/stations'
 import { csv, xlsx } from '@/lib/xlsx'
 import Button from '@/components/ui/Button.vue'
@@ -42,14 +43,10 @@ async function table(kind: 'csv' | 'xlsx') {
     const header = columns.map(c => t(c[0])), body = list.map(r => columns.map(c => c[2](r)))
     const name = `logbook-${stamp()}.${kind}`
     if (kind === 'csv') downloadText(name, csv(header, body), 'text/csv;charset=utf-8')
-    else save(name, xlsx('LogBook', header, body, columns.map(c => c[1])))
+    else saveFile(name, xlsx('LogBook', header, body, columns.map(c => c[1])))
     message.value = t('已导出 {0} 条 QSO。', [list.length]) + (all > list.length ? ' ' + t('一次最多导出 {0} 条，请缩小时间范围分批导出。', [list.length]) : '')
   } catch (error) { message.value = (error as Error).message }
   finally { working.value = false }
-}
-function save(name: string, blob: Blob) {
-  const url = URL.createObjectURL(blob), a = document.createElement('a')
-  a.href = url; a.download = name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 1000)
 }
 
 // PNG: a light table of the newest QSOs (call sign, time, band, mode, reports, grid, confirmations), 2× for sharp text.
@@ -95,7 +92,7 @@ async function image() {
     g.fillText(t('生成于 {0} UTC', [new Date().toISOString().slice(0, 16).replace('T', ' ')]), pad, height - pad / 2 - 6)
     const blob = await new Promise<Blob | null>(resolve => canvas.toBlob(resolve, 'image/png'))
     if (!blob) throw new Error(t('图片生成失败。'))
-    save(`logbook-${stamp()}.png`, blob)
+    saveFile(`logbook-${stamp()}.png`, blob)
     message.value = t('已生成图片（{0} 条 QSO）。', [list.length])
   } catch (error) { message.value = (error as Error).message }
   finally { working.value = false }

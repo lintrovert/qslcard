@@ -20,6 +20,9 @@ const fingerprint = file => createHash('sha256').update(readFileSync(pub + file)
 const versioned = html => html.replace(/src="\/(theme-boot|config\.example)\.js"/g, (_, base) => `src="/${base}.js?v=${fingerprint(base + '.js')}"`)
 for (const [name, pages] of Object.entries(shells)) {
   const shell = versioned(readFileSync(`${web}dist/${name}.html`, 'utf8'))
-  for (const page of pages) writeFileSync(pub + page + '.html', shell)
+  // the tags that make a Home Screen icon open the whole site belong to the sign-in page, not to the other visitor pages
+  const app = /[ \t]*<!-- app:start[\s\S]*?<!-- app:end -->\r?\n/
+  if (name === 'public' && !app.test(shell)) throw new Error('public.html: app:start … app:end not found')
+  for (const page of pages) writeFileSync(pub + page + '.html', name === 'public' && page !== 'login' ? shell.replace(app, '') : shell)
 }
 console.log(`published ${Object.values(shells).flat().map(p => p + '.html').join(', ')} and public/app/`)

@@ -6,6 +6,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } 
 import { BellOff, ChevronLeft, ChevronRight, Printer, RefreshCw, RotateCcw } from 'lucide-vue-next'
 import { api } from '@/lib/api'
 import { language, t } from '@/lib/i18n'
+import { ios, standalone } from '@/lib/home-screen'
 import * as label from '@/lib/print/label'
 import { isLocal } from '@/lib/print/qr'
 import { createEnvelope } from '@/lib/print/envelope'
@@ -324,6 +325,7 @@ const segment = 'h-8 rounded-md px-3 text-sm font-medium transition-colors aria-
             <span id="labelCounter" class="min-w-16 text-center text-sm tabular-nums text-muted-foreground">{{ shown ? `${index + 1} / ${count}` : '' }}</span>
             <Button id="labelNext" variant="outline" size="icon" :disabled="!shown || index >= count - 1" :title="t('下一张')" :aria-label="t('下一张')" @click="step(1)"><ChevronRight /></Button>
           </div>
+          <p v-if="ios && standalone" id="labelAppNote" class="text-sm leading-relaxed text-muted-foreground">{{ t('从主屏幕打开时，部分 iOS 版本不显示打印窗口。如未显示，请在 Safari 中打开本站打印。') }}</p>
           <p id="labelWarning" role="status" class="text-sm leading-relaxed whitespace-pre-line text-warning empty:hidden">{{ warning }}</p>
           <p id="labelError" role="alert" class="text-sm leading-relaxed whitespace-pre-line text-destructive empty:hidden">{{ error }}</p>
         </div>

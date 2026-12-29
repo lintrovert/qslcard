@@ -183,7 +183,7 @@ const tab = 'inline-flex flex-1 items-center justify-center gap-2 rounded-lg px-
         </section>
       </fieldset>
 
-      <aside class="grid gap-4 lg:sticky lg:top-20">
+      <aside class="grid gap-4 lg:sticky lg:top-(--below-header)">
         <section class="grid gap-3 rounded-xl border bg-card p-4 shadow-xs">
           <h3 class="flex items-center gap-2 text-sm font-semibold"><Settings2 class="size-4 text-muted-foreground" />{{ t('发送选项') }}</h3>
           <SiteFeatureNote v-if="kind === 'shipping'" feature="notifications" />
